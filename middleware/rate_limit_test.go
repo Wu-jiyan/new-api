@@ -290,3 +290,40 @@ func TestGlobalWebRateLimitCountsFrontendFilesInStaticBucket(t *testing.T) {
 		assert.Equal(t, "1", webCount)
 	})
 }
+
+// Both limiters count per IP, so a shared key would let routine session traffic
+// use up the budget that guards credential entry and lock that IP out of login.
+func TestSessionRateLimitKeepsItsOwnBudget(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	useRateLimitMiniRedis(t)
+
+	previousNum, previousDuration := common.SessionRateLimitNum, common.SessionRateLimitDuration
+	previousCritical, previousCriticalDuration := common.CriticalRateLimitNum, common.CriticalRateLimitDuration
+	previousEnabled := common.CriticalRateLimitEnable
+	t.Cleanup(func() {
+		common.SessionRateLimitNum, common.SessionRateLimitDuration = previousNum, previousDuration
+		common.CriticalRateLimitNum, common.CriticalRateLimitDuration = previousCritical, previousCriticalDuration
+		common.CriticalRateLimitEnable = previousEnabled
+	})
+	common.CriticalRateLimitEnable = true
+	common.CriticalRateLimitNum, common.CriticalRateLimitDuration = 2, 600
+	common.SessionRateLimitNum, common.SessionRateLimitDuration = 1, 600
+
+	router := gin.New()
+	require.NoError(t, router.SetTrustedProxies(nil))
+	router.GET("/session", SessionRateLimit(), func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
+	router.GET("/login", CriticalRateLimit(), func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
+
+	remoteAddr := "192.0.2.55:40000"
+	require.Equal(t, http.StatusNoContent, performRateLimitRequest(router, "/session", remoteAddr).Code)
+	require.Equal(t, http.StatusTooManyRequests, performRateLimitRequest(router, "/session", remoteAddr).Code)
+
+	// The session limit was spent, and login still has its whole budget.
+	assert.Equal(t, http.StatusNoContent, performRateLimitRequest(router, "/login", remoteAddr).Code)
+	assert.Equal(t, http.StatusNoContent, performRateLimitRequest(router, "/login", remoteAddr).Code)
+	assert.Equal(t, http.StatusTooManyRequests, performRateLimitRequest(router, "/login", remoteAddr).Code)
+}

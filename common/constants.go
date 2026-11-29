@@ -250,6 +250,13 @@ var (
 	CriticalRateLimitNum            = 20
 	CriticalRateLimitDuration int64 = 20 * 60
 
+	// Session endpoints a signed-in client calls routinely: session refresh,
+	// logout and the public pricing config. They share a budget of their own so
+	// that tooling traffic cannot use up the far smaller budget that guards
+	// credential entry, which is counted per IP like these are.
+	SessionRateLimitNum      int
+	SessionRateLimitDuration int64
+
 	UploadRateLimitNum            = 10
 	UploadRateLimitDuration int64 = 60
 

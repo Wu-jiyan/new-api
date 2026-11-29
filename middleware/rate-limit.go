@@ -194,6 +194,17 @@ func CriticalRateLimit() func(c *gin.Context) {
 	return defNext
 }
 
+// SessionRateLimit guards endpoints a signed-in client calls routinely: session
+// refresh, logout, and the public pricing config. They keep a budget of their
+// own because the limiter counts per IP, so tooling on the same address would
+// otherwise use up the small budget that guards credential entry.
+func SessionRateLimit() func(c *gin.Context) {
+	if common.CriticalRateLimitEnable {
+		return rateLimitFactory(common.SessionRateLimitNum, common.SessionRateLimitDuration, "SR")
+	}
+	return defNext
+}
+
 func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 	if !common.CriticalRateLimitEnable {
 		return defNext
