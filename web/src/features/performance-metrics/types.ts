@@ -16,10 +16,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+/**
+ * Cache hit rate of a model or one group. `rate` is a 0..1 fraction; `known`
+ * is false when no user has enough samples, and the UI then shows an em dash
+ * instead of a zero.
+ */
+export type PerformanceCacheRate = {
+  rate: number
+  users: number
+  requests: number
+  known: boolean
+}
+
 export type PerformanceSummary = {
   avg_latency_ms: number
+  avg_ttft_ms: number
   success_rate: number
   avg_tps: number
+  cache: PerformanceCacheRate
 }
 
 export type PerformanceSeriesPoint = {
@@ -36,6 +50,7 @@ export type PerformanceGroup = {
   avg_latency_ms: number
   success_rate: number
   avg_tps: number
+  cache: PerformanceCacheRate
   series: PerformanceSeriesPoint[]
 }
 
@@ -58,8 +73,10 @@ export type SuccessRatePoint = { ts: number; success_rate: number }
 export type PerfModelSummary = {
   model_name: string
   avg_latency_ms: number
+  avg_ttft_ms: number
   success_rate: number
   avg_tps: number
+  cache: PerformanceCacheRate
   recent_success_series?: SuccessRatePoint[]
   request_count?: number
 }

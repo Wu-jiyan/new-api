@@ -376,6 +376,7 @@ func migrateDB() error {
 		&CustomOAuthProvider{},
 		&UserOAuthBinding{},
 		&PerfMetric{},
+		&PerfCacheUserMetric{},
 		&SystemInstance{},
 		&SystemTask{},
 		&SystemTaskLock{},

@@ -8363,6 +8363,13 @@
     "Let users see the routed and returned model": "Cho phép người dùng xem mô hình định tuyến và mô hình trả về",
     "Shows the model the request was routed to and the model the upstream reported in the usage log. Administrators always see them.": "Hiển thị trong nhật ký sử dụng mô hình mà yêu cầu được định tuyến tới và mô hình mà upstream trả về. Quản trị viên luôn thấy.",
     "Return the requested model name in responses": "Trả về tên mô hình đã yêu cầu trong phản hồi",
-    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "Khi kênh ánh xạ mô hình, phản hồi mang tên mà bên gọi yêu cầu thay vì tên của upstream."
+    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "Khi kênh ánh xạ mô hình, phản hồi mang tên mà bên gọi yêu cầu thay vì tên của upstream.",
+    "Cache rate": "Tỷ lệ cache",
+    "Cache short": "Cache",
+    "TTFT short": "TTFT",
+    "Time until the first token arrives": "Thời gian đến token đầu tiên",
+    "Median hit rate across users with enough samples": "Tỷ lệ trung vị của những người dùng đủ mẫu",
+    "How the cache rate is computed": "Cách tính tỷ lệ cache",
+    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "Tính từ các yêu cầu thực tế trong khoảng thời gian này: mỗi người dùng có riêng tỷ lệ trúng cache theo trọng số token, con số hiển thị là trung vị giữa các người dùng. Nó phụ thuộc vào cách họ tái sử dụng ngữ cảnh, không đại diện cho tất cả người dùng và không phải trải nghiệm của bạn. Chỉ để tham khảo."
   }
 }

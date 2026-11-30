@@ -148,7 +148,7 @@ func TestAccessTokenRouteRulesCoverEveryDashboardRoute(t *testing.T) {
 
 func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 	setupRelayRouterTestDB(t)
-	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}, &model.PerfCacheUserMetric{}))
 	engine := gin.New()
 	SetApiRouter(engine)
 	for _, tc := range []struct {

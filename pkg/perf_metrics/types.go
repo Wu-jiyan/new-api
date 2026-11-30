@@ -10,12 +10,18 @@ type Store interface {
 type Sample struct {
 	Model        string
 	Group        string
+	UserId       int
 	LatencyMs    int64
 	TtftMs       int64
 	HasTtft      bool
 	Success      bool
 	OutputTokens int64
 	GenerationMs int64
+	// PromptTokens is the request's total input with cache reads included, and
+	// CacheReadTokens the part served from cache. Both stay 0 when the sample
+	// carries no usage, which keeps it out of the cache rate.
+	PromptTokens    int64
+	CacheReadTokens int64
 }
 
 type QueryParams struct {
@@ -32,11 +38,24 @@ type QueryParams struct {
 	SummaryGroups []string
 }
 
+// CacheRate is the published cache hit rate of a model or of one group. The
+// rate is the median of per-user token-weighted hit rates, so a few
+// cold-start users cannot drag the figure; Known=false means there is no
+// qualifying data and the UI shows an em dash instead of a zero.
+type CacheRate struct {
+	Rate     float64 `json:"rate"`
+	Users    int64   `json:"users"`
+	Requests int64   `json:"requests"`
+	Known    bool    `json:"known"`
+}
+
 // Summary is the request-weighted aggregate over every bucket in the window.
 type Summary struct {
-	AvgLatencyMs int64   `json:"avg_latency_ms"`
-	SuccessRate  float64 `json:"success_rate"`
-	AvgTps       float64 `json:"avg_tps"`
+	AvgLatencyMs int64     `json:"avg_latency_ms"`
+	AvgTtftMs    int64     `json:"avg_ttft_ms"`
+	SuccessRate  float64   `json:"success_rate"`
+	AvgTps       float64   `json:"avg_tps"`
+	Cache        CacheRate `json:"cache"`
 }
 
 type BucketPoint struct {
@@ -53,6 +72,7 @@ type GroupResult struct {
 	AvgLatencyMs int64         `json:"avg_latency_ms"`
 	SuccessRate  float64       `json:"success_rate"`
 	AvgTps       float64       `json:"avg_tps"`
+	Cache        CacheRate     `json:"cache"`
 	Series       []BucketPoint `json:"series"`
 }
 
@@ -74,8 +94,10 @@ type SuccessRatePoint struct {
 type ModelSummary struct {
 	ModelName           string             `json:"model_name"`
 	AvgLatencyMs        int64              `json:"avg_latency_ms"`
+	AvgTtftMs           int64              `json:"avg_ttft_ms"`
 	SuccessRate         float64            `json:"success_rate"`
 	AvgTps              float64            `json:"avg_tps"`
+	Cache               CacheRate          `json:"cache"`
 	RecentSuccessSeries []SuccessRatePoint `json:"recent_success_series,omitempty"`
 	RequestCount        int64              `json:"-"`
 }
@@ -104,6 +126,10 @@ type counters struct {
 	ttftCount      int64
 	outputTokens   int64
 	generationMs   int64
+	promptTokens   int64
+	cacheRead      int64
+	cacheReqCount  int64
+	cacheHitCount  int64
 }
 
 type atomicBucket struct {
@@ -114,6 +140,10 @@ type atomicBucket struct {
 	ttftCount      atomic.Int64
 	outputTokens   atomic.Int64
 	generationMs   atomic.Int64
+	promptTokens   atomic.Int64
+	cacheRead      atomic.Int64
+	cacheReqCount  atomic.Int64
+	cacheHitCount  atomic.Int64
 }
 
 func (b *atomicBucket) add(sample Sample) {
@@ -132,6 +162,14 @@ func (b *atomicBucket) add(sample Sample) {
 		b.outputTokens.Add(sample.OutputTokens)
 		b.generationMs.Add(sample.GenerationMs)
 	}
+	if sample.PromptTokens > 0 {
+		b.promptTokens.Add(sample.PromptTokens)
+		b.cacheRead.Add(sample.CacheReadTokens)
+		b.cacheReqCount.Add(1)
+		if sample.CacheReadTokens > 0 {
+			b.cacheHitCount.Add(1)
+		}
+	}
 }
 
 func (b *atomicBucket) snapshot() counters {
@@ -143,6 +181,10 @@ func (b *atomicBucket) snapshot() counters {
 		ttftCount:      b.ttftCount.Load(),
 		outputTokens:   b.outputTokens.Load(),
 		generationMs:   b.generationMs.Load(),
+		promptTokens:   b.promptTokens.Load(),
+		cacheRead:      b.cacheRead.Load(),
+		cacheReqCount:  b.cacheReqCount.Load(),
+		cacheHitCount:  b.cacheHitCount.Load(),
 	}
 }
 
@@ -155,6 +197,10 @@ func (b *atomicBucket) drain() counters {
 		ttftCount:      b.ttftCount.Swap(0),
 		outputTokens:   b.outputTokens.Swap(0),
 		generationMs:   b.generationMs.Swap(0),
+		promptTokens:   b.promptTokens.Swap(0),
+		cacheRead:      b.cacheRead.Swap(0),
+		cacheReqCount:  b.cacheReqCount.Swap(0),
+		cacheHitCount:  b.cacheHitCount.Swap(0),
 	}
 }
 
@@ -179,5 +225,17 @@ func (b *atomicBucket) addCounters(c counters) {
 	}
 	if c.generationMs != 0 {
 		b.generationMs.Add(c.generationMs)
+	}
+	if c.promptTokens != 0 {
+		b.promptTokens.Add(c.promptTokens)
+	}
+	if c.cacheRead != 0 {
+		b.cacheRead.Add(c.cacheRead)
+	}
+	if c.cacheReqCount != 0 {
+		b.cacheReqCount.Add(c.cacheReqCount)
+	}
+	if c.cacheHitCount != 0 {
+		b.cacheHitCount.Add(c.cacheHitCount)
 	}
 }

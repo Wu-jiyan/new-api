@@ -37,6 +37,7 @@ import type {
   PerformanceGroup,
   PerformanceSeriesPoint,
 } from '@/features/performance-metrics/types'
+import { formatCacheRate, getCacheRateTextClass } from '@/lib/cache-rate'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
@@ -47,7 +48,7 @@ import { UptimeSparkline } from './model-details-uptime-sparkline'
 
 function StatCard(props: {
   icon: React.ComponentType<{ className?: string }>
-  label: string
+  label: React.ReactNode
   value: React.ReactNode
   hint?: string
   valueClassName?: string
@@ -79,9 +80,30 @@ function StatCard(props: {
 type PerformanceRow = {
   group: string
   avg_ttft_ms: number
-  avg_latency_ms: number
   success_rate: number
   avg_tps: number
+  cache: PerformanceGroup['cache']
+}
+
+/**
+ * Explains where a cache rate comes from. The figure is a median over users,
+ * not a promise about any single caller, so a visitor must not read it as
+ * their own experience.
+ */
+function CacheRateHint() {
+  const { t } = useTranslation()
+  return (
+    <span
+      role='img'
+      aria-label={t('How the cache rate is computed')}
+      title={t(
+        'Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.'
+      )}
+      className='border-border text-muted-foreground ml-1 inline-flex size-3.5 cursor-help items-center justify-center rounded-full border text-[9px] leading-none'
+    >
+      ?
+    </span>
+  )
 }
 
 function toUptimePct(value: number): number {
@@ -155,9 +177,9 @@ export function ModelDetailsPerformance(props: {
       groups.map((group) => ({
         group: group.group,
         avg_ttft_ms: group.avg_ttft_ms,
-        avg_latency_ms: group.avg_latency_ms,
         success_rate: group.success_rate,
         avg_tps: group.avg_tps,
+        cache: group.cache,
       })),
     [groups]
   )
@@ -180,13 +202,15 @@ export function ModelDetailsPerformance(props: {
   }
 
   const avgTps = summary?.avg_tps ?? 0
-  const avgLatency = summary?.avg_latency_ms ?? 0
+  const avgTtft = summary?.avg_ttft_ms ?? 0
   const successRate = summary?.success_rate ?? Number.NaN
+  const cache = summary?.cache
+  const cacheRate = cache?.known ? cache.rate : undefined
   const incidentCount = uptimeSeries.reduce((s, p) => s + p.incidents, 0)
 
   return (
     <div className='flex flex-col gap-4'>
-      <div className='grid grid-cols-1 gap-2 sm:grid-cols-3'>
+      <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'>
         <StatCard
           icon={Timer}
           label='TPS'
@@ -195,8 +219,9 @@ export function ModelDetailsPerformance(props: {
         />
         <StatCard
           icon={Timer}
-          label={t('Average latency')}
-          value={formatLatency(avgLatency)}
+          label={t('Average TTFT')}
+          value={formatLatency(avgTtft)}
+          hint={t('Time until the first token arrives')}
         />
         <StatCard
           icon={HeartPulse}
@@ -210,6 +235,18 @@ export function ModelDetailsPerformance(props: {
               : t('No incidents in the last 24 hours')
           }
           valueClassName={getSuccessRateTextClass(successRate)}
+        />
+        <StatCard
+          icon={Timer}
+          label={
+            <>
+              {t('Cache rate')}
+              <CacheRateHint />
+            </>
+          }
+          value={formatCacheRate(cacheRate)}
+          hint={t('Median hit rate across users with enough samples')}
+          valueClassName={getCacheRateTextClass(cacheRate)}
         />
       </div>
 
@@ -227,7 +264,7 @@ export function ModelDetailsPerformance(props: {
         <SectionHeader
           icon={HeartPulse}
           title={t('Per-group performance')}
-          description={t('Average latency, TTFT, TPS, and success rate')}
+          description={t('TTFT, TPS, cache rate, and success rate')}
         />
         <StaticDataTable
           className='rounded-lg'
@@ -258,11 +295,26 @@ export function ModelDetailsPerformance(props: {
               cell: (perf) => formatLatency(perf.avg_ttft_ms),
             },
             {
-              id: 'latency',
-              header: t('Average latency'),
+              id: 'cache',
+              header: (
+                <span className='inline-flex items-center'>
+                  {t('Cache rate')}
+                  <CacheRateHint />
+                </span>
+              ),
               className: tableStyles.compactHeaderCellRight,
-              cellClassName: tableStyles.compactMutedNumericCell,
-              cell: (perf) => formatLatency(perf.avg_latency_ms),
+              cellClassName: tableStyles.compactNumericCell,
+              cell: (perf) => (
+                <span
+                  className={getCacheRateTextClass(
+                    perf.cache.known ? perf.cache.rate : undefined
+                  )}
+                >
+                  {formatCacheRate(
+                    perf.cache.known ? perf.cache.rate : undefined
+                  )}
+                </span>
+              ),
             },
             {
               id: 'success',

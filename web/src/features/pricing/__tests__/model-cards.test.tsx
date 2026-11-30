@@ -172,7 +172,7 @@ describe('model cards', () => {
     const metrics = screen.getByLabelText(
       'Performance metrics for the last 24 hours'
     )
-    expect(within(metrics).getAllByText('—')).toHaveLength(2)
+    expect(within(metrics).getAllByText('—')).toHaveLength(3)
     expect(within(metrics).getByText('—s')).toBeVisible()
     expect(within(metrics).getByText('—t/s')).toBeVisible()
     expect(within(metrics).queryByText(/100/)).not.toBeInTheDocument()
@@ -192,6 +192,8 @@ describe('model cards', () => {
         onClick={vi.fn()}
         perf={{
           avg_latency_ms: 1200,
+          avg_ttft_ms: 0,
+          cache: { rate: 0, users: 0, requests: 0, known: false },
           avg_tps: 42,
           success_rate: 50,
           recent_success_series: [
@@ -217,6 +219,13 @@ describe('model cards', () => {
             {
               model_name: 'active-model',
               avg_latency_ms: 1200,
+              avg_ttft_ms: 1200,
+              cache: {
+                rate: 0.923,
+                users: 4,
+                requests: 120,
+                known: true,
+              },
               avg_tps: 42,
               success_rate: 99.8,
               recent_success_series: [{ ts: 7200, success_rate: 0 }],
@@ -262,7 +271,7 @@ describe('model cards', () => {
     expect(samples).toHaveLength(2)
     expect(samples[0]).toHaveClass('bg-red-500')
     expect(samples[1]).toHaveClass('bg-emerald-500')
-    expect(within(idle).getByText('—')).toBeVisible()
+    expect(within(idle).getAllByText('—').length).toBeGreaterThan(0)
     expect(within(idle).getByText('—s')).toBeVisible()
     expect(within(idle).getByText('—t/s')).toBeVisible()
   })
@@ -366,7 +375,13 @@ describe('model cards', () => {
         <ModelCard
           model={pricingModel()}
           onClick={vi.fn()}
-          perf={{ avg_latency_ms: 1200, avg_tps: 42, success_rate }}
+          perf={{
+            avg_latency_ms: 1200,
+            avg_tps: 42,
+            success_rate,
+            avg_ttft_ms: 0,
+            cache: { rate: 0, users: 0, requests: 0, known: false },
+          }}
         />
       )
       const metrics = screen.getByLabelText(
@@ -374,7 +389,7 @@ describe('model cards', () => {
       )
       expect(within(metrics).getAllByText(expected)[0]).toBeVisible()
       expect(within(metrics).getByText('Status')).toBeVisible()
-      expect(within(metrics).getByText('1.20s')).toBeVisible()
+      expect(within(metrics).getByText('—s')).toBeVisible()
       expect(within(metrics).getByText('42.0t/s')).toBeVisible()
     }
   )
@@ -679,7 +694,7 @@ describe('model cards', () => {
       within(
         screen.getByLabelText('Performance metrics for the last 24 hours')
       ).getAllByText(/^—/)
-    ).toHaveLength(4)
+    ).toHaveLength(5)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Details' }))
     expect(onModelClick).toHaveBeenCalledWith('example-model')
@@ -787,6 +802,8 @@ describe('model cards', () => {
         onClick={vi.fn()}
         perf={{
           avg_latency_ms: 1200,
+          avg_ttft_ms: 0,
+          cache: { rate: 0, users: 0, requests: 0, known: false },
           avg_tps: 42,
           success_rate: 100,
           window_start: currentHourStart - 23 * 3600,
@@ -819,6 +836,8 @@ describe('model cards', () => {
         onClick={vi.fn()}
         perf={{
           avg_latency_ms: 1200,
+          avg_ttft_ms: 0,
+          cache: { rate: 0, users: 0, requests: 0, known: false },
           avg_tps: 42,
           success_rate: 50,
           window_start: windowStart,
@@ -864,6 +883,8 @@ describe('model cards', () => {
         onClick={vi.fn()}
         perf={{
           avg_latency_ms: 1200,
+          avg_ttft_ms: 0,
+          cache: { rate: 0, users: 0, requests: 0, known: false },
           avg_tps: 42,
           success_rate: 100,
           recent_success_series: recentSeries,
@@ -892,6 +913,8 @@ describe('model cards', () => {
           onClick={vi.fn()}
           perf={{
             avg_latency_ms: 1200,
+            avg_ttft_ms: 0,
+            cache: { rate: 0, users: 0, requests: 0, known: false },
             avg_tps: 42,
             success_rate: 100,
             recent_success_series: series,
@@ -918,6 +941,8 @@ describe('model cards', () => {
         onClick={vi.fn()}
         perf={{
           avg_latency_ms: 1200,
+          avg_ttft_ms: 0,
+          cache: { rate: 0, users: 0, requests: 0, known: false },
           avg_tps: 42,
           success_rate: 80,
           window_start: currentHourStart - 47 * 3600,

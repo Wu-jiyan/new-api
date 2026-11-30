@@ -47,7 +47,13 @@ beforeEach(() => {
 })
 afterEach(() => client.clear())
 
-const summary = { success_rate: 99.01, avg_latency_ms: 1009, avg_tps: 5 }
+const summary = {
+  success_rate: 99.01,
+  avg_latency_ms: 1009,
+  avg_ttft_ms: 810,
+  avg_tps: 5,
+  cache: { rate: 0.923, users: 6, requests: 180, known: true },
+}
 const windowStart = 1789387200
 const windowEnd = windowStart + 23 * 3600 + 1800
 const groups = [
@@ -57,6 +63,7 @@ const groups = [
     avg_latency_ms: 1000,
     avg_ttft_ms: 100,
     avg_tps: 5,
+    cache: { rate: 0.951, users: 3, requests: 60, known: true },
     series: [
       {
         ts: windowStart,
@@ -73,6 +80,7 @@ const groups = [
     avg_latency_ms: 2000,
     avg_ttft_ms: 0,
     avg_tps: 0,
+    cache: { rate: 0, users: 0, requests: 0, known: false },
     series: [
       {
         ts: windowStart,
@@ -147,7 +155,7 @@ describe('server performance summaries', () => {
         params: { hours: 24 },
       })
       expect(screen.queryByText('50.00%')).not.toBeInTheDocument()
-      expect(screen.getByText('1.01s')).toBeVisible()
+      expect(screen.getByText('810ms')).toBeVisible()
     }
   )
 

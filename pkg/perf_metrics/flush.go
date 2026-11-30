@@ -18,6 +18,7 @@ func flushLoop() {
 			continue
 		}
 		flushCompletedBuckets()
+		flushUserCacheBuckets(bucketStart(time.Now().Unix()))
 		cleanupExpiredMetrics(setting.RetentionDays)
 	}
 }
@@ -60,6 +61,18 @@ func flushCompletedBuckets() {
 	})
 }
 
+// flushUserCacheBuckets persists the per-user token sums the cache rate needs.
+// A failed row goes back into the hot buckets, exactly like a failed latency
+// bucket, so the next flush retries it instead of losing the samples.
+func flushUserCacheBuckets(currentBucket int64) {
+	for _, metric := range drainCompletedUserCacheBuckets(currentBucket) {
+		if err := model.UpsertPerfCacheUserMetric(metric); err != nil {
+			addUserCacheCounters(metric)
+			common.SysError(common.LogText("failed to flush perf cache user bucket model=%s group=%s bucket=%d: %s", metric.ModelName, metric.Group, metric.BucketTs, err.Error()))
+		}
+	}
+}
+
 func deleteOldEmptyBucket(k bucketKey, rawKey any) {
 	if k.bucketTs < bucketStart(time.Now().Add(-24*time.Hour).Unix()) {
 		hotBuckets.Delete(rawKey)
@@ -74,6 +87,9 @@ func cleanupExpiredMetrics(retentionDays int) {
 	if err := model.DeletePerfMetricsBefore(cutoff); err != nil {
 		common.SysError(common.LogText("failed to cleanup expired perf metrics: %s", err.Error()))
 	}
+	if err := model.DeletePerfCacheUserMetricsBefore(cutoff); err != nil {
+		common.SysError(common.LogText("failed to cleanup expired perf cache user metrics: %s", err.Error()))
+	}
 }
 
 func redisCounters(values map[string]string) counters {
@@ -85,6 +101,10 @@ func redisCounters(values map[string]string) counters {
 		ttftCount:      parseRedisInt(values["ttft_n"]),
 		outputTokens:   parseRedisInt(values["out"]),
 		generationMs:   parseRedisInt(values["gen_ms"]),
+		promptTokens:   parseRedisInt(values["prompt"]),
+		cacheRead:      parseRedisInt(values["cache"]),
+		cacheReqCount:  parseRedisInt(values["cache_req"]),
+		cacheHitCount:  parseRedisInt(values["cache_hit"]),
 	}
 }
 

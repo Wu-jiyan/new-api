@@ -8363,6 +8363,13 @@
     "Let users see the routed and returned model": "Laisser les utilisateurs voir le modèle routé et renvoyé",
     "Shows the model the request was routed to and the model the upstream reported in the usage log. Administrators always see them.": "Affiche dans le journal d'utilisation le modèle vers lequel la requête a été routée et le modèle renvoyé par l'amont. Les administrateurs les voient toujours.",
     "Return the requested model name in responses": "Renvoyer dans la réponse le nom de modèle demandé",
-    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "Lorsqu'un canal mappe le modèle, la réponse porte le nom demandé par l'appelant au lieu du nom amont."
+    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "Lorsqu'un canal mappe le modèle, la réponse porte le nom demandé par l'appelant au lieu du nom amont.",
+    "Cache rate": "Taux de cache",
+    "Cache short": "Cache",
+    "TTFT short": "1er tok.",
+    "Time until the first token arrives": "Temps avant l'arrivée du premier jeton",
+    "Median hit rate across users with enough samples": "Taux médian parmi les utilisateurs assez échantillonnés",
+    "How the cache rate is computed": "Comment le taux de cache est calculé",
+    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "Calculé à partir des requêtes réelles de cette fenêtre : chaque utilisateur reçoit son propre taux de succès de cache pondéré par les jetons, et le chiffre est la médiane entre utilisateurs. Il dépend de la façon dont ces utilisateurs réutilisent leur contexte, ne représente pas tous les utilisateurs et n'est pas votre propre expérience. À titre indicatif."
   }
 }

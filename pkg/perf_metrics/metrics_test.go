@@ -215,6 +215,8 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 			require.NoError(t, db.Migrator().DropTable(&model.PerfMetric{}))
 			require.NoError(t, db.AutoMigrate(&model.PerfMetric{}))
+			require.NoError(t, db.Migrator().DropTable(&model.PerfCacheUserMetric{}))
+			require.NoError(t, db.AutoMigrate(&model.PerfCacheUserMetric{}))
 			versionQuery := "SELECT version()"
 			if dialect.name == "sqlite" {
 				versionQuery = "SELECT sqlite_version()"
@@ -248,7 +250,12 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			before, err := Query(QueryParams{Model: "test-model", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
 			require.NotNil(t, before.Summary)
-			assert.Equal(t, Summary{SuccessRate: 99.01, AvgLatencyMs: 1009, AvgTps: 5}, *before.Summary)
+			assert.Equal(t, Summary{
+				SuccessRate:  99.01,
+				AvgLatencyMs: 1009,
+				AvgTtftMs:    100,
+				AvgTps:       5,
+			}, *before.Summary)
 			assert.Equal(t, start, before.WindowStart)
 			require.Len(t, before.Series, 1)
 			assert.Equal(t, hour, before.Series[0].Ts)
@@ -397,4 +404,39 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The published cache rate must survive users whose conversations never reuse
+// context: their per-user hit rate lands in the low tail, and the median keeps
+// it from dragging the figure, while users with too few samples drop out.
+func TestMedianCacheRateIgnoresColdStartMinority(t *testing.T) {
+	users := []userCacheSums{
+		{promptTokens: 100000, cacheReadTokens: 95000, requestCount: 50},
+		{promptTokens: 100000, cacheReadTokens: 90000, requestCount: 40},
+		{promptTokens: 100000, cacheReadTokens: 88000, requestCount: 30},
+		{promptTokens: 100000, cacheReadTokens: 0, requestCount: 60},
+		{promptTokens: 100000, cacheReadTokens: 0, requestCount: 2},
+	}
+
+	got := medianCacheRate(users)
+	require.True(t, got.Known)
+	// Rates of the qualifying users: 0%, 88%, 90%, 95% -> median 89%.
+	assert.InDelta(t, 0.89, got.Rate, 0.0001)
+	assert.EqualValues(t, 4, got.Users)
+	assert.EqualValues(t, 180, got.Requests)
+}
+
+// An upstream that never reports a cache hit must publish no figure at all, so
+// the model square shows an em dash instead of a fabricated 0%.
+func TestMedianCacheRateStaysUnknownWithoutCacheData(t *testing.T) {
+	cold := []userCacheSums{
+		{promptTokens: 100000, requestCount: 50},
+		{promptTokens: 100000, requestCount: 30},
+	}
+	assert.False(t, medianCacheRate(cold).Known)
+
+	scarce := []userCacheSums{
+		{promptTokens: 5000, cacheReadTokens: 1000, requestCount: 2},
+	}
+	assert.False(t, medianCacheRate(scarce).Known)
 }

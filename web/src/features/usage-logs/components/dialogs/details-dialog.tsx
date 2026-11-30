@@ -69,6 +69,7 @@ import {
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { formatCacheRate } from '@/lib/cache-rate'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
@@ -445,6 +446,15 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
       label: t('Cache Read'),
       value: cacheRead.toLocaleString(),
     })
+    // 缓存率单独一行：分母用后端归一化后的总输入；旧数据回退 prompt_tokens
+    // 并钳到 100%，避免 Claude 口径（prompt 不含缓存读）算出超过 100%。
+    const cacheInputTotal = other.cache_input_total ?? promptTokens
+    if (cacheInputTotal > 0) {
+      rows.push({
+        label: t('Cache rate'),
+        value: formatCacheRate(Math.min(cacheRead / cacheInputTotal, 1)),
+      })
+    }
   }
 
   if (other.image_cache_tokens !== undefined) {

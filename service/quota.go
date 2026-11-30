@@ -441,6 +441,12 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		BillingRequestInput: billingRequestInputForLog(relayInfo),
 	})
 	relayInfo.PerformanceOutputTokens = int64(usage.CompletionTokens)
+	// 音频口径沿用 OpenAI 语义：prompt 已包含缓存命中部分。
+	relayInfo.PerformancePromptTokens = int64(usage.PromptTokens)
+	relayInfo.PerformanceCacheReadTokens = int64(usage.PromptTokensDetails.CachedTokens)
+	if other != nil {
+		other.SetPublic("cache_input_total", relayInfo.PerformancePromptTokens)
+	}
 }
 
 func PreConsumeTokenQuota(relayInfo *relaycommon.RelayInfo, quota int) error {

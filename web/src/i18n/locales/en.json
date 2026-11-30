@@ -8363,6 +8363,13 @@
     "Let users see the routed and returned model": "Let users see the routed and returned model",
     "Shows the model the request was routed to and the model the upstream reported in the usage log. Administrators always see them.": "Shows the model the request was routed to and the model the upstream reported in the usage log. Administrators always see them.",
     "Return the requested model name in responses": "Return the requested model name in responses",
-    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "When a channel maps the model, responses carry the name the caller requested instead of the upstream name."
+    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.",
+    "Cache rate": "Cache rate",
+    "Cache short": "Cache",
+    "TTFT short": "TTFT",
+    "Time until the first token arrives": "Time until the first token arrives",
+    "Median hit rate across users with enough samples": "Median hit rate across users with enough samples",
+    "How the cache rate is computed": "How the cache rate is computed",
+    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only."
   }
 }

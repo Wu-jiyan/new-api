@@ -106,8 +106,8 @@ export function PerformanceOverview() {
             />
             <InlineMetric
               icon={Timer}
-              label={t('Average latency')}
-              value={formatLatency(summary?.avg_latency_ms ?? 0)}
+              label={t('Average TTFT')}
+              value={formatLatency(summary?.avg_ttft_ms ?? 0)}
               tone='warning'
             />
             <InlineMetric

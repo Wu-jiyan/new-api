@@ -582,4 +582,17 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		BillingRequestInput: billingRequestInputForLog(relayInfo),
 	})
 	relayInfo.PerformanceOutputTokens = int64(summary.CompletionTokens)
+	// 缓存率的分母是总输入（含缓存命中部分）。OpenAI 口径的 prompt 已经包含
+	// 缓存读；Claude 语义（及 legacy 衍生口径）单独报缓存读，需要补回去，
+	// 否则按用户算出的命中率可能超过 100%。
+	relayInfo.PerformancePromptTokens = int64(summary.PromptTokens)
+	if summary.IsClaudeUsageSemantic || isLegacyClaudeDerivedOpenAIUsage(relayInfo, billingUsage) {
+		relayInfo.PerformancePromptTokens += int64(summary.CacheTokens)
+	}
+	relayInfo.PerformanceCacheReadTokens = int64(summary.CacheTokens)
+	// 使用日志的缓存率与性能口径共用同一个分母：把归一化后的总输入随日志下发，
+	// 前端无需再分辨各上游的 prompt 是否已含缓存部分。
+	if other != nil {
+		other.SetPublic("cache_input_total", relayInfo.PerformancePromptTokens)
+	}
 }

@@ -20,6 +20,13 @@ type PerfMetric struct {
 	TtftCount      int64  `json:"-" gorm:"default:0"`
 	OutputTokens   int64  `json:"-" gorm:"default:0"`
 	GenerationMs   int64  `json:"-" gorm:"default:0"`
+	// PromptTokens is the total input of the sampled requests, cache reads
+	// included, and CacheReadTokens the part served from cache. Both feed the
+	// model square's cache rate; a provider that reports no cache keeps them 0.
+	PromptTokens    int64 `json:"-" gorm:"default:0"`
+	CacheReadTokens int64 `json:"-" gorm:"default:0"`
+	CacheReqCount   int64 `json:"-" gorm:"default:0"`
+	CacheHitCount   int64 `json:"-" gorm:"default:0"`
 }
 
 func (PerfMetric) TableName() string {
@@ -37,13 +44,17 @@ func UpsertPerfMetric(metric *PerfMetric) error {
 			{Name: "bucket_ts"},
 		},
 		DoUpdates: clause.Assignments(map[string]any{
-			"request_count":    gorm.Expr("perf_metrics.request_count + ?", metric.RequestCount),
-			"success_count":    gorm.Expr("perf_metrics.success_count + ?", metric.SuccessCount),
-			"total_latency_ms": gorm.Expr("perf_metrics.total_latency_ms + ?", metric.TotalLatencyMs),
-			"ttft_sum_ms":      gorm.Expr("perf_metrics.ttft_sum_ms + ?", metric.TtftSumMs),
-			"ttft_count":       gorm.Expr("perf_metrics.ttft_count + ?", metric.TtftCount),
-			"output_tokens":    gorm.Expr("perf_metrics.output_tokens + ?", metric.OutputTokens),
-			"generation_ms":    gorm.Expr("perf_metrics.generation_ms + ?", metric.GenerationMs),
+			"request_count":     gorm.Expr("perf_metrics.request_count + ?", metric.RequestCount),
+			"success_count":     gorm.Expr("perf_metrics.success_count + ?", metric.SuccessCount),
+			"total_latency_ms":  gorm.Expr("perf_metrics.total_latency_ms + ?", metric.TotalLatencyMs),
+			"ttft_sum_ms":       gorm.Expr("perf_metrics.ttft_sum_ms + ?", metric.TtftSumMs),
+			"ttft_count":        gorm.Expr("perf_metrics.ttft_count + ?", metric.TtftCount),
+			"output_tokens":     gorm.Expr("perf_metrics.output_tokens + ?", metric.OutputTokens),
+			"generation_ms":     gorm.Expr("perf_metrics.generation_ms + ?", metric.GenerationMs),
+			"prompt_tokens":     gorm.Expr("perf_metrics.prompt_tokens + ?", metric.PromptTokens),
+			"cache_read_tokens": gorm.Expr("perf_metrics.cache_read_tokens + ?", metric.CacheReadTokens),
+			"cache_req_count":   gorm.Expr("perf_metrics.cache_req_count + ?", metric.CacheReqCount),
+			"cache_hit_count":   gorm.Expr("perf_metrics.cache_hit_count + ?", metric.CacheHitCount),
 		}),
 	}).Create(metric).Error
 }
@@ -69,13 +80,19 @@ type PerfMetricSummary struct {
 }
 
 type PerfMetricSummaryBucket struct {
-	ModelName      string `json:"model_name"`
-	BucketTs       int64  `json:"bucket_ts"`
-	RequestCount   int64  `json:"request_count"`
-	SuccessCount   int64  `json:"success_count"`
-	TotalLatencyMs int64  `json:"total_latency_ms"`
-	OutputTokens   int64  `json:"output_tokens"`
-	GenerationMs   int64  `json:"generation_ms"`
+	ModelName       string `json:"model_name"`
+	BucketTs        int64  `json:"bucket_ts"`
+	RequestCount    int64  `json:"request_count"`
+	SuccessCount    int64  `json:"success_count"`
+	TotalLatencyMs  int64  `json:"total_latency_ms"`
+	TtftSumMs       int64  `json:"ttft_sum_ms"`
+	TtftCount       int64  `json:"ttft_count"`
+	OutputTokens    int64  `json:"output_tokens"`
+	GenerationMs    int64  `json:"generation_ms"`
+	PromptTokens    int64  `json:"prompt_tokens"`
+	CacheReadTokens int64  `json:"cache_read_tokens"`
+	CacheReqCount   int64  `json:"cache_req_count"`
+	CacheHitCount   int64  `json:"cache_hit_count"`
 }
 
 func GetPerfMetricsSummaryAll(startTs int64, endTs int64, groups []string) ([]PerfMetricSummary, error) {
@@ -99,7 +116,7 @@ func GetPerfMetricsSummaryAll(startTs int64, endTs int64, groups []string) ([]Pe
 func GetPerfMetricsSummaryBucketsAll(startTs int64, endTs int64, groups []string) ([]PerfMetricSummaryBucket, error) {
 	var summaries []PerfMetricSummaryBucket
 	query := DB.Model(&PerfMetric{}).
-		Select("model_name, bucket_ts, SUM(request_count) as request_count, SUM(success_count) as success_count, SUM(total_latency_ms) as total_latency_ms, SUM(output_tokens) as output_tokens, SUM(generation_ms) as generation_ms").
+		Select("model_name, bucket_ts, SUM(request_count) as request_count, SUM(success_count) as success_count, SUM(total_latency_ms) as total_latency_ms, SUM(ttft_sum_ms) as ttft_sum_ms, SUM(ttft_count) as ttft_count, SUM(output_tokens) as output_tokens, SUM(generation_ms) as generation_ms, SUM(prompt_tokens) as prompt_tokens, SUM(cache_read_tokens) as cache_read_tokens, SUM(cache_req_count) as cache_req_count, SUM(cache_hit_count) as cache_hit_count").
 		Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs)
 	if groups != nil {
 		if len(groups) == 0 {
@@ -146,4 +163,97 @@ func PerfMetricStartTime(hours int) int64 {
 		hours = 24
 	}
 	return time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+}
+
+// PerfCacheUserMetric keeps per-user token sums for the cache rate: the model
+// square aggregates hit rates per user first and then takes the median, so a
+// few cold-start users cannot drag the published figure down.
+type PerfCacheUserMetric struct {
+	Id              int    `json:"id" gorm:"primaryKey"`
+	ModelName       string `json:"model_name" gorm:"size:128;uniqueIndex:idx_perf_cache_user,priority:1"`
+	Group           string `json:"group" gorm:"column:group;size:64;uniqueIndex:idx_perf_cache_user,priority:2"`
+	BucketTs        int64  `json:"bucket_ts" gorm:"uniqueIndex:idx_perf_cache_user,priority:3;index:idx_perf_cache_user_ts"`
+	UserId          int    `json:"user_id" gorm:"uniqueIndex:idx_perf_cache_user,priority:4"`
+	PromptTokens    int64  `json:"-" gorm:"default:0"`
+	CacheReadTokens int64  `json:"-" gorm:"default:0"`
+	RequestCount    int64  `json:"-" gorm:"default:0"`
+}
+
+func (PerfCacheUserMetric) TableName() string {
+	return "perf_cache_user_metrics"
+}
+
+func UpsertPerfCacheUserMetric(metric *PerfCacheUserMetric) error {
+	if metric == nil || metric.RequestCount == 0 {
+		return nil
+	}
+	return DB.Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "model_name"},
+			{Name: "group"},
+			{Name: "bucket_ts"},
+			{Name: "user_id"},
+		},
+		DoUpdates: clause.Assignments(map[string]any{
+			"prompt_tokens":     gorm.Expr("perf_cache_user_metrics.prompt_tokens + ?", metric.PromptTokens),
+			"cache_read_tokens": gorm.Expr("perf_cache_user_metrics.cache_read_tokens + ?", metric.CacheReadTokens),
+			"request_count":     gorm.Expr("perf_cache_user_metrics.request_count + ?", metric.RequestCount),
+		}),
+	}).Create(metric).Error
+}
+
+// PerfCacheUserRate is one user's token-weighted cache accounting inside a
+// query window, already summed over the hour buckets.
+type PerfCacheUserRate struct {
+	ModelName       string
+	Group           string
+	UserId          int
+	PromptTokens    int64
+	CacheReadTokens int64
+	RequestCount    int64
+}
+
+func GetPerfCacheUserRates(modelName string, startTs int64, endTs int64, groups []string) ([]PerfCacheUserRate, error) {
+	var rates []PerfCacheUserRate
+	query := DB.Model(&PerfCacheUserMetric{}).
+		Select("model_name, "+commonGroupCol+" as \"group\", user_id, SUM(prompt_tokens) as prompt_tokens, SUM(cache_read_tokens) as cache_read_tokens, SUM(request_count) as request_count").
+		Where("model_name = ? AND bucket_ts >= ? AND bucket_ts <= ?", modelName, startTs, endTs)
+	if groups != nil {
+		if len(groups) == 0 {
+			return rates, nil
+		}
+		query = query.Where(commonGroupCol+" IN ?", groups)
+	}
+	err := query.
+		Group("model_name, " + commonGroupCol + ", user_id").
+		Having("SUM(request_count) > 0").
+		Find(&rates).Error
+	return rates, err
+}
+
+// GetPerfCacheUserRatesAll is GetPerfCacheUserRates without the model filter;
+// the summary endpoint derives every model's figure from this one query.
+func GetPerfCacheUserRatesAll(startTs int64, endTs int64, groups []string) ([]PerfCacheUserRate, error) {
+	var rates []PerfCacheUserRate
+	query := DB.Model(&PerfCacheUserMetric{}).
+		Select("model_name, "+commonGroupCol+" as \"group\", user_id, SUM(prompt_tokens) as prompt_tokens, SUM(cache_read_tokens) as cache_read_tokens, SUM(request_count) as request_count").
+		Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs)
+	if groups != nil {
+		if len(groups) == 0 {
+			return rates, nil
+		}
+		query = query.Where(commonGroupCol+" IN ?", groups)
+	}
+	err := query.
+		Group("model_name, " + commonGroupCol + ", user_id").
+		Having("SUM(request_count) > 0").
+		Find(&rates).Error
+	return rates, err
+}
+
+func DeletePerfCacheUserMetricsBefore(cutoffTs int64) error {
+	if cutoffTs <= 0 {
+		return nil
+	}
+	return DB.Where("bucket_ts < ?", cutoffTs).Delete(&PerfCacheUserMetric{}).Error
 }

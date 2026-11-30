@@ -48,6 +48,7 @@ import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { taskUsageUnitLabel } from '@/features/pricing/lib/task-price-display'
 import type { BillingUsageSchema } from '@/features/pricing/types'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
+import { formatCacheRate, getCacheRateTextClass } from '@/lib/cache-rate'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -801,6 +802,13 @@ export function useCommonLogsColumns(
           }
 
           const cacheReadTokens = other?.cache_tokens || 0
+          // 缓存率的分母用后端归一化后的总输入；旧数据没有这个字段时回退到
+          // prompt_tokens（OpenAI 口径正确，Claude 口径会被钳到 100%）。
+          const cacheInputTotal = other?.cache_input_total ?? promptTokens
+          const cacheRate =
+            cacheReadTokens > 0 && cacheInputTotal > 0
+              ? Math.min(cacheReadTokens / cacheInputTotal, 1)
+              : undefined
           const cacheWrite5m = other?.cache_creation_tokens_5m || 0
           const cacheWrite1h = other?.cache_creation_tokens_1h || 0
           const hasSplitCache = cacheWrite5m > 0 || cacheWrite1h > 0
@@ -819,6 +827,16 @@ export function useCommonLogsColumns(
                   {cacheReadTokens > 0 && (
                     <span className='text-muted-foreground/60'>
                       {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
+                      {cacheRate !== undefined && (
+                        <span
+                          className={cn(
+                            'ml-1 font-mono',
+                            getCacheRateTextClass(cacheRate)
+                          )}
+                        >
+                          {formatCacheRate(cacheRate)}
+                        </span>
+                      )}
                     </span>
                   )}
                   {cacheWriteTokens > 0 && (

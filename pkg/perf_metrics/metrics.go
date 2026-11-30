@@ -58,14 +58,17 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 		generationMs = latencyMs
 	}
 	Record(Sample{
-		Model:        info.OriginModelName,
-		Group:        info.UsingGroup,
-		LatencyMs:    latencyMs,
-		TtftMs:       ttftMs,
-		HasTtft:      hasTtft,
-		Success:      outcome == OutcomeSuccess,
-		OutputTokens: info.PerformanceOutputTokens,
-		GenerationMs: generationMs,
+		Model:           info.OriginModelName,
+		Group:           info.UsingGroup,
+		UserId:          info.UserId,
+		LatencyMs:       latencyMs,
+		TtftMs:          ttftMs,
+		HasTtft:         hasTtft,
+		Success:         outcome == OutcomeSuccess,
+		OutputTokens:    info.PerformanceOutputTokens,
+		GenerationMs:    generationMs,
+		PromptTokens:    info.PerformancePromptTokens,
+		CacheReadTokens: info.PerformanceCacheReadTokens,
 	})
 }
 
@@ -141,6 +144,9 @@ func Record(sample Sample) {
 	}
 	actual, _ := hotBuckets.LoadOrStore(key, &atomicBucket{})
 	actual.(*atomicBucket).add(sample)
+	if sample.UserId > 0 && sample.PromptTokens > 0 {
+		addUserCacheSample(key, sample)
+	}
 	gopool.Go(func() {
 		recordRedis(key, sample)
 	})
@@ -188,6 +194,10 @@ func Query(params QueryParams) (QueryResult, error) {
 			ttftCount:      row.TtftCount,
 			outputTokens:   row.OutputTokens,
 			generationMs:   row.GenerationMs,
+			promptTokens:   row.PromptTokens,
+			cacheRead:      row.CacheReadTokens,
+			cacheReqCount:  row.CacheReqCount,
+			cacheHitCount:  row.CacheHitCount,
 		})
 	}
 
@@ -210,6 +220,11 @@ func Query(params QueryParams) (QueryResult, error) {
 
 	result := buildQueryResult(params.Model, merged, summaryGroups)
 	result.WindowStart, result.WindowEnd = startTs, endTs
+	cacheRows, err := model.GetPerfCacheUserRates(params.Model, startTs, endTs, params.AllowedGroups)
+	if err != nil {
+		return QueryResult{}, err
+	}
+	applyQueryCacheRates(&result, cacheRows, params.Model, summaryGroups)
 	return result, nil
 }
 
@@ -256,8 +271,14 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 			requestCount:   row.RequestCount,
 			successCount:   row.SuccessCount,
 			totalLatencyMs: row.TotalLatencyMs,
+			ttftSumMs:      row.TtftSumMs,
+			ttftCount:      row.TtftCount,
 			outputTokens:   row.OutputTokens,
 			generationMs:   row.GenerationMs,
+			promptTokens:   row.PromptTokens,
+			cacheRead:      row.CacheReadTokens,
+			cacheReqCount:  row.CacheReqCount,
+			cacheHitCount:  row.CacheHitCount,
 		}
 		mergeModelBucket(modelBuckets, row.ModelName, row.BucketTs, value)
 	}
@@ -320,8 +341,14 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 		all.requestCount += total.requestCount
 		all.successCount += total.successCount
 		all.totalLatencyMs += total.totalLatencyMs
+		all.ttftSumMs += total.ttftSumMs
+		all.ttftCount += total.ttftCount
 		all.outputTokens += total.outputTokens
 		all.generationMs += total.generationMs
+		all.promptTokens += total.promptTokens
+		all.cacheRead += total.cacheRead
+		all.cacheReqCount += total.cacheReqCount
+		all.cacheHitCount += total.cacheHitCount
 		avgLatency := total.totalLatencyMs / total.requestCount
 		successRate := float64(total.successCount) / float64(total.requestCount) * 100
 		avgTps := 0.0
@@ -331,6 +358,7 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 		models = append(models, ModelSummary{
 			ModelName:           name,
 			AvgLatencyMs:        avgLatency,
+			AvgTtftMs:           avg(total.ttftSumMs, total.ttftCount),
 			SuccessRate:         math.Round(successRate*100) / 100,
 			AvgTps:              math.Round(avgTps*100) / 100,
 			RecentSuccessSeries: recentSuccessSeries(modelBuckets[name]),
@@ -341,8 +369,20 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 		return models[i].RequestCount > models[j].RequestCount
 	})
 
+	cacheRows, err := model.GetPerfCacheUserRatesAll(startTs, endTs, groups)
+	if err != nil {
+		return SummaryAllResult{}, err
+	}
+	summary := summarize(all)
+	for i := range models {
+		models[i].Cache = medianCacheRate(groupUserCacheSums(cacheRows, models[i].ModelName, ""))
+	}
+	if summary != nil {
+		summary.Cache = medianCacheRate(groupUserCacheSums(cacheRows, "", ""))
+	}
+
 	return SummaryAllResult{
-		Summary: summarize(all), WindowStart: startTs, WindowEnd: endTs,
+		Summary: summary, WindowStart: startTs, WindowEnd: endTs,
 		Models: models, RecentSuccessSeries: recentSeries,
 	}, nil
 }
@@ -359,6 +399,10 @@ func mergeModelTotals(totals map[string]counters, modelName string, value counte
 	current.ttftCount += value.ttftCount
 	current.outputTokens += value.outputTokens
 	current.generationMs += value.generationMs
+	current.promptTokens += value.promptTokens
+	current.cacheRead += value.cacheRead
+	current.cacheReqCount += value.cacheReqCount
+	current.cacheHitCount += value.cacheHitCount
 	totals[modelName] = current
 }
 
@@ -377,6 +421,10 @@ func mergeModelBucket(modelBuckets map[string]map[int64]counters, modelName stri
 	current.ttftCount += value.ttftCount
 	current.outputTokens += value.outputTokens
 	current.generationMs += value.generationMs
+	current.promptTokens += value.promptTokens
+	current.cacheRead += value.cacheRead
+	current.cacheReqCount += value.cacheReqCount
+	current.cacheHitCount += value.cacheHitCount
 	modelBuckets[modelName][bucketTs] = current
 }
 
@@ -446,6 +494,10 @@ func mergeCounters(merged map[bucketKey]counters, key bucketKey, value counters)
 	current.ttftCount += value.ttftCount
 	current.outputTokens += value.outputTokens
 	current.generationMs += value.generationMs
+	current.promptTokens += value.promptTokens
+	current.cacheRead += value.cacheRead
+	current.cacheReqCount += value.cacheReqCount
+	current.cacheHitCount += value.cacheHitCount
 	merged[key] = current
 }
 
@@ -504,14 +556,24 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters, summaryGr
 			total.ttftCount += value.ttftCount
 			total.outputTokens += value.outputTokens
 			total.generationMs += value.generationMs
+			total.promptTokens += value.promptTokens
+			total.cacheRead += value.cacheRead
+			total.cacheReqCount += value.cacheReqCount
+			total.cacheHitCount += value.cacheHitCount
 			series = append(series, bucketPoint(ts, value))
 		}
 		if inSummary(group) {
 			all.requestCount += total.requestCount
 			all.successCount += total.successCount
 			all.totalLatencyMs += total.totalLatencyMs
+			all.ttftSumMs += total.ttftSumMs
+			all.ttftCount += total.ttftCount
 			all.outputTokens += total.outputTokens
 			all.generationMs += total.generationMs
+			all.promptTokens += total.promptTokens
+			all.cacheRead += total.cacheRead
+			all.cacheReqCount += total.cacheReqCount
+			all.cacheHitCount += total.cacheHitCount
 		}
 
 		results = append(results, GroupResult{
@@ -549,6 +611,7 @@ func summarize(total counters) *Summary {
 	}
 	return &Summary{
 		AvgLatencyMs: avg(total.totalLatencyMs, total.requestCount),
+		AvgTtftMs:    avg(total.ttftSumMs, total.ttftCount),
 		SuccessRate:  math.Round(successRate(total)*100) / 100,
 		AvgTps:       math.Round(avgTps(total)*100) / 100,
 	}
@@ -608,6 +671,14 @@ func recordRedis(key bucketKey, sample Sample) {
 	if sample.OutputTokens > 0 && sample.GenerationMs > 0 {
 		pipe.HIncrBy(ctx, redisKey, "out", sample.OutputTokens)
 		pipe.HIncrBy(ctx, redisKey, "gen_ms", sample.GenerationMs)
+	}
+	if sample.PromptTokens > 0 {
+		pipe.HIncrBy(ctx, redisKey, "prompt", sample.PromptTokens)
+		pipe.HIncrBy(ctx, redisKey, "cache", sample.CacheReadTokens)
+		pipe.HIncrBy(ctx, redisKey, "cache_req", 1)
+		if sample.CacheReadTokens > 0 {
+			pipe.HIncrBy(ctx, redisKey, "cache_hit", 1)
+		}
 	}
 	pipe.Expire(ctx, redisKey, time.Hour)
 	_, _ = pipe.Exec(ctx)

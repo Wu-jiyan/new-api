@@ -104,6 +104,10 @@ export const ModelCardGrid = memo(function ModelCardGrid(
     for (const model of perfQuery.data?.data?.models ?? []) {
       map.set(model.model_name, {
         ...model,
+        // Older backends omit TTFT and the cache rate; the badge then shows
+        // its em dash placeholders instead of a fabricated number.
+        avg_ttft_ms: model.avg_ttft_ms ?? 0,
+        cache: model.cache ?? { rate: 0, users: 0, requests: 0, known: false },
         window_start: perfQuery.data?.data.window_start,
         window_end: perfQuery.data?.data.window_end,
       })
@@ -111,11 +115,20 @@ export const ModelCardGrid = memo(function ModelCardGrid(
     for (const [name, series] of Object.entries(
       perfQuery.data?.data?.recent_success_series ?? {}
     )) {
+      const existing = map.get(name)
       map.set(name, {
-        avg_latency_ms: Number.NaN,
-        avg_tps: Number.NaN,
-        success_rate: Number.NaN,
-        ...map.get(name),
+        avg_latency_ms: existing?.avg_latency_ms ?? Number.NaN,
+        avg_ttft_ms: existing?.avg_ttft_ms ?? Number.NaN,
+        avg_tps: existing?.avg_tps ?? Number.NaN,
+        success_rate: existing?.success_rate ?? Number.NaN,
+        cache: existing?.cache ?? {
+          rate: 0,
+          users: 0,
+          requests: 0,
+          known: false,
+        },
+        window_start: existing?.window_start,
+        window_end: existing?.window_end,
         recent_success_series: series,
       })
     }

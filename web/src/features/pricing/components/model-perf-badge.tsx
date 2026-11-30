@@ -24,15 +24,21 @@ import {
   formatThroughput,
   getSuccessRateDotClass,
 } from '@/features/performance-metrics/lib/format'
-import type { SuccessRatePoint } from '@/features/performance-metrics/types'
+import type {
+  PerformanceCacheRate,
+  SuccessRatePoint,
+} from '@/features/performance-metrics/types'
+import { formatCacheRate, getCacheRateTextClass } from '@/lib/cache-rate'
 import { cn } from '@/lib/utils'
 
 export type ModelPerfBadgeData = {
   window_start?: number
   window_end?: number
   avg_latency_ms: number
+  avg_ttft_ms: number
   success_rate: number
   avg_tps: number
+  cache: PerformanceCacheRate
   recent_success_series?: SuccessRatePoint[]
 }
 
@@ -46,7 +52,8 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
   props: ModelPerfBadgeProps
 ) {
   const { t } = useTranslation()
-  const latencyText = formatLatency(props.perf?.avg_latency_ms ?? 0)
+  const ttftText = formatLatency(props.perf?.avg_ttft_ms ?? 0)
+  const cacheRate = props.perf?.cache?.known ? props.perf.cache.rate : undefined
   const throughputText = formatThroughput(props.perf?.avg_tps ?? 0).replace(
     ' t/s',
     't/s'
@@ -119,12 +126,12 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
             )}
           </dd>
         </div>
-        <div title={t('Average latency')} className='shrink-0'>
+        <div title={t('Average TTFT')} className='shrink-0'>
           <dt className='text-muted-foreground text-[11px] leading-4'>
-            {t('Latency short')}
+            {t('TTFT short')}
           </dt>
           <dd className='mt-1 font-mono whitespace-nowrap'>
-            {latencyText === '—' ? '—s' : latencyText}
+            {ttftText === '—' ? '—s' : ttftText}
           </dd>
         </div>
         <div title={t('Throughput')} className='shrink-0'>
@@ -133,6 +140,24 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
           </dt>
           <dd className='mt-1 font-mono whitespace-nowrap'>
             {throughputText === '—' ? '—t/s' : throughputText}
+          </dd>
+        </div>
+        <div
+          title={t(
+            'Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.'
+          )}
+          className='shrink-0'
+        >
+          <dt className='text-muted-foreground cursor-help text-[11px] leading-4'>
+            {t('Cache short')}?
+          </dt>
+          <dd
+            className={cn(
+              'mt-1 font-mono whitespace-nowrap',
+              getCacheRateTextClass(cacheRate)
+            )}
+          >
+            {formatCacheRate(cacheRate)}
           </dd>
         </div>
       </dl>

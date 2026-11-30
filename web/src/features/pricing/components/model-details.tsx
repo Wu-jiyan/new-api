@@ -329,7 +329,7 @@ function OverviewSummaryGrid(props: { model: PricingModel; group?: string }) {
   const summary = metricsQuery.data?.data.summary
   const successRate = summary?.success_rate ?? Number.NaN
   const avgTps = summary?.avg_tps ?? 0
-  const avgLatency = summary?.avg_latency_ms ?? 0
+  const avgTtft = summary?.avg_ttft_ms ?? 0
 
   return (
     <div className='bg-muted/20 grid overflow-hidden rounded-lg border sm:grid-cols-3 sm:divide-x'>
@@ -340,8 +340,8 @@ function OverviewSummaryGrid(props: { model: PricingModel; group?: string }) {
       />
       <OverviewMetric
         icon={Timer}
-        label={t('Average latency')}
-        value={formatLatency(avgLatency)}
+        label={t('Average TTFT')}
+        value={formatLatency(avgTtft)}
       />
       <OverviewMetric
         icon={HeartPulse}

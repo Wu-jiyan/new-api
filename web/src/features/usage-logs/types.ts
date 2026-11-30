@@ -281,6 +281,8 @@ export interface LogOtherData {
   text_input?: number
   text_output?: number
   cache_tokens?: number
+  /** 归一化后的总输入（含缓存命中），缓存率用它做分母 */
+  cache_input_total?: number
   image_cache_tokens?: number
   billing_tokens?: Record<string, number>
   cache_creation_tokens?: number

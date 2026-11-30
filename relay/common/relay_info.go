@@ -234,6 +234,12 @@ type RelayInfo struct {
 	// the request boundary, independently of billing success or failure.
 	PerformanceOutputTokens      int64
 	PerformanceBusinessRejection bool
+	// PerformancePromptTokens is the request's total input with cache reads
+	// included, and PerformanceCacheReadTokens the part served from cache.
+	// Settlement captures both from the normalized usage so the model square can
+	// publish a cache hit rate that never double-counts a provider's footing.
+	PerformancePromptTokens    int64
+	PerformanceCacheReadTokens int64
 
 	// convOptions caches the converter settings snapshot (see ConvOptions).
 	convOptions *convmeta.Options

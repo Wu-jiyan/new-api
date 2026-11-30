@@ -227,6 +227,7 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			assert.Equal(t, []string{"internal"}, member["private-only"].EnableGroup)
 
 			require.NoError(t, db.AutoMigrate(&model.PerfMetric{}))
+			require.NoError(t, db.AutoMigrate(&model.PerfCacheUserMetric{}))
 			ts := time.Now().Add(-time.Hour).Unix()
 			require.NoError(t, db.Create(&[]model.PerfMetric{
 				{ModelName: "shared", Group: "default", BucketTs: ts, RequestCount: 1, SuccessCount: 1},

@@ -8363,6 +8363,13 @@
     "Let users see the routed and returned model": "允许用户查看转发模型与返回模型",
     "Shows the model the request was routed to and the model the upstream reported in the usage log. Administrators always see them.": "在使用日志里显示该请求被转发到的模型，以及上游实际返回的模型。管理员始终可见。",
     "Return the requested model name in responses": "响应中返回请求的模型名",
-    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "渠道做了模型映射时，响应里带上调用方请求的模型名，而不是上游的模型名。"
+    "When a channel maps the model, responses carry the name the caller requested instead of the upstream name.": "渠道做了模型映射时，响应里带上调用方请求的模型名，而不是上游的模型名。",
+    "Cache rate": "缓存率",
+    "Cache short": "缓存",
+    "TTFT short": "首字",
+    "Time until the first token arrives": "从请求到第一个 token 返回的时间",
+    "Median hit rate across users with enough samples": "样本充足用户的命中率中位数",
+    "How the cache rate is computed": "缓存率的计算方式",
+    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "由该时间窗口内的真实请求聚合：先给每个用户算 token 加权的缓存命中率，再取所有用户的中位数。它取决于这些用户的上下文复用方式，不能代表所有用户，也不代表你的实际体验，仅供参考。"
   }
 }
