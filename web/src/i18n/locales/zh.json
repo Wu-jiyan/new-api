@@ -8368,8 +8368,6 @@
     "Cache short": "缓存",
     "TTFT short": "首字",
     "Time until the first token arrives": "从请求到第一个 token 返回的时间",
-    "Median hit rate across users with enough samples": "样本充足用户的命中率中位数",
-    "How the cache rate is computed": "缓存率的计算方式",
-    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "由该时间窗口内的真实请求聚合：先给每个用户算 token 加权的缓存命中率，再取所有用户的中位数。它取决于这些用户的上下文复用方式，不能代表所有用户，也不代表你的实际体验，仅供参考。"
+    "Median hit rate across users with enough samples": "样本充足用户的命中率中位数"
   }
 }

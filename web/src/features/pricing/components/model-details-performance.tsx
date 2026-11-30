@@ -85,27 +85,6 @@ type PerformanceRow = {
   cache: PerformanceGroup['cache']
 }
 
-/**
- * Explains where a cache rate comes from. The figure is a median over users,
- * not a promise about any single caller, so a visitor must not read it as
- * their own experience.
- */
-function CacheRateHint() {
-  const { t } = useTranslation()
-  return (
-    <span
-      role='img'
-      aria-label={t('How the cache rate is computed')}
-      title={t(
-        'Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.'
-      )}
-      className='border-border text-muted-foreground ml-1 inline-flex size-3.5 cursor-help items-center justify-center rounded-full border text-[9px] leading-none'
-    >
-      ?
-    </span>
-  )
-}
-
 function toUptimePct(value: number): number {
   if (!Number.isFinite(value)) return 0
   const clamped = Math.min(100, Math.max(0, value))
@@ -238,12 +217,7 @@ export function ModelDetailsPerformance(props: {
         />
         <StatCard
           icon={Timer}
-          label={
-            <>
-              {t('Cache rate')}
-              <CacheRateHint />
-            </>
-          }
+          label={t('Cache rate')}
           value={formatCacheRate(cacheRate)}
           hint={t('Median hit rate across users with enough samples')}
           valueClassName={getCacheRateTextClass(cacheRate)}
@@ -296,12 +270,7 @@ export function ModelDetailsPerformance(props: {
             },
             {
               id: 'cache',
-              header: (
-                <span className='inline-flex items-center'>
-                  {t('Cache rate')}
-                  <CacheRateHint />
-                </span>
-              ),
+              header: t('Cache rate'),
               className: tableStyles.compactHeaderCellRight,
               cellClassName: tableStyles.compactNumericCell,
               cell: (perf) => (

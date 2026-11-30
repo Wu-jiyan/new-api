@@ -142,14 +142,9 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
             {throughputText === '—' ? '—t/s' : throughputText}
           </dd>
         </div>
-        <div
-          title={t(
-            'Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.'
-          )}
-          className='shrink-0'
-        >
-          <dt className='text-muted-foreground cursor-help text-[11px] leading-4'>
-            {t('Cache short')}?
+        <div className='shrink-0'>
+          <dt className='text-muted-foreground text-[11px] leading-4'>
+            {t('Cache short')}
           </dt>
           <dd
             className={cn(

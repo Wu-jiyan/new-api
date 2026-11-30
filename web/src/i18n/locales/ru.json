@@ -8368,8 +8368,6 @@
     "Cache short": "Кэш",
     "TTFT short": "TTFT",
     "Time until the first token arrives": "Время до первого токена",
-    "Median hit rate across users with enough samples": "Медианная доля попаданий по пользователям с достаточной выборкой",
-    "How the cache rate is computed": "Как считается доля кэша",
-    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "Считается по реальным запросам за это окно: для каждого пользователя вычисляется своя взвешенная по токенам доля попаданий в кэш, публикуется медиана по пользователям. Она зависит от того, как эти пользователи переиспользуют контекст, не представляет всех пользователей и не равна вашему опыту. Только для справки."
+    "Median hit rate across users with enough samples": "Медианная доля попаданий по пользователям с достаточной выборкой"
   }
 }

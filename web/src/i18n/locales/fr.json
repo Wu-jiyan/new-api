@@ -8368,8 +8368,6 @@
     "Cache short": "Cache",
     "TTFT short": "1er tok.",
     "Time until the first token arrives": "Temps avant l'arrivée du premier jeton",
-    "Median hit rate across users with enough samples": "Taux médian parmi les utilisateurs assez échantillonnés",
-    "How the cache rate is computed": "Comment le taux de cache est calculé",
-    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "Calculé à partir des requêtes réelles de cette fenêtre : chaque utilisateur reçoit son propre taux de succès de cache pondéré par les jetons, et le chiffre est la médiane entre utilisateurs. Il dépend de la façon dont ces utilisateurs réutilisent leur contexte, ne représente pas tous les utilisateurs et n'est pas votre propre expérience. À titre indicatif."
+    "Median hit rate across users with enough samples": "Taux médian parmi les utilisateurs assez échantillonnés"
   }
 }

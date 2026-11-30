@@ -8368,8 +8368,6 @@
     "Cache short": "キャッシュ",
     "TTFT short": "初語",
     "Time until the first token arrives": "最初のトークンが返るまでの時間",
-    "Median hit rate across users with enough samples": "十分なサンプルがあるユーザーの命中率の中央値",
-    "How the cache rate is computed": "キャッシュ率の計算方法",
-    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "この期間の実際のリクエストから算出：ユーザーごとにトークン加重のキャッシュ命中率を計算し、その中央値を表示します。各ユーザーの文脈の再利用の仕方に依存するため、全ユーザーを代表できず、実際の体験とは異なります。参考値です。"
+    "Median hit rate across users with enough samples": "十分なサンプルがあるユーザーの命中率の中央値"
   }
 }

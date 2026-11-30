@@ -8368,8 +8368,6 @@
     "Cache short": "快取",
     "TTFT short": "首字",
     "Time until the first token arrives": "從請求到第一個 token 返回的時間",
-    "Median hit rate across users with enough samples": "樣本充足使用者的命中率中位數",
-    "How the cache rate is computed": "快取率的計算方式",
-    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "由該時間視窗內的真實請求聚合：先給每個使用者算 token 加權的快取命中率，再取所有使用者的中位數。它取決於這些使用者的上下文複用方式，不能代表所有使用者，也不代表你的實際體驗，僅供參考。"
+    "Median hit rate across users with enough samples": "樣本充足使用者的命中率中位數"
   }
 }

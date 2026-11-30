@@ -8368,8 +8368,6 @@
     "Cache short": "Cache",
     "TTFT short": "TTFT",
     "Time until the first token arrives": "Thời gian đến token đầu tiên",
-    "Median hit rate across users with enough samples": "Tỷ lệ trung vị của những người dùng đủ mẫu",
-    "How the cache rate is computed": "Cách tính tỷ lệ cache",
-    "Computed from real requests in this window: each user gets their own token-weighted cache hit rate and the figure is the median across users. It depends on how those users reuse context, cannot represent every user, and is not your own experience. For reference only.": "Tính từ các yêu cầu thực tế trong khoảng thời gian này: mỗi người dùng có riêng tỷ lệ trúng cache theo trọng số token, con số hiển thị là trung vị giữa các người dùng. Nó phụ thuộc vào cách họ tái sử dụng ngữ cảnh, không đại diện cho tất cả người dùng và không phải trải nghiệm của bạn. Chỉ để tham khảo."
+    "Median hit rate across users with enough samples": "Tỷ lệ trung vị của những người dùng đủ mẫu"
   }
 }
