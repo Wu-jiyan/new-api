@@ -86,12 +86,13 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
   return (
     <div
       aria-label={t('Performance metrics for the last 24 hours')}
+      data-testid='model-perf-badge'
       className={cn(
-        'flex w-full min-w-0 items-center justify-between gap-3',
+        'flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5',
         props.className
       )}
     >
-      <dl className='flex min-w-0 items-start gap-5 text-xs tabular-nums'>
+      <dl className='flex min-w-0 flex-wrap items-start gap-x-4 gap-y-1 text-xs tabular-nums sm:gap-x-5'>
         <div className='w-24 shrink-0'>
           <dt
             title={t(

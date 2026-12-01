@@ -167,6 +167,26 @@ describe('model cards', () => {
     expect(onClick).toHaveBeenCalledWith(name)
   })
 
+  it('lets the metric row wrap so the details button never collides on phones', () => {
+    // At phone width four metrics plus the actions no longer fit on one line;
+    // both the badge and its metric list must wrap instead of painting the
+    // button over the cache value, and the actions keep their right edge.
+    render(<ModelCard model={pricingModel()} onClick={vi.fn()} />)
+
+    const badge = screen.getByTestId('model-perf-badge')
+    expect(badge.className).toContain('flex-wrap')
+
+    const metrics = badge.querySelector('dl') as HTMLElement
+    expect(metrics.className).toContain('flex-wrap')
+
+    const actions = badge.lastElementChild as HTMLElement
+    expect(actions.tagName).toBe('DIV')
+    expect(actions.className).toContain('ml-auto')
+    expect(
+      within(actions).getByRole('button', { name: 'Details' })
+    ).toBeVisible()
+  })
+
   it('shows missing values without placeholder bars when metrics are unavailable', () => {
     render(<ModelCard model={pricingModel()} onClick={vi.fn()} />)
     const metrics = screen.getByLabelText(
