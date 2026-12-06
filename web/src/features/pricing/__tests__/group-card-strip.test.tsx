@@ -94,6 +94,25 @@ describe('model square group cards', () => {
     expect(onSelect).toHaveBeenCalledWith('')
   })
 
+  it('lays the group cards out in two columns on phones', () => {
+    renderStrip({ visibleCount: 4 })
+
+    const allGroups = screen.getByRole('button', { name: 'All Groups' })
+    const strip = allGroups.parentElement
+    expect(strip).not.toBeNull()
+    // Two fixed columns on phones, content-sized flow from sm up.
+    expect(strip?.className).toContain('grid-cols-2')
+    expect(strip?.className).toContain('sm:flex')
+
+    // The "all" action spans the full width so it reads as an action rather
+    // than as one more group in the grid.
+    expect(allGroups.className).toContain('col-span-2')
+
+    const firstCard = screen.getByRole('button', { name: /stable-a/ })
+    expect(firstCard.className).toContain('w-full')
+    expect(firstCard.className).toContain('sm:w-[15.5rem]')
+  })
+
   it('selects a group card and keeps the all-groups card as the reset', async () => {
     const user = userEvent.setup()
     const { onSelect } = renderStrip({})

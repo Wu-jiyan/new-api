@@ -288,17 +288,20 @@ export function Pricing() {
               'linear-gradient(to bottom, black 40%, transparent 100%)',
           }}
         />
-        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-3 pt-16 pb-8 sm:px-6 sm:pt-20 sm:pb-10 xl:px-8'>
-          <header className='mx-auto mb-5 max-w-3xl pt-5 text-center sm:mb-10 sm:pt-10'>
-            <h1 className='text-[clamp(2rem,5.5vw,3.5rem)] leading-[1.15] font-bold tracking-tight'>
+        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-3 pt-14 pb-8 sm:px-6 sm:pt-20 sm:pb-10 xl:px-8'>
+          {/* Phones pay for the whole header before reaching a single model, so
+              the copy tightens up sharply below sm and the description, which a
+              returning user does not need, is dropped there entirely. */}
+          <header className='mx-auto mb-4 max-w-3xl pt-3 text-center sm:mb-10 sm:pt-10'>
+            <h1 className='text-[clamp(1.75rem,5.5vw,3.5rem)] leading-[1.15] font-bold tracking-tight'>
               {t('Model Square')}
             </h1>
-            <p className='text-muted-foreground/80 mt-3 text-sm sm:mt-4 sm:text-base'>
+            <p className='text-muted-foreground/80 mt-2 text-sm sm:mt-4 sm:text-base'>
               {t('This site currently has {{count}} models enabled', {
                 count: models?.length || 0,
               })}
             </p>
-            <p className='text-muted-foreground/60 mx-auto mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm'>
+            <p className='text-muted-foreground/60 mx-auto mt-2 hidden max-w-2xl text-xs leading-relaxed sm:block sm:text-sm'>
               {t(
                 'Discover curated AI models, compare pricing and capabilities, and choose the right model for every scenario.'
               )}
@@ -310,16 +313,25 @@ export function Pricing() {
               placeholder={t(
                 'Search model name, provider, endpoint, or tag...'
               )}
-              className='mx-auto mt-4 max-w-2xl sm:mt-6'
+              className='mx-auto mt-3 max-w-2xl sm:mt-6'
             />
           </header>
 
-          <div className='mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-6'>
-            <ModelKindTabs value={kindFilter} onChange={setKindFilter} />
+          {/* The kind tabs scroll horizontally on phones instead of wrapping,
+              and the variants switch drops to its own row so the two controls
+              never fight for the same line. */}
+          <div className='mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-6'>
+            <div className='min-w-0 flex-1'>
+              <ModelKindTabs
+                value={kindFilter}
+                onChange={setKindFilter}
+                className='w-full'
+              />
+            </div>
 
             {variantCount > 0 && (
               // 放在页签行的最右端：属于“想看到更多”的次级操作，不该抢主视觉。
-              <label className='text-muted-foreground/60 hover:text-muted-foreground ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] select-none sm:text-xs'>
+              <label className='text-muted-foreground/60 hover:text-muted-foreground order-last flex w-full shrink-0 cursor-pointer items-center gap-1.5 text-[11px] select-none sm:order-none sm:ml-auto sm:w-auto sm:text-xs'>
                 <Switch
                   id='pricing-show-effort-variants'
                   size='sm'

@@ -105,7 +105,12 @@ function GroupCard(props: {
       onClick={props.onSelect}
       aria-pressed={props.active}
       className={cn(
-        'relative h-auto w-[15.5rem] max-w-full shrink-0 flex-col items-stretch gap-0 overflow-hidden rounded-lg px-3 py-2 text-left shadow-none',
+        // Phones get a fixed two-column grid: a full-width fixed card would
+        // wrap one per row and waste half the screen, while auto-fit columns
+        // make the count jump with the group name. From sm up the cards size to
+        // their content and flow as many per row as fit.
+        'relative h-auto min-w-0 flex-col items-stretch gap-0 overflow-hidden rounded-lg px-3 py-2 text-left shadow-none',
+        'w-full sm:w-[15.5rem] sm:shrink-0',
         accent.border,
         accent.surface,
         props.active && 'ring-primary/40 border-primary/50 ring-2'
@@ -206,14 +211,17 @@ export function GroupCardStrip(props: GroupCardStripProps) {
           vendorIcons={props.vendorIcons}
         />
       )}
-      <div className='flex flex-wrap items-stretch gap-2'>
+      {/* Two columns on phones, content-sized flow from sm up. The "all" and
+          "more" buttons span the row on phones so they read as actions rather
+          than as two more groups. */}
+      <div className='grid grid-cols-2 items-stretch gap-2 sm:flex sm:flex-wrap'>
         <Button
           type='button'
           variant='outline'
           onClick={() => props.onSelect('')}
           aria-pressed={props.selectedGroup === ''}
           className={cn(
-            'h-auto shrink-0 items-center rounded-lg px-3 py-2 text-xs shadow-none',
+            'col-span-2 h-auto items-center justify-center rounded-lg px-3 py-2 text-xs shadow-none sm:col-span-1 sm:shrink-0',
             props.selectedGroup === '' &&
               'ring-primary/40 border-primary/50 ring-2'
           )}
@@ -240,7 +248,7 @@ export function GroupCardStrip(props: GroupCardStripProps) {
             variant='ghost'
             onClick={() => setExpanded((value) => !value)}
             aria-expanded={expanded}
-            className='text-muted-foreground h-auto shrink-0 rounded-lg px-3 py-2 text-xs'
+            className='text-muted-foreground col-span-2 h-auto justify-center rounded-lg px-3 py-2 text-xs sm:col-span-1 sm:shrink-0'
           >
             {expanded
               ? t('Show fewer groups')

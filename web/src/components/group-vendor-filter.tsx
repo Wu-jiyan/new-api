@@ -79,7 +79,14 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
   )
 
   return (
-    <div className={cn('flex flex-wrap items-center gap-1.5', props.className)}>
+    <div
+      className={cn(
+        // One scrollable row on phones: a dozen wrapping chips would push the
+        // group cards below the fold. From sm up they wrap as before.
+        'no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible',
+        props.className
+      )}
+    >
       <Button
         type='button'
         variant='outline'
