@@ -35,11 +35,18 @@ function Harness() {
 
   return (
     <div>
-      <button onClick={() => filters.setVendorFilter('Claude')}>vendor</button>
-      <button onClick={() => filters.setGroupFilter('Claude Max 满血')}>
+      <button type='button' onClick={() => filters.setVendorFilter('Claude')}>
+        vendor
+      </button>
+      <button
+        type='button'
+        onClick={() => filters.setGroupFilter('Claude Max 满血')}
+      >
         group
       </button>
-      <button onClick={() => filters.setSearchInput('opus')}>search</button>
+      <button type='button' onClick={() => filters.setSearchInput('opus')}>
+        search
+      </button>
       <span data-testid='vendor'>{filters.vendorFilter}</span>
       <span data-testid='group'>{filters.groupFilter}</span>
       <span data-testid='search'>{filters.searchInput}</span>
@@ -48,7 +55,7 @@ function Harness() {
 }
 
 function lastSearch(): Record<string, unknown> {
-  const call = navigate.mock.calls[navigate.mock.calls.length - 1]
+  const call = navigate.mock.calls.at(-1)
   return (call?.[0]?.search ?? {}) as Record<string, unknown>
 }
 
