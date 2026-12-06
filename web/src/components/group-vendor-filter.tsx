@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { ChevronDown } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import {
   encodeVendorFilter,
   GROUP_VENDOR_ALL,
 } from '@/lib/group-vendor-filter'
+import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 type GroupVendorFilterProps = {
@@ -36,6 +37,8 @@ type GroupVendorFilterProps = {
   collections: Record<string, string[]>
   value: string
   onChange: (value: string) => void
+  /** Vendor name → Lobe icon name, rendered beside the vendor label */
+  vendorIcons?: Record<string, string>
   className?: string
 }
 
@@ -61,6 +64,19 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
       'h-auto rounded-full px-2.5 py-1 text-xs',
       active && 'ring-primary/40 border-primary/50 ring-2'
     )
+
+  // A bundle of several vendors has no single brand mark, so only a plain
+  // vendor chip shows an icon.
+  const vendorLabel = (vendor: string): ReactNode => (
+    <>
+      {props.vendorIcons?.[vendor] && (
+        <span aria-hidden='true' className='shrink-0'>
+          {getLobeIcon(props.vendorIcons[vendor], 14)}
+        </span>
+      )}
+      {vendor}
+    </>
+  )
 
   return (
     <div className={cn('flex flex-wrap items-center gap-1.5', props.className)}>
@@ -136,9 +152,9 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
             size='sm'
             onClick={() => props.onChange(value)}
             aria-pressed={props.value === value}
-            className={chipClass(props.value === value)}
+            className={cn(chipClass(props.value === value), 'gap-1.5')}
           >
-            {vendor}
+            {vendorLabel(vendor)}
           </Button>
         )
       })}
@@ -156,9 +172,9 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
                 size='sm'
                 onClick={() => props.onChange(value)}
                 aria-pressed={props.value === value}
-                className={chipClass(props.value === value)}
+                className={cn(chipClass(props.value === value), 'gap-1.5')}
               >
-                {vendor}
+                {vendorLabel(vendor)}
               </Button>
             )
           })

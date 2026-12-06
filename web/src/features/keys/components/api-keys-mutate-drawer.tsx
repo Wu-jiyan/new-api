@@ -445,6 +445,7 @@ export function ApiKeysMutateDrawer({
                         vendorCollections={
                           groupsData?.vendor_collections ?? undefined
                         }
+                        vendorIcons={groupsData?.vendor_icons ?? undefined}
                       />
                     </FormControl>
                     <FormMessage />

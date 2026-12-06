@@ -75,5 +75,6 @@ func GetUserGroups(c *gin.Context) {
 		"data":    usableGroups,
 		// Vendor bundles the console may offer as one expandable entry.
 		"vendor_collections": setting.GetGroupVendorCollectionsCopy(),
+		"vendor_icons":       model.GetVendorIcons(),
 	})
 }

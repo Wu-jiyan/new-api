@@ -87,6 +87,7 @@ export function usePricingData(enabled = true) {
     groupMeta: data?.group_meta ?? {},
     groupVendors: data?.group_vendors ?? {},
     vendorCollections: data?.vendor_collections ?? {},
+    vendorIcons: data?.vendor_icons ?? {},
     endpointMap: data?.supported_endpoint ?? {},
     autoGroups: data?.auto_groups ?? [],
     autoGroupChain: data?.auto_group_chain ?? [],

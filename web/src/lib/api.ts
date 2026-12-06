@@ -78,6 +78,8 @@ export async function getUserGroups(): Promise<{
   data?: Record<string, UserGroupInfo>
   /** Named vendor bundles the console may offer as one expandable entry */
   vendor_collections?: Record<string, string[]>
+  /** Vendor name → Lobe icon name */
+  vendor_icons?: Record<string, string>
 }> {
   const res = await api.get('/api/user/self/groups')
   return res.data

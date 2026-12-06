@@ -48,6 +48,8 @@ type GroupCardStripProps = {
   groupVendors?: Record<string, string[]>
   /** Named vendor bundles the operator sells together */
   vendorCollections?: Record<string, string[]>
+  /** Vendor name → Lobe icon name, shown on the vendor chips */
+  vendorIcons?: Record<string, string>
   /** Cards shown before the expand control; 0 shows every card */
   visibleCount?: number
 }
@@ -191,6 +193,7 @@ export function GroupCardStrip(props: GroupCardStripProps) {
           collections={collections}
           value={vendorFilter}
           onChange={setVendorFilter}
+          vendorIcons={props.vendorIcons}
         />
       )}
       <div className='flex flex-wrap items-stretch gap-2'>

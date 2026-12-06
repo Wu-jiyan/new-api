@@ -215,6 +215,20 @@ func GetGroupVendorNames() map[string][]string {
 	return result
 }
 
+// GetVendorIcons maps every vendor name to its configured Lobe icon name. The
+// console renders the icon beside a vendor everywhere the vendor is named, so
+// it needs the mapping for groups it derives itself, not only for model rows.
+func GetVendorIcons() map[string]string {
+	icons := make(map[string]string, len(vendorsList))
+	for _, vendor := range vendorsList {
+		if vendor.Icon == "" {
+			continue
+		}
+		icons[vendor.Name] = vendor.Icon
+	}
+	return icons
+}
+
 func GetModelSupportEndpointTypes(model string) []constant.EndpointType {
 	if model == "" {
 		return make([]constant.EndpointType, 0)

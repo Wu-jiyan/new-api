@@ -62,6 +62,7 @@ export function Pricing() {
     groupMeta,
     groupVendors,
     vendorCollections,
+    vendorIcons,
     endpointMap,
     autoGroups,
     autoGroupChain,
@@ -321,6 +322,7 @@ export function Pricing() {
               groupDescriptions={groupDescriptions}
               groupVendors={groupVendors}
               vendorCollections={vendorCollections}
+              vendorIcons={vendorIcons}
               visibleCount={filterCollapse.visibleOptions || 8}
             />
           )}

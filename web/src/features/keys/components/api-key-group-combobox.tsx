@@ -79,6 +79,8 @@ type ApiKeyGroupComboboxProps = {
   disabled?: boolean
   /** Named vendor bundles the operator sells together, e.g. { 国模: [...] } */
   vendorCollections?: Record<string, string[]>
+  /** Vendor name → Lobe icon name, shown on the vendor chips */
+  vendorIcons?: Record<string, string>
 }
 
 export function ApiKeyGroupCombobox({
@@ -88,6 +90,7 @@ export function ApiKeyGroupCombobox({
   placeholder,
   disabled,
   vendorCollections,
+  vendorIcons,
 }: ApiKeyGroupComboboxProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -227,6 +230,7 @@ export function ApiKeyGroupCombobox({
                   collections={collections}
                   value={vendorFilter}
                   onChange={setVendorFilter}
+                  vendorIcons={vendorIcons}
                 />
               </div>
             )}
@@ -235,8 +239,9 @@ export function ApiKeyGroupCombobox({
               {filteredOptions.map((option) => {
                 const isAutoOption = option.value === 'auto'
                 const accent = getGroupAccent(option.color)
-                const vendors = option.vendors ?? []
-                const hiddenVendorCount = vendors.length - MAX_VISIBLE_VENDORS
+                const optionVendors = option.vendors ?? []
+                const hiddenVendorCount =
+                  optionVendors.length - MAX_VISIBLE_VENDORS
 
                 return (
                   <CommandItem
@@ -301,17 +306,22 @@ export function ApiKeyGroupCombobox({
                           {option.desc}
                         </span>
                       )}
-                      {vendors.length > 0 && (
+                      {optionVendors.length > 0 && (
                         <span className='mt-0.5 flex min-w-0 flex-wrap items-center gap-1'>
-                          {vendors
+                          {optionVendors
                             .slice(0, MAX_VISIBLE_VENDORS)
                             .map((vendor) => (
                               <Badge
                                 key={vendor}
                                 variant='outline'
-                                className='h-4 max-w-full truncate rounded-full px-1.5 text-[10px] font-normal'
+                                className='h-4 max-w-full gap-1 rounded-full px-1.5 text-[10px] font-normal'
                               >
-                                {vendor}
+                                {vendorIcons?.[vendor] && (
+                                  <span aria-hidden='true' className='shrink-0'>
+                                    {getLobeIcon(vendorIcons[vendor], 10)}
+                                  </span>
+                                )}
+                                <span className='truncate'>{vendor}</span>
                               </Badge>
                             ))}
                           {hiddenVendorCount > 0 && (

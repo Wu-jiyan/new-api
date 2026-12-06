@@ -68,6 +68,7 @@ func GetPricing(c *gin.Context) {
 		"group_meta":         setting.GetGroupMetaCopy(),
 		"group_vendors":      model.GetGroupVendorNames(),
 		"vendor_collections": setting.GetGroupVendorCollectionsCopy(),
+		"vendor_icons":       model.GetVendorIcons(),
 		"supported_endpoint": model.GetSupportedEndpointMap(),
 		"auto_groups":        service.GetUserAutoGroup(userGroup),
 		// Unfiltered chain: the model square scopes prices and the model-level

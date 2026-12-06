@@ -218,6 +218,8 @@ export type PricingData = {
   group_meta?: Record<string, GroupMeta>
   /** Named vendor bundles the console may offer as one expandable entry */
   vendor_collections?: Record<string, string[]>
+  /** Vendor name → Lobe icon name */
+  vendor_icons?: Record<string, string>
   /** Vendors each billing group serves, used to classify groups by provider */
   group_vendors?: Record<string, string[]>
   supported_endpoint: Record<string, string>
