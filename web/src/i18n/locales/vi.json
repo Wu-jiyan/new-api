@@ -8376,6 +8376,8 @@
     "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "JSON ánh xạ nhóm → siêu dữ liệu hiển thị, với các khóa tùy chọn color (tên bảng màu), badge (văn bản nhãn) và icon (tên biểu tượng).",
     "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "JSON ánh xạ tên bộ sưu tập → tên nhà cung cấp, gộp nhiều nhà cung cấp dưới một nhãn trên trang mô hình.",
     "Show fewer groups": "Thu gọn nhóm",
-    "{{count}} more groups": "Thêm {{count}} nhóm"
+    "{{count}} more groups": "Thêm {{count}} nhóm",
+    "Expand {{name}} vendors": "Mở rộng nhà cung cấp {{name}}",
+    "Collapse {{name}} vendors": "Thu gọn nhà cung cấp {{name}}"
   }
 }

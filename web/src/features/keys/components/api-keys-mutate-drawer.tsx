@@ -442,6 +442,9 @@ export function ApiKeysMutateDrawer({
                           })
                         }}
                         placeholder={t('Select a group')}
+                        vendorCollections={
+                          groupsData?.vendor_collections ?? undefined
+                        }
                       />
                     </FormControl>
                     <FormMessage />

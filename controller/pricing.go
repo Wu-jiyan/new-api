@@ -66,6 +66,7 @@ func GetPricing(c *gin.Context) {
 		"group_forced_price": ratio_setting.GetGroupForcedPriceCopy(),
 		"usable_group":       usableGroup,
 		"group_meta":         setting.GetGroupMetaCopy(),
+		"group_vendors":      model.GetGroupVendorNames(),
 		"vendor_collections": setting.GetGroupVendorCollectionsCopy(),
 		"supported_endpoint": model.GetSupportedEndpointMap(),
 		"auto_groups":        service.GetUserAutoGroup(userGroup),

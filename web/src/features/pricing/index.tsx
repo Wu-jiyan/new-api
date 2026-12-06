@@ -60,6 +60,8 @@ export function Pricing() {
     groupForcedPrice,
     usableGroup,
     groupMeta,
+    groupVendors,
+    vendorCollections,
     endpointMap,
     autoGroups,
     autoGroupChain,
@@ -315,6 +317,8 @@ export function Pricing() {
               groupForcedPrice={groupForcedPrice}
               groupMeta={groupMeta}
               groupDescriptions={groupDescriptions}
+              groupVendors={groupVendors}
+              vendorCollections={vendorCollections}
               visibleCount={filterCollapse.visibleOptions || 8}
             />
           )}

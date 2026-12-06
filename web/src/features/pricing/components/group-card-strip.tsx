@@ -19,11 +19,16 @@ For commercial licensing, please contact support@quantumnous.com
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { GroupVendorFilter } from '@/components/group-vendor-filter'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { getGroupAccent } from '@/lib/group-accent'
 import { formatGroupRatioLabel } from '@/lib/group-ratio'
+import {
+  GROUP_VENDOR_ALL,
+  groupMatchesVendorFilter,
+} from '@/lib/group-vendor-filter'
 import { cn } from '@/lib/utils'
 
 import type { GroupMeta } from '../types'
@@ -39,6 +44,10 @@ type GroupCardStripProps = {
   groupMeta?: Record<string, GroupMeta>
   /** Administrator-written description per group */
   groupDescriptions?: Record<string, string>
+  /** Vendors each group serves, used by the vendor filter */
+  groupVendors?: Record<string, string[]>
+  /** Named vendor bundles the operator sells together */
+  vendorCollections?: Record<string, string[]>
   /** Cards shown before the expand control; 0 shows every card */
   visibleCount?: number
 }
@@ -140,57 +149,92 @@ function GroupCard(props: {
 export function GroupCardStrip(props: GroupCardStripProps) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
+  const [vendorFilter, setVendorFilter] = useState(GROUP_VENDOR_ALL)
+
+  const collections = useMemo(
+    () => props.vendorCollections ?? {},
+    [props.vendorCollections]
+  )
+  const vendors = useMemo(() => {
+    const seen = new Set<string>()
+    for (const names of Object.values(props.groupVendors ?? {})) {
+      for (const name of names) seen.add(name)
+    }
+    return [...seen].sort((left, right) => left.localeCompare(right))
+  }, [props.groupVendors])
+
+  const filteredGroups = useMemo(
+    () =>
+      props.groups.filter((group) =>
+        groupMatchesVendorFilter(
+          props.groupVendors?.[group],
+          vendorFilter,
+          collections
+        )
+      ),
+    [collections, props.groupVendors, props.groups, vendorFilter]
+  )
 
   const visibleCount = props.visibleCount ?? 0
-  const collapsible = visibleCount > 0 && props.groups.length > visibleCount
+  const collapsible = visibleCount > 0 && filteredGroups.length > visibleCount
   const shownGroups = useMemo(() => {
-    if (!collapsible || expanded) return props.groups
-    return props.groups.slice(0, visibleCount)
-  }, [collapsible, expanded, props.groups, visibleCount])
-  const hiddenCount = props.groups.length - shownGroups.length
+    if (!collapsible || expanded) return filteredGroups
+    return filteredGroups.slice(0, visibleCount)
+  }, [collapsible, expanded, filteredGroups, visibleCount])
+  const hiddenCount = filteredGroups.length - shownGroups.length
 
   return (
-    <div className='flex flex-wrap items-stretch gap-2'>
-      <Button
-        type='button'
-        variant='outline'
-        onClick={() => props.onSelect('')}
-        aria-pressed={props.selectedGroup === ''}
-        className={cn(
-          'h-auto shrink-0 items-center rounded-lg px-3 py-2 text-xs shadow-none',
-          props.selectedGroup === '' &&
-            'ring-primary/40 border-primary/50 ring-2'
-        )}
-      >
-        {t('All Groups')}
-      </Button>
-      {shownGroups.map((group) => (
-        <GroupCard
-          key={group}
-          group={group}
-          active={props.selectedGroup === group}
-          onSelect={() =>
-            props.onSelect(props.selectedGroup === group ? '' : group)
-          }
-          meta={props.groupMeta?.[group]}
-          description={props.groupDescriptions?.[group]}
-          ratios={props.groupRatios}
-          forcedPrice={props.groupForcedPrice}
+    <div className='space-y-2'>
+      {vendors.length > 1 && (
+        <GroupVendorFilter
+          vendors={vendors}
+          collections={collections}
+          value={vendorFilter}
+          onChange={setVendorFilter}
         />
-      ))}
-      {collapsible && (
+      )}
+      <div className='flex flex-wrap items-stretch gap-2'>
         <Button
           type='button'
-          variant='ghost'
-          onClick={() => setExpanded((value) => !value)}
-          aria-expanded={expanded}
-          className='text-muted-foreground h-auto shrink-0 rounded-lg px-3 py-2 text-xs'
+          variant='outline'
+          onClick={() => props.onSelect('')}
+          aria-pressed={props.selectedGroup === ''}
+          className={cn(
+            'h-auto shrink-0 items-center rounded-lg px-3 py-2 text-xs shadow-none',
+            props.selectedGroup === '' &&
+              'ring-primary/40 border-primary/50 ring-2'
+          )}
         >
-          {expanded
-            ? t('Show fewer groups')
-            : t('{{count}} more groups', { count: hiddenCount })}
+          {t('All Groups')}
         </Button>
-      )}
+        {shownGroups.map((group) => (
+          <GroupCard
+            key={group}
+            group={group}
+            active={props.selectedGroup === group}
+            onSelect={() =>
+              props.onSelect(props.selectedGroup === group ? '' : group)
+            }
+            meta={props.groupMeta?.[group]}
+            description={props.groupDescriptions?.[group]}
+            ratios={props.groupRatios}
+            forcedPrice={props.groupForcedPrice}
+          />
+        ))}
+        {collapsible && (
+          <Button
+            type='button'
+            variant='ghost'
+            onClick={() => setExpanded((value) => !value)}
+            aria-expanded={expanded}
+            className='text-muted-foreground h-auto shrink-0 rounded-lg px-3 py-2 text-xs'
+          >
+            {expanded
+              ? t('Show fewer groups')
+              : t('{{count}} more groups', { count: hiddenCount })}
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

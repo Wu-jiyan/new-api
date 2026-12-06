@@ -20,6 +20,7 @@ import { Check, ChevronsUpDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { GroupVendorFilter } from '@/components/group-vendor-filter'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,6 +38,10 @@ import {
 } from '@/components/ui/popover'
 import { useMediaQuery } from '@/hooks'
 import { getGroupAccent } from '@/lib/group-accent'
+import {
+  GROUP_VENDOR_ALL,
+  groupMatchesVendorFilter,
+} from '@/lib/group-vendor-filter'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
@@ -72,6 +77,8 @@ type ApiKeyGroupComboboxProps = {
   onValueChange: (value: string) => void
   placeholder?: string
   disabled?: boolean
+  /** Named vendor bundles the operator sells together, e.g. { 国模: [...] } */
+  vendorCollections?: Record<string, string[]>
 }
 
 export function ApiKeyGroupCombobox({
@@ -80,20 +87,37 @@ export function ApiKeyGroupCombobox({
   onValueChange,
   placeholder,
   disabled,
+  vendorCollections,
 }: ApiKeyGroupComboboxProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
+  const [vendorFilter, setVendorFilter] = useState(GROUP_VENDOR_ALL)
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const selectedOption = options.find((option) => option.value === value)
   const isAutoSelected = selectedOption?.value === 'auto'
   const selectedAccent = getGroupAccent(selectedOption?.color)
 
+  const collections = useMemo(
+    () => vendorCollections ?? {},
+    [vendorCollections]
+  )
+  const vendors = useMemo(() => {
+    const seen = new Set<string>()
+    for (const option of options) {
+      for (const vendor of option.vendors ?? []) seen.add(vendor)
+    }
+    return [...seen].sort((left, right) => left.localeCompare(right))
+  }, [options])
+
   const filteredOptions = useMemo(() => {
     const search = searchValue.trim().toLowerCase()
-    if (!search) return options
+    const byVendor = options.filter((option) =>
+      groupMatchesVendorFilter(option.vendors, vendorFilter, collections)
+    )
+    if (!search) return byVendor
 
-    return options.filter((option) => {
+    return byVendor.filter((option) => {
       const ratioText = String(option.ratio ?? '').toLowerCase()
       const matchesVendor = option.vendors?.some((vendor) =>
         vendor.toLowerCase().includes(search)
@@ -107,7 +131,7 @@ export function ApiKeyGroupCombobox({
         matchesVendor
       )
     })
-  }, [options, searchValue])
+  }, [collections, options, searchValue, vendorFilter])
 
   const handleSelect = (selectedValue: string) => {
     onValueChange(selectedValue)
@@ -196,6 +220,16 @@ export function ApiKeyGroupCombobox({
             onValueChange={setSearchValue}
           />
           <CommandList className='max-h-[360px]'>
+            {vendors.length > 1 && (
+              <div className='border-b px-2 py-2'>
+                <GroupVendorFilter
+                  vendors={vendors}
+                  collections={collections}
+                  value={vendorFilter}
+                  onChange={setVendorFilter}
+                />
+              </div>
+            )}
             <CommandEmpty>{t('No group found.')}</CommandEmpty>
             <CommandGroup>
               {filteredOptions.map((option) => {

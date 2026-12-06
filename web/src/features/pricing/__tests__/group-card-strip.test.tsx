@@ -28,6 +28,8 @@ function renderStrip(overrides: {
   selectedGroup?: string
   visibleCount?: number
   onSelect?: (group: string) => void
+  groupVendors?: Record<string, string[]>
+  vendorCollections?: Record<string, string[]>
 }) {
   const onSelect = overrides.onSelect ?? vi.fn()
   render(
@@ -36,6 +38,8 @@ function renderStrip(overrides: {
       selectedGroup={overrides.selectedGroup ?? ''}
       onSelect={onSelect}
       visibleCount={overrides.visibleCount}
+      groupVendors={overrides.groupVendors}
+      vendorCollections={overrides.vendorCollections}
       groupRatios={{ 'stable-a': 0.05, 'stable-b': 0.12 }}
       groupForcedPrice={{ 'stable-c': 0.02 }}
       groupMeta={{
@@ -99,5 +103,36 @@ describe('model square group cards', () => {
 
     await user.click(screen.getByRole('button', { name: 'All Groups' }))
     expect(onSelect).toHaveBeenCalledWith('')
+  })
+
+  it('narrows the cards to the vendors a bundle covers, then to one vendor', async () => {
+    const user = userEvent.setup()
+    renderStrip({
+      groupVendors: {
+        'stable-a': ['DeepSeek', 'GLM'],
+        'stable-b': ['GLM'],
+        'stable-c': ['Gemini'],
+        'stable-d': ['DeepSeek', 'GPT'],
+      },
+      vendorCollections: { 国模: ['DeepSeek', 'GLM'] },
+    })
+
+    // The bundle entry only lists groups whose whole vendor set is inside it,
+    // so the DeepSeek + GPT group stays out.
+    await user.click(screen.getByRole('button', { name: '国模' }))
+    expect(screen.getByText('stable-a')).toBeVisible()
+    expect(screen.getByText('stable-b')).toBeVisible()
+    expect(screen.queryByText('stable-c')).toBeNull()
+    expect(screen.queryByText('stable-d')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'All Vendors' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Expand 国模 vendors' })
+    )
+    await user.click(screen.getByRole('button', { name: 'GLM' }))
+
+    expect(screen.getByText('stable-a')).toBeVisible()
+    expect(screen.getByText('stable-b')).toBeVisible()
+    expect(screen.queryByText('stable-c')).toBeNull()
   })
 })

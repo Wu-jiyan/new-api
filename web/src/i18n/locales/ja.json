@@ -8376,6 +8376,8 @@
     "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "グループ → 表示メタデータの JSON。任意キー: color（パレット名）、badge（バッジテキスト）、icon（アイコン名）。",
     "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "コレクション名 → ベンダー名の JSON。複数のベンダーをモデル広場の同じラベルにまとめます。",
     "Show fewer groups": "グループを折りたたむ",
-    "{{count}} more groups": "さらに {{count}} 件のグループ"
+    "{{count}} more groups": "さらに {{count}} 件のグループ",
+    "Expand {{name}} vendors": "{{name}} のベンダーを展開",
+    "Collapse {{name}} vendors": "{{name}} のベンダーを折りたたむ"
   }
 }

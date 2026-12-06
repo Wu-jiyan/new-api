@@ -8376,6 +8376,8 @@
     "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "JSON associant un groupe → ses métadonnées d'affichage, avec les clés facultatives color (nom de palette), badge (texte du badge) et icon (nom d'icône).",
     "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "JSON associant un nom de collection → des noms de fournisseurs, pour regrouper plusieurs fournisseurs sous un même libellé dans la place des modèles.",
     "Show fewer groups": "Afficher moins de groupes",
-    "{{count}} more groups": "{{count}} groupes supplémentaires"
+    "{{count}} more groups": "{{count}} groupes supplémentaires",
+    "Expand {{name}} vendors": "Développer les fournisseurs {{name}}",
+    "Collapse {{name}} vendors": "Réduire les fournisseurs {{name}}"
   }
 }

@@ -8376,6 +8376,8 @@
     "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "JSON-объект «группа → метаданные отображения» с необязательными ключами color (имя палитры), badge (текст значка) и icon (имя значка).",
     "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "JSON-объект «имя коллекции → имена поставщиков», объединяющий несколько поставщиков под одной меткой на площади моделей.",
     "Show fewer groups": "Свернуть группы",
-    "{{count}} more groups": "Ещё {{count}} групп"
+    "{{count}} more groups": "Ещё {{count}} групп",
+    "Expand {{name}} vendors": "Развернуть поставщиков {{name}}",
+    "Collapse {{name}} vendors": "Свернуть поставщиков {{name}}"
   }
 }

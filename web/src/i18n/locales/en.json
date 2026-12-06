@@ -8376,6 +8376,8 @@
     "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).",
     "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.",
     "Show fewer groups": "Show fewer groups",
-    "{{count}} more groups": "{{count}} more groups"
+    "{{count}} more groups": "{{count}} more groups",
+    "Expand {{name}} vendors": "Expand {{name}} vendors",
+    "Collapse {{name}} vendors": "Collapse {{name}} vendors"
   }
 }

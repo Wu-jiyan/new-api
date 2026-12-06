@@ -8376,6 +8376,8 @@
     "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "分组 → 展示元数据的 JSON，可选键：color（配色名）、badge（徽标文本）、icon（图标名）。",
     "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "集合名 → 厂商名的 JSON，把多个厂商归到模型广场上的同一个标签下。",
     "Show fewer groups": "收起分组",
-    "{{count}} more groups": "更多分组 +{{count}}"
+    "{{count}} more groups": "更多分组 +{{count}}",
+    "Expand {{name}} vendors": "展开 {{name}} 厂商",
+    "Collapse {{name}} vendors": "收起 {{name}} 厂商"
   }
 }
