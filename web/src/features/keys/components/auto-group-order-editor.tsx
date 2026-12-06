@@ -45,6 +45,10 @@ type AutoGroupOrderEditorProps = Omit<ComponentProps<'div'>, 'onChange'> & {
   globalOptions: ApiKeyGroupOption[]
   maxCount: number
   onChange: (value: { groups: string[]; mode: 'inherit' | 'custom' }) => void
+  /** Vendor bundles, so the picker offers the same 国模 entry as the main one */
+  vendorCollections?: Record<string, string[]>
+  /** Vendor name → Lobe icon name, so vendor chips carry the same brand mark */
+  vendorIcons?: Record<string, string>
   'data-slot'?: string
   'data-form-root'?: string
 }
@@ -133,6 +137,8 @@ export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
             : t('Add Auto group')
         }
         disabled={atLimit || candidates.length === 0}
+        vendorCollections={props.vendorCollections}
+        vendorIcons={props.vendorIcons}
       />
 
       {isInheriting && props.globalOptions.length === 0 && (

@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
 import { Switch } from '@/components/ui/switch'
+import { fromUrlVendor, toUrlVendor } from '@/lib/group-vendor-filter'
 
 import {
   LoadingSkeleton,
@@ -43,6 +44,7 @@ import {
   useOriginalPriceToggle,
   usePricingData,
 } from './hooks'
+import { filterGroupsByKind } from './lib/filters'
 import { sortGroups, type GroupSortMode } from './lib/group-sort'
 
 export function Pricing() {
@@ -177,13 +179,20 @@ export function Pricing() {
     return descriptions
   }, [usableGroup])
 
+  // Type tabs also narrow the group cards: a group with no model of the chosen
+  // type would be a chip that empties the list when clicked. Vendors stay as
+  // they are — a provider is offered wherever it is sold.
   const orderedGroups = useMemo(
     () =>
-      sortGroups(availableGroups, groupSort, {
-        autoGroups,
-        groupRatios: groupRatio,
-      }),
-    [availableGroups, groupSort, autoGroups, groupRatio]
+      sortGroups(
+        filterGroupsByKind(models || [], availableGroups, kindFilter),
+        groupSort,
+        {
+          autoGroups,
+          groupRatios: groupRatio,
+        }
+      ),
+    [models, availableGroups, groupSort, autoGroups, groupRatio, kindFilter]
   )
 
   // 侧栏折叠配置来自后台。开关关闭或数量非正时不折叠，退回「一次显示全部」。
@@ -200,6 +209,15 @@ export function Pricing() {
     clearSearch()
   }, [clearFilters, clearSearch])
 
+  // The vendor scope lives in the URL as a bare name (`vendor=Gemini` or
+  // `vendor=国模`); the components work with an encoded value so a vendor and a
+  // bundle never collide in one state slot. `fromUrlVendor` disambiguates using
+  // the configured bundle list.
+  const groupVendorScope = useMemo(
+    () => fromUrlVendor(vendorFilter, vendorCollections),
+    [vendorFilter, vendorCollections]
+  )
+
   // The group-vendor chips also scope the model list: picking one vendor is the
   // same intent as the sidebar's vendor filter, and leaving the two disagreeing
   // would show groups whose models the list has already excluded.
@@ -210,7 +228,7 @@ export function Pricing() {
   // page would look inexplicably empty.
   const handleGroupVendorScopeChange = useCallback(
     (value: string) => {
-      setVendorFilter(value)
+      setVendorFilter(toUrlVendor(value) ?? FILTER_ALL)
       setGroupFilter(FILTER_ALL)
     },
     [setGroupFilter, setVendorFilter]
@@ -359,6 +377,10 @@ export function Pricing() {
               vendorIcons={vendorIcons}
               visibleCount={filterCollapse.visibleOptions || 8}
               onVendorScopeChange={handleGroupVendorScopeChange}
+              vendorScope={groupVendorScope}
+              selectedGroupName={
+                groupFilter === FILTER_ALL ? undefined : groupFilter
+              }
             />
           )}
 

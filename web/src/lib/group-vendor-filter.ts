@@ -1,16 +1,19 @@
 /**
  * Vendor filter for billing groups.
  *
- * Groups are billing units, not providers: one group can serve models from
- * several vendors, and a vendor is usually sold through several groups. The
- * filter therefore matches a group by the vendor set it serves, encoded in the
- * filter value:
+ * A group is a billing unit, not a provider: one group can serve models from
+ * several vendors, and a vendor is usually sold through several groups.
  *
- * - `''` — every group.
- * - `vendor:<name>` — groups serving that vendor.
- * - `collection:<name>` — groups that serve only vendors of that bundle. A
- *   bundle must not list a group that also sells a vendor outside it, otherwise
- *   the bundle entry would quietly include an unrelated provider.
+ * Two representations exist on purpose:
+ *
+ * - The **URL** stores a plain vendor name (`vendor=Gemini`) or a bundle
+ *   marker (`vendor=国模`). A user reading or editing the address bar should
+ *   never see an internal encoding.
+ * - The **component** works with an encoded value, because a vendor and a
+ *   bundle share one state slot and the two must not collide when a vendor
+ *   happens to be named like a bundle.
+ *
+ * `toUrlVendor` / `fromUrlVendor` translate between them.
  */
 
 export const GROUP_VENDOR_ALL = ''
@@ -28,6 +31,36 @@ export function encodeCollectionFilter(
   collection: string
 ): GroupVendorFilterValue {
   return `${COLLECTION_PREFIX}${collection}`
+}
+
+/**
+ * The value to store in the URL for an internal filter value: a bare vendor or
+ * bundle name, with no scheme prefix.
+ */
+export function toUrlVendor(value: GroupVendorFilterValue): string | undefined {
+  if (!value) return undefined
+  if (value.startsWith(VENDOR_PREFIX)) {
+    return value.slice(VENDOR_PREFIX.length) || undefined
+  }
+  if (value.startsWith(COLLECTION_PREFIX)) {
+    return value.slice(COLLECTION_PREFIX.length) || undefined
+  }
+  return value
+}
+
+/**
+ * Rebuild the internal value from a URL parameter. A name that is also a
+ * configured bundle is read as the bundle; otherwise it is a single vendor.
+ * This is why the URL needs no prefix: the bundle list disambiguates.
+ */
+export function fromUrlVendor(
+  value: string | undefined,
+  collections: Record<string, string[]>
+): GroupVendorFilterValue {
+  const name = value?.trim()
+  if (!name) return GROUP_VENDOR_ALL
+  if (Object.hasOwn(collections, name)) return encodeCollectionFilter(name)
+  return encodeVendorFilter(name)
 }
 
 /** True when the filter value selects a single vendor. */

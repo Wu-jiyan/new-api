@@ -290,6 +290,28 @@ export function filterByKind(
   )
 }
 
+/**
+ * Groups that still offer at least one model under the current type tab.
+ *
+ * A group is shown only when one of its models survives the type filter, so
+ * picking 图片 hides the text-only groups instead of offering a chip that would
+ * empty the list. Vendors are deliberately not filtered: a provider stays
+ * visible wherever it is sold.
+ */
+export function filterGroupsByKind(
+  models: PricingModel[],
+  groups: string[],
+  kind: string | undefined
+): string[] {
+  if (parseModelKind(kind) === MODEL_KINDS.ALL) return groups
+  const visible = filterByKind(models, kind)
+  const offered = new Set<string>()
+  for (const model of visible) {
+    for (const group of model.enable_groups ?? []) offered.add(group)
+  }
+  return groups.filter((group) => offered.has(group))
+}
+
 type SortPriceKind = 'input' | 'output' | 'request'
 
 const PRICE_SORTS: Partial<

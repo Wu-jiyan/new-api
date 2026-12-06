@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { GroupVendorFilter } from '@/components/group-vendor-filter'
@@ -55,6 +55,10 @@ type GroupCardStripProps = {
    * same provider scope instead of only narrowing the group cards.
    */
   onVendorScopeChange?: (value: string) => void
+  /** Selected vendor scope, owned by the page so the URL stays the source of truth */
+  vendorScope?: string
+  /** Selected group; used to auto-expand the list when it is past the fold */
+  selectedGroupName?: string
   /** Cards shown before the expand control; 0 shows every card */
   visibleCount?: number
 }
@@ -147,12 +151,19 @@ function GroupCard(props: {
         </span>
       </span>
       {props.description && (
-        // Two lines on phones: the narrower two-column card would clip a long
-        // description mid-word after one line, and the description is the only
-        // thing distinguishing two same-vendor groups. The card is a column
-        // flex container, so the clamp needs an explicit two-line height: a
-        // `line-clamp-2` alone is squeezed to one line by the flex layout.
-        <span className='text-muted-foreground line-clamp-2 min-h-8 pl-1.5 text-xs leading-4 sm:line-clamp-1 sm:min-h-0'>
+        // One line when idle; the full text appears once the card is selected.
+        // A permanently two-line card left the second line blank for every
+        // short description and doubled the height of the whole strip for the
+        // few long ones.
+        <span
+          title={props.active ? undefined : t(props.description)}
+          className={cn(
+            'text-muted-foreground pl-1.5 text-xs leading-4',
+            props.active
+              ? 'whitespace-normal break-words'
+              : 'truncate sm:truncate'
+          )}
+        >
           {t(props.description)}
         </span>
       )}
@@ -168,7 +179,10 @@ function GroupCard(props: {
 export function GroupCardStrip(props: GroupCardStripProps) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
-  const [vendorFilter, setVendorFilter] = useState(GROUP_VENDOR_ALL)
+  // The selected vendor scope comes from the page (and thus the URL) rather
+  // than local state: a shared or reloaded link must light up the same chip
+  // the user is looking at.
+  const vendorFilter = props.vendorScope ?? GROUP_VENDOR_ALL
 
   const collections = useMemo(
     () => props.vendorCollections ?? {},
@@ -195,7 +209,6 @@ export function GroupCardStrip(props: GroupCardStripProps) {
   )
 
   const handleVendorChange = (value: string) => {
-    setVendorFilter(value)
     props.onVendorScopeChange?.(value)
   }
 
@@ -206,6 +219,20 @@ export function GroupCardStrip(props: GroupCardStripProps) {
     return filteredGroups.slice(0, visibleCount)
   }, [collapsible, expanded, filteredGroups, visibleCount])
   const hiddenCount = filteredGroups.length - shownGroups.length
+
+  // A group restored from the URL may sit past the fold. Opening the list for
+  // it is what makes the incoming link show the selected card instead of
+  // leaving the selection invisible behind "more groups".
+  useEffect(() => {
+    if (!props.selectedGroupName) return
+    if (!filteredGroups.includes(props.selectedGroupName)) return
+    if (
+      props.visibleCount &&
+      filteredGroups.indexOf(props.selectedGroupName) >= props.visibleCount
+    ) {
+      setExpanded(true)
+    }
+  }, [filteredGroups, props.selectedGroupName, props.visibleCount])
 
   return (
     <div className='space-y-2'>

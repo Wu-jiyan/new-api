@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { GroupCardStrip } from '../components/group-card-strip'
@@ -32,26 +33,37 @@ function renderStrip(overrides: {
   vendorCollections?: Record<string, string[]>
 }) {
   const onSelect = overrides.onSelect ?? vi.fn()
-  render(
-    <GroupCardStrip
-      groups={GROUPS}
-      selectedGroup={overrides.selectedGroup ?? ''}
-      onSelect={onSelect}
-      visibleCount={overrides.visibleCount}
-      groupVendors={overrides.groupVendors}
-      vendorCollections={overrides.vendorCollections}
-      groupRatios={{ 'stable-a': 0.05, 'stable-b': 0.12 }}
-      groupForcedPrice={{ 'stable-c': 0.02 }}
-      groupMeta={{
-        'stable-a': { color: 'amber', badge: 'fastest' },
-        'stable-b': { color: 'emerald' },
-      }}
-      groupDescriptions={{
-        'stable-a': 'Cheap and stable',
-        'stable-c': 'Flat price per request',
-      }}
-    />
-  )
+
+  // The strip is a controlled component: the page owns the vendor scope so the
+  // URL stays authoritative. The harness mirrors that by holding the value in
+  // state and feeding it back, exactly as the page does.
+  function Harness() {
+    const [vendorScope, setVendorScope] = useState('')
+    return (
+      <GroupCardStrip
+        groups={GROUPS}
+        selectedGroup={overrides.selectedGroup ?? ''}
+        onSelect={onSelect}
+        visibleCount={overrides.visibleCount}
+        groupVendors={overrides.groupVendors}
+        vendorCollections={overrides.vendorCollections}
+        vendorScope={vendorScope}
+        onVendorScopeChange={setVendorScope}
+        groupRatios={{ 'stable-a': 0.05, 'stable-b': 0.12 }}
+        groupForcedPrice={{ 'stable-c': 0.02 }}
+        groupMeta={{
+          'stable-a': { color: 'amber', badge: 'fastest' },
+          'stable-b': { color: 'emerald' },
+        }}
+        groupDescriptions={{
+          'stable-a': 'Cheap and stable',
+          'stable-c': 'Flat price per request',
+        }}
+      />
+    )
+  }
+
+  render(<Harness />)
   return { onSelect }
 }
 
@@ -112,14 +124,23 @@ describe('model square group cards', () => {
     expect(firstCard.className).toContain('sm:w-[15.5rem]')
   })
 
-  it('lets a narrow card wrap its name and description instead of clipping', () => {
+  it('keeps the description on one line until the card is selected', () => {
     renderStrip({})
 
     const card = screen.getByRole('button', { name: /stable-a/ })
-    const text = card.querySelector('.line-clamp-2')
-    expect(text).not.toBeNull()
-    // One line again from sm up, where the card is wide.
-    expect(text?.className).toContain('sm:line-clamp-1')
+    const description = card.querySelector('.truncate')
+    expect(description).not.toBeNull()
+    // The idle card must not reserve a blank second line for a short text.
+    expect(card.className).not.toContain('min-h-8')
+  })
+
+  it('expands the description of the selected card instead of truncating it', () => {
+    renderStrip({ selectedGroup: 'stable-a' })
+
+    const card = screen.getByRole('button', { name: /stable-a/ })
+    const description = card.querySelector('.whitespace-normal')
+    expect(description).not.toBeNull()
+    expect(description).toHaveTextContent('Cheap and stable')
   })
 
   it('selects a group card and keeps the all-groups card as the reset', async () => {
@@ -146,12 +167,18 @@ describe('model square group cards', () => {
     })
 
     // The bundle entry only lists groups whose whole vendor set is inside it,
-    // so the DeepSeek + GPT group stays out.
+    // so the DeepSeek + GPT group stays out. Cards are matched by their role
+    // name, because an unselected card also carries its description in a title.
     await user.click(screen.getByRole('button', { name: '国模' }))
-    expect(screen.getByText('stable-a')).toBeVisible()
-    expect(screen.getByText('stable-b')).toBeVisible()
-    expect(screen.queryByText('stable-c')).toBeNull()
-    expect(screen.queryByText('stable-d')).toBeNull()
+    expect(screen.getByRole('button', { name: /stable-a/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /stable-b/ })).toBeVisible()
+    // Assert on the rendered card headings rather than any accessible name:
+    // an unselected card also carries its description in a title attribute,
+    // which role and text queries would both match.
+    const headings = [...document.querySelectorAll('button span')]
+      .map((el) => (el.textContent ?? '').trim())
+      .filter((text) => /^stable-[a-z]$/.test(text))
+    expect(headings).toEqual(['stable-a', 'stable-b'])
 
     await user.click(screen.getByRole('button', { name: 'All group vendors' }))
     await user.click(
@@ -159,8 +186,8 @@ describe('model square group cards', () => {
     )
     await user.click(screen.getByRole('button', { name: 'GLM' }))
 
-    expect(screen.getByText('stable-a')).toBeVisible()
-    expect(screen.getByText('stable-b')).toBeVisible()
-    expect(screen.queryByText('stable-c')).toBeNull()
+    expect(screen.getByRole('button', { name: /stable-a/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /stable-b/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /stable-c/ })).toBeNull()
   })
 })

@@ -472,6 +472,10 @@ export function ApiKeysMutateDrawer({
                           options={groups}
                           globalOptions={globalAutoGroupOptions}
                           maxCount={maxAutoGroups}
+                          vendorCollections={
+                            groupsData?.vendor_collections ?? undefined
+                          }
+                          vendorIcons={groupsData?.vendor_icons ?? undefined}
                           onChange={(value) => {
                             form.setValue('auto_groups_mode', value.mode, {
                               shouldDirty: true,

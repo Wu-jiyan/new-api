@@ -5,10 +5,12 @@ import {
   decodeVendorFilter,
   encodeCollectionFilter,
   encodeVendorFilter,
+  fromUrlVendor,
   GROUP_VENDOR_ALL,
   groupMatchesVendorFilter,
   isCollectionFilter,
   isVendorFilter,
+  toUrlVendor,
 } from '../group-vendor-filter'
 
 const BOUNDED_COLLECTIONS = { 国模: ['DeepSeek', 'GLM', 'Kimi'] }
@@ -63,6 +65,29 @@ describe('group vendor filter', () => {
     // A bundle and the unfiltered value have no single provider to scope to.
     expect(decodeVendorFilter(encodeCollectionFilter('国模'))).toBeNull()
     expect(decodeVendorFilter(GROUP_VENDOR_ALL)).toBeNull()
+  })
+
+  it('stores a bare name in the URL instead of an internal encoding', () => {
+    // The address bar must read `vendor=Gemini`, never `vendor=vendor%3AGemini`.
+    expect(toUrlVendor(encodeVendorFilter('Gemini'))).toBe('Gemini')
+    expect(toUrlVendor(encodeCollectionFilter('国模'))).toBe('国模')
+    expect(toUrlVendor(GROUP_VENDOR_ALL)).toBeUndefined()
+
+    expect(fromUrlVendor('Gemini', BOUNDED_COLLECTIONS)).toBe(
+      encodeVendorFilter('Gemini')
+    )
+    expect(fromUrlVendor('国模', BOUNDED_COLLECTIONS)).toBe(
+      encodeCollectionFilter('国模')
+    )
+    expect(fromUrlVendor(undefined, BOUNDED_COLLECTIONS)).toBe(GROUP_VENDOR_ALL)
+  })
+
+  it('reads a URL name as a bundle when a bundle owns it', () => {
+    // A bundle name wins over a same-named vendor, which is what makes 国模
+    // selectable from a plain link.
+    expect(fromUrlVendor('国模', { 国模: ['DeepSeek'] })).toBe(
+      encodeCollectionFilter('国模')
+    )
   })
 
   it('splits bundled and standalone vendors for display', () => {
