@@ -61,7 +61,7 @@ function renderDetails(model: PricingModel) {
       <ModelDetailsContent
         model={model}
         groupRatio={{ default: 1 }}
-        usableGroup={{ default: { desc: 'Default', ratio: 1 } }}
+        usableGroup={{ default: 'Default' }}
         endpointMap={{}}
         autoGroups={[]}
         priceRate={1}

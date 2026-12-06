@@ -159,11 +159,13 @@ export function Pricing() {
 
   // Group cards carry the administrator's description, so they show the same
   // wording the API-key picker uses instead of a bare group name.
+  // `/api/pricing` exposes usable_group as { group: description }, so the
+  // description is the value itself.
   const groupDescriptions = useMemo(() => {
     const descriptions: Record<string, string> = {}
-    for (const [group, info] of Object.entries(usableGroup || {})) {
-      const description = typeof info?.desc === 'string' ? info.desc.trim() : ''
-      if (description) descriptions[group] = description
+    for (const [group, description] of Object.entries(usableGroup || {})) {
+      const text = typeof description === 'string' ? description.trim() : ''
+      if (text) descriptions[group] = text
     }
     return descriptions
   }, [usableGroup])

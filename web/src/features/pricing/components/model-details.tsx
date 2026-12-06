@@ -1215,7 +1215,7 @@ type GroupPricingSectionProps = {
   groupRatio: Record<string, number>
   /** Groups that charge one flat USD price per request instead of a model price */
   groupForcedPrice?: Record<string, number>
-  usableGroup: Record<string, { desc: string; ratio: number }>
+  usableGroup: Record<string, string>
   autoGroups: string[]
   priceRate: number
   usdExchangeRate: number
@@ -1875,7 +1875,7 @@ export interface ModelDetailsContentProps {
   groupRatio: Record<string, number>
   /** Groups that charge one flat USD price per request instead of a model price */
   groupForcedPrice?: Record<string, number>
-  usableGroup: Record<string, { desc: string; ratio: number }>
+  usableGroup: Record<string, string>
   endpointMap: Record<string, { path?: string; method?: string }>
   autoGroups: string[]
   priceRate: number

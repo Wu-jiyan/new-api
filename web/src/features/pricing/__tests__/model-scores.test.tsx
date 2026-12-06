@@ -180,7 +180,7 @@ describe('model detail header', () => {
         <ModelDetailsContent
           model={scoredModel()}
           groupRatio={{ default: 1 }}
-          usableGroup={{ default: { desc: 'Default', ratio: 1 } }}
+          usableGroup={{ default: 'Default' }}
           endpointMap={{}}
           autoGroups={[]}
           priceRate={1}
@@ -204,7 +204,7 @@ describe('model detail header', () => {
         <ModelDetailsContent
           model={scoredModel()}
           groupRatio={{ default: 1 }}
-          usableGroup={{ default: { desc: 'Default', ratio: 1 } }}
+          usableGroup={{ default: 'Default' }}
           endpointMap={{}}
           autoGroups={[]}
           priceRate={1}

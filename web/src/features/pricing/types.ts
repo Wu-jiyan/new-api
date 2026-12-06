@@ -212,7 +212,8 @@ export type PricingData = {
   group_ratio: Record<string, number>
   /** Groups whose every request costs one flat USD price, ignoring model pricing */
   group_forced_price?: Record<string, number>
-  usable_group: Record<string, { desc: string; ratio: number }>
+  /** Group name → administrator-written description, as the pricing API returns it */
+  usable_group: Record<string, string>
   /** Presentation metadata of each billing group, keyed by group name */
   group_meta?: Record<string, GroupMeta>
   /** Named vendor bundles the console may offer as one expandable entry */

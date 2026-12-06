@@ -75,8 +75,8 @@ function renderDetails(
         model={model}
         groupRatio={model.group_ratio ?? {}}
         usableGroup={{
-          default: { desc: 'Default', ratio: 1 },
-          premium: { desc: 'Premium', ratio: 0.5 },
+          default: 'Default',
+          premium: 'Premium',
         }}
         endpointMap={{}}
         autoGroups={[]}
