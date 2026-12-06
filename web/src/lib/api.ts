@@ -57,18 +57,27 @@ export async function getUserModels(): Promise<{
   return res.data
 }
 
+export type UserGroupInfo = {
+  desc: string
+  ratio: number | string
+  /** Present when the group charges one flat price per request */
+  forced_price?: number
+  /** Vendors whose models this group serves; absent when unknown */
+  vendors?: string[]
+  /** Accent palette name configured by the administrator */
+  color?: string
+  /** Short badge text configured by the administrator */
+  badge?: string
+  /** Lobe icon name configured by the administrator */
+  icon?: string
+}
+
 export async function getUserGroups(): Promise<{
   success: boolean
   message?: string
-  data?: Record<
-    string,
-    {
-      desc: string
-      ratio: number | string
-      /** Present when the group charges one flat price per request */
-      forced_price?: number
-    }
-  >
+  data?: Record<string, UserGroupInfo>
+  /** Named vendor bundles the console may offer as one expandable entry */
+  vendor_collections?: Record<string, string[]>
 }> {
   const res = await api.get('/api/user/self/groups')
   return res.data

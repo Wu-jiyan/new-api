@@ -66,6 +66,8 @@ const groupDefaults = {
   DefaultUseAutoGroup: false,
   GroupSpecialUsableGroup: '{}',
   GroupForcedPrice: '{}',
+  GroupMeta: '{}',
+  GroupVendorCollections: '{}',
 }
 
 afterEach(() => {

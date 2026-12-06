@@ -1,0 +1,103 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+
+import { GroupCardStrip } from '../components/group-card-strip'
+
+const GROUPS = ['stable-a', 'stable-b', 'stable-c', 'stable-d']
+
+function renderStrip(overrides: {
+  selectedGroup?: string
+  visibleCount?: number
+  onSelect?: (group: string) => void
+}) {
+  const onSelect = overrides.onSelect ?? vi.fn()
+  render(
+    <GroupCardStrip
+      groups={GROUPS}
+      selectedGroup={overrides.selectedGroup ?? ''}
+      onSelect={onSelect}
+      visibleCount={overrides.visibleCount}
+      groupRatios={{ 'stable-a': 0.05, 'stable-b': 0.12 }}
+      groupForcedPrice={{ 'stable-c': 0.02 }}
+      groupMeta={{
+        'stable-a': { color: 'amber', badge: 'fastest' },
+        'stable-b': { color: 'emerald' },
+      }}
+      groupDescriptions={{
+        'stable-a': 'Cheap and stable',
+        'stable-c': 'Flat price per request',
+      }}
+    />
+  )
+  return { onSelect }
+}
+
+describe('model square group cards', () => {
+  it('shows the configured badge, description and price on each group card', () => {
+    renderStrip({})
+
+    expect(screen.getByText('fastest')).toBeVisible()
+    expect(screen.getByText('Cheap and stable')).toBeVisible()
+    // Ratio groups show the multiplier, forced-price groups show the flat price.
+    expect(screen.getByText('0.05x')).toBeVisible()
+    expect(screen.getByText('$0.02')).toBeVisible()
+  })
+
+  it('collapses the tail of a long group list and expands it on demand', async () => {
+    const user = userEvent.setup()
+    renderStrip({ visibleCount: 2 })
+
+    expect(screen.queryByText('stable-c')).toBeNull()
+    const expand = screen.getByRole('button', { name: '2 more groups' })
+
+    await user.click(expand)
+
+    expect(screen.getByText('stable-c')).toBeVisible()
+    expect(screen.getByText('stable-d')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Show fewer groups' })
+    ).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('clears the group filter when the selected card is clicked again', async () => {
+    const user = userEvent.setup()
+    const { onSelect } = renderStrip({ selectedGroup: 'stable-b' })
+
+    const selected = screen.getByRole('button', { name: /stable-b/ })
+    expect(selected).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(selected)
+
+    expect(onSelect).toHaveBeenCalledWith('')
+  })
+
+  it('selects a group card and keeps the all-groups card as the reset', async () => {
+    const user = userEvent.setup()
+    const { onSelect } = renderStrip({})
+
+    await user.click(screen.getByRole('button', { name: /stable-a/ }))
+    expect(onSelect).toHaveBeenCalledWith('stable-a')
+
+    await user.click(screen.getByRole('button', { name: 'All Groups' }))
+    expect(onSelect).toHaveBeenCalledWith('')
+  })
+})

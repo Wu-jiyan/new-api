@@ -52,6 +52,8 @@ const getGroupDefaults = (settings: BillingSettings) => ({
   GroupSpecialUsableGroup:
     settings['group_ratio_setting.group_special_usable_group'],
   GroupForcedPrice: settings['group_ratio_setting.group_forced_price'],
+  GroupMeta: settings.GroupMeta,
+  GroupVendorCollections: settings.GroupVendorCollections,
 })
 
 const BILLING_SECTIONS = [

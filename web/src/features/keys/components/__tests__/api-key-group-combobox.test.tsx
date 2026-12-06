@@ -67,6 +67,26 @@ const options = [
   { value: 'vip', label: 'vip', desc: 'Priority group', ratio: 3 },
 ]
 
+const cardOptions = [
+  {
+    value: 'default',
+    label: 'default',
+    desc: 'User group',
+    ratio: 1,
+    badge: 'Popular',
+    color: 'blue',
+    vendors: ['OpenAI', 'Anthropic', 'Google', 'Meta'],
+  },
+  {
+    value: 'vip',
+    label: 'vip',
+    desc: 'Priority group',
+    ratio: 3,
+    badge: 'VIP',
+    color: 'violet',
+  },
+]
+
 function Harness(props: { initialValue: string }) {
   const [value, setValue] = useState(props.initialValue)
 
@@ -78,6 +98,21 @@ function Harness(props: { initialValue: string }) {
         onValueChange={setValue}
       />
       <output data-testid='selected-group'>{value}</output>
+    </I18nextProvider>
+  )
+}
+
+function CardHarness(props: { initialValue: string }) {
+  const [value, setValue] = useState(props.initialValue)
+
+  return (
+    <I18nextProvider i18n={i18n}>
+      <ApiKeyGroupCombobox
+        options={cardOptions}
+        value={value}
+        onValueChange={setValue}
+      />
+      <output data-testid='card-selected-group'>{value}</output>
     </I18nextProvider>
   )
 }
@@ -220,5 +255,64 @@ describe('API key group combobox Auto effect', () => {
     expect(autoOption.querySelector('[data-auto-group-flow-border]')).toBe(null)
     expect(within(autoOption).getByText('Auto')).toBeInTheDocument()
     setReducedMotion(false)
+  })
+})
+
+describe('API key group combobox cards', () => {
+  test('renders the configured badge and description on every dropdown card', () => {
+    setReducedMotion(false)
+    render(<CardHarness initialValue='default' />)
+
+    fireEvent.click(getTrigger())
+
+    const defaultOption = getCommandItem('User group')
+    expect(within(defaultOption).getByText('Popular')).toBeInTheDocument()
+    expect(within(defaultOption).getByText('User group')).toBeInTheDocument()
+
+    const vipOption = getCommandItem('Priority group')
+    expect(within(vipOption).getByText('VIP')).toBeInTheDocument()
+    expect(within(vipOption).getByText('Priority group')).toBeInTheDocument()
+  })
+
+  test('collapses vendors beyond the third into a counter', () => {
+    render(<CardHarness initialValue='default' />)
+
+    fireEvent.click(getTrigger())
+
+    const defaultOption = getCommandItem('User group')
+    expect(within(defaultOption).getByText('OpenAI')).toBeInTheDocument()
+    expect(within(defaultOption).getByText('Anthropic')).toBeInTheDocument()
+    expect(within(defaultOption).getByText('Google')).toBeInTheDocument()
+    expect(within(defaultOption).queryByText('Meta')).not.toBeInTheDocument()
+    expect(within(defaultOption).getByText('+1')).toBeInTheDocument()
+
+    const vipOption = getCommandItem('Priority group')
+    expect(vipOption.textContent).not.toMatch(/\+\d/)
+  })
+
+  test('finds a group by its badge text', () => {
+    render(<CardHarness initialValue='default' />)
+
+    fireEvent.click(getTrigger())
+    fireEvent.input(screen.getByPlaceholderText('Search...'), {
+      target: { value: 'popular' },
+    })
+
+    expect(getCommandItem('User group')).toBeInTheDocument()
+    expect(
+      [...document.querySelectorAll('[data-slot="command-item"]')].some(
+        (option) => option.textContent?.includes('Priority group')
+      )
+    ).toBe(false)
+  })
+
+  test('keeps the badge, description and multiplier visible on the closed trigger', () => {
+    render(<CardHarness initialValue='vip' />)
+
+    const trigger = getTrigger()
+    expect(within(trigger).getByText('VIP')).toBeInTheDocument()
+    expect(within(trigger).getByText('Priority group')).toBeInTheDocument()
+    expect(within(trigger).getByText('3x')).toBeInTheDocument()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
 })

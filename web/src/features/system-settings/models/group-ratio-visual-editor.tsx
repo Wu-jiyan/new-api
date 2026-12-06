@@ -71,6 +71,14 @@ import {
   InputGroupText,
 } from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
@@ -83,6 +91,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toIntlLocale } from '@/i18n/languages'
 import { getCurrencyLabel } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
+import { GROUP_ACCENT_NAMES, getGroupAccent } from '@/lib/group-accent'
+import { cn } from '@/lib/utils'
 
 import { safeJsonParse } from '../utils/json-parser'
 import { GroupSpecialUsableRulesEditor } from './group-special-usable-editor'
@@ -105,6 +115,7 @@ type GroupRatioVisualEditorProps = {
   maxTokenAutoGroupsField: ReactNode
   groupSpecialUsableGroup: string
   groupForcedPrice: string
+  groupMeta: string
   onChange: (field: string, value: string) => void
 }
 
@@ -116,6 +127,15 @@ type GroupPricingRow = {
   topupRatio: string
   selectable: boolean
   description: string
+  color: string
+  badge: string
+  icon: string
+}
+
+type GroupMetaEntry = {
+  color?: string
+  badge?: string
+  icon?: string
 }
 
 type RegistryEntry = {
@@ -162,34 +182,50 @@ function parseNestedRatioMap(
   })
 }
 
+function parseGroupMetaMap(value: string): Record<string, GroupMetaEntry> {
+  return safeJsonParse<Record<string, GroupMetaEntry>>(value, {
+    fallback: {},
+    silent: true,
+  })
+}
+
 function buildGroupPricingRows(
   groupRatio: string,
   userUsableGroups: string,
   topupGroupRatio: string,
-  groupForcedPrice: string
+  groupForcedPrice: string,
+  groupMeta: string
 ): GroupPricingRow[] {
   const ratioMap = parseRatioMap(groupRatio)
   const usableMap = parseUsableMap(userUsableGroups)
   const topupMap = parseRatioMap(topupGroupRatio)
   const forcedPriceMap = parseRatioMap(groupForcedPrice)
+  const metaMap = parseGroupMetaMap(groupMeta)
   const names = new Set([
     ...Object.keys(ratioMap),
     ...Object.keys(usableMap),
     ...Object.keys(topupMap),
     ...Object.keys(forcedPriceMap),
+    ...Object.keys(metaMap),
   ])
 
-  return [...names].map((name) => ({
-    _id: createGroupPricingId(),
-    name,
-    ratio: String(normalizeRatio(ratioMap[name])),
-    forcedPrice: Object.hasOwn(forcedPriceMap, name)
-      ? String(forcedPriceMap[name])
-      : '',
-    topupRatio: Object.hasOwn(topupMap, name) ? String(topupMap[name]) : '',
-    selectable: Object.hasOwn(usableMap, name),
-    description: String(usableMap[name] ?? ''),
-  }))
+  return [...names].map((name) => {
+    const meta = metaMap[name] ?? {}
+    return {
+      _id: createGroupPricingId(),
+      name,
+      ratio: String(normalizeRatio(ratioMap[name])),
+      forcedPrice: Object.hasOwn(forcedPriceMap, name)
+        ? String(forcedPriceMap[name])
+        : '',
+      topupRatio: Object.hasOwn(topupMap, name) ? String(topupMap[name]) : '',
+      selectable: Object.hasOwn(usableMap, name),
+      description: String(usableMap[name] ?? ''),
+      color: String(meta.color ?? ''),
+      badge: String(meta.badge ?? ''),
+      icon: String(meta.icon ?? ''),
+    }
+  })
 }
 
 function serializeGroupPricingRows(rows: GroupPricingRow[]) {
@@ -197,6 +233,7 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
   const userUsableGroups: Record<string, string> = {}
   const topupGroupRatio: Record<string, number> = {}
   const groupForcedPrice: Record<string, number> = {}
+  const groupMeta: Record<string, GroupMetaEntry> = {}
 
   for (const row of rows) {
     const name = row.name.trim()
@@ -217,6 +254,19 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
         groupForcedPrice[name] = Number(forcedPrice)
       }
     }
+    // Only the fields the administrator actually filled in are stored, so the
+    // backend never receives a `"color": ""` entry that would read as an
+    // explicitly neutral choice instead of "not configured".
+    const meta: GroupMetaEntry = {}
+    const color = row.color.trim()
+    const badge = row.badge.trim()
+    const icon = row.icon.trim()
+    if (color) meta.color = color
+    if (badge) meta.badge = badge
+    if (icon) meta.icon = icon
+    if (Object.keys(meta).length > 0) {
+      groupMeta[name] = meta
+    }
   }
 
   return {
@@ -224,6 +274,7 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
     UserUsableGroups: JSON.stringify(userUsableGroups, null, 2),
     TopupGroupRatio: JSON.stringify(topupGroupRatio, null, 2),
     GroupForcedPrice: JSON.stringify(groupForcedPrice, null, 2),
+    GroupMeta: JSON.stringify(groupMeta, null, 2),
   }
 }
 
@@ -234,6 +285,7 @@ function groupPricingSignature(rows: GroupPricingRow[]): string {
     userUsableGroups: parseUsableMap(serialized.UserUsableGroups),
     topupGroupRatio: parseRatioMap(serialized.TopupGroupRatio),
     groupForcedPrice: parseRatioMap(serialized.GroupForcedPrice),
+    groupMeta: parseGroupMetaMap(serialized.GroupMeta),
   })
 }
 
@@ -241,13 +293,15 @@ function sourceGroupPricingSignature(
   groupRatio: string,
   userUsableGroups: string,
   topupGroupRatio: string,
-  groupForcedPrice: string
+  groupForcedPrice: string,
+  groupMeta: string
 ): string {
   return JSON.stringify({
     groupRatio: parseRatioMap(groupRatio),
     userUsableGroups: parseUsableMap(userUsableGroups),
     topupGroupRatio: parseRatioMap(topupGroupRatio),
     groupForcedPrice: parseRatioMap(groupForcedPrice),
+    groupMeta: parseGroupMetaMap(groupMeta),
   })
 }
 
@@ -303,6 +357,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
   maxTokenAutoGroupsField,
   groupSpecialUsableGroup,
   groupForcedPrice,
+  groupMeta,
   onChange,
 }: GroupRatioVisualEditorProps) {
   const { t, i18n } = useTranslation()
@@ -399,6 +454,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
           userUsableGroups={userUsableGroups}
           topupGroupRatio={topupGroupRatio}
           groupForcedPrice={groupForcedPrice}
+          groupMeta={groupMeta}
           onChange={onChange}
           onShowDetail={setDetailGroup}
         />
@@ -506,6 +562,7 @@ type GroupPricingTableProps = {
   userUsableGroups: string
   topupGroupRatio: string
   groupForcedPrice: string
+  groupMeta: string
   onChange: (field: string, value: string) => void
   onShowDetail: (name: string) => void
 }
@@ -515,6 +572,7 @@ function GroupPricingTable({
   userUsableGroups,
   topupGroupRatio,
   groupForcedPrice,
+  groupMeta,
   onChange,
   onShowDetail,
 }: GroupPricingTableProps) {
@@ -525,8 +583,19 @@ function GroupPricingTable({
       groupRatio,
       userUsableGroups,
       topupGroupRatio,
-      groupForcedPrice
+      groupForcedPrice,
+      groupMeta
     )
+  )
+
+  // Base UI's Select resolves the trigger label from `items`, so the palette
+  // list has to be handed over explicitly; an empty value is the "not set" item.
+  const colorOptions = useMemo(
+    () => [
+      { value: '', label: t('Not set') },
+      ...GROUP_ACCENT_NAMES.map((name) => ({ value: name, label: name })),
+    ],
+    [t]
   )
 
   useEffect(() => {
@@ -534,7 +603,8 @@ function GroupPricingTable({
       groupRatio,
       userUsableGroups,
       topupGroupRatio,
-      groupForcedPrice
+      groupForcedPrice,
+      groupMeta
     )
     setRows((currentRows) => {
       if (groupPricingSignature(currentRows) === incomingSignature) {
@@ -544,10 +614,17 @@ function GroupPricingTable({
         groupRatio,
         userUsableGroups,
         topupGroupRatio,
-        groupForcedPrice
+        groupForcedPrice,
+        groupMeta
       )
     })
-  }, [groupRatio, userUsableGroups, topupGroupRatio, groupForcedPrice])
+  }, [
+    groupRatio,
+    userUsableGroups,
+    topupGroupRatio,
+    groupForcedPrice,
+    groupMeta,
+  ])
 
   const emitRows = useCallback(
     (nextRows: GroupPricingRow[]) => {
@@ -557,6 +634,7 @@ function GroupPricingTable({
       onChange('UserUsableGroups', serialized.UserUsableGroups)
       onChange('TopupGroupRatio', serialized.TopupGroupRatio)
       onChange('GroupForcedPrice', serialized.GroupForcedPrice)
+      onChange('GroupMeta', serialized.GroupMeta)
     },
     [onChange]
   )
@@ -592,6 +670,9 @@ function GroupPricingTable({
         topupRatio: '',
         selectable: true,
         description: '',
+        color: '',
+        badge: '',
+        icon: '',
       },
       ...rows,
     ])
@@ -667,7 +748,7 @@ function GroupPricingTable({
             )}
           </InputGroup>
           <StaticDataTable
-            tableClassName='min-w-[900px]'
+            tableClassName='min-w-[1200px]'
             tableProps={{ 'aria-label': t('Pricing groups') }}
             data={visibleRows}
             getRowKey={(row) => row._id}
@@ -803,6 +884,76 @@ function GroupPricingTable({
                       -
                     </span>
                   ),
+              },
+              {
+                id: 'color',
+                header: t('Color'),
+                className: 'w-36',
+                // Unlike Description, these three columns stay editable for
+                // non-selectable groups: they are display metadata for the
+                // group name itself (the badge and accent shown wherever the
+                // group is listed), so hiding them behind "user selectable"
+                // would force an operator to expose a group to users just to
+                // style it. The backend does not restrict them either.
+                cell: (row) => (
+                  <Select
+                    items={colorOptions}
+                    value={row.color}
+                    onValueChange={(value) =>
+                      updateRow(row._id, 'color', value ?? '')
+                    }
+                  >
+                    <SelectTrigger className='w-full' aria-label={t('Color')}>
+                      <SelectValue placeholder={t('Not set')} />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        {colorOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            <span
+                              aria-hidden='true'
+                              className={cn(
+                                'size-2.5 shrink-0 rounded-full',
+                                getGroupAccent(option.value).dot
+                              )}
+                            />
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                ),
+              },
+              {
+                id: 'badge',
+                header: t('Badge text'),
+                className: 'w-32',
+                cell: (row) => (
+                  <Input
+                    value={row.badge}
+                    aria-label={t('Badge text')}
+                    placeholder={t('Badge text')}
+                    onChange={(event) =>
+                      updateRow(row._id, 'badge', event.target.value)
+                    }
+                  />
+                ),
+              },
+              {
+                id: 'icon',
+                header: t('Icon name'),
+                className: 'w-32',
+                cell: (row) => (
+                  <Input
+                    value={row.icon}
+                    aria-label={t('Icon name')}
+                    placeholder={t('Icon name')}
+                    onChange={(event) =>
+                      updateRow(row._id, 'icon', event.target.value)
+                    }
+                  />
+                ),
               },
               {
                 id: 'actions',

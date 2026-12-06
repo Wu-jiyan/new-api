@@ -75,6 +75,8 @@ type GroupFormValues = {
   DefaultUseAutoGroup: boolean
   GroupSpecialUsableGroup: string
   GroupForcedPrice: string
+  GroupMeta: string
+  GroupVendorCollections: string
 }
 
 type GroupRatioFormProps = {
@@ -227,6 +229,7 @@ export const GroupRatioForm = memo(function GroupRatioForm({
             }
             groupSpecialUsableGroup={values.GroupSpecialUsableGroup ?? ''}
             groupForcedPrice={values.GroupForcedPrice ?? ''}
+            groupMeta={values.GroupMeta ?? ''}
             onChange={(field, value) =>
               handleFieldChange(field as keyof GroupFormValues, value)
             }
@@ -433,6 +436,58 @@ export const GroupRatioForm = memo(function GroupRatioForm({
                   <FormDescription>
                     {t(
                       'Optional JSON map of group → USD price per request. A listed group charges exactly that amount for every request, ignoring the model price, the group ratio and the image count.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='GroupMeta'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Group meta')}</FormLabel>
+                  <FormControl>
+                    <JsonCodeEditor
+                      value={field.value}
+                      onChange={field.onChange}
+                      name={field.name}
+                      onBlur={field.onBlur}
+                      textareaRef={field.ref}
+                      heightClassName='h-40 min-h-40 max-h-40'
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='GroupVendorCollections'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Group vendor collections')}</FormLabel>
+                  <FormControl>
+                    <JsonCodeEditor
+                      value={field.value}
+                      onChange={field.onChange}
+                      name={field.name}
+                      onBlur={field.onBlur}
+                      textareaRef={field.ref}
+                      heightClassName='h-40 min-h-40 max-h-40'
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.'
                     )}
                   </FormDescription>
                   <FormMessage />

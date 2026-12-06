@@ -176,6 +176,45 @@ func GetVendors() []PricingVendor {
 	return vendorsList
 }
 
+// GetGroupVendorNames maps every billing group to the vendors whose models it
+// serves. The console uses it to classify groups by provider: a group that
+// serves several vendors appears under each of them.
+func GetGroupVendorNames() map[string][]string {
+	pricing := GetPricing()
+	vendorNames := make(map[int]string, len(vendorsList))
+	for _, vendor := range vendorsList {
+		vendorNames[vendor.ID] = vendor.Name
+	}
+
+	seen := make(map[string]map[string]struct{}, len(pricing))
+	result := make(map[string][]string, len(pricing))
+	for _, item := range pricing {
+		name, ok := vendorNames[item.VendorID]
+		if !ok || name == "" {
+			continue
+		}
+		for _, group := range item.EnableGroup {
+			if group == "" {
+				continue
+			}
+			groups := seen[group]
+			if groups == nil {
+				groups = make(map[string]struct{})
+				seen[group] = groups
+			}
+			if _, exists := groups[name]; exists {
+				continue
+			}
+			groups[name] = struct{}{}
+			result[group] = append(result[group], name)
+		}
+	}
+	for group := range result {
+		slices.Sort(result[group])
+	}
+	return result
+}
+
 func GetModelSupportEndpointTypes(model string) []constant.EndpointType {
 	if model == "" {
 		return make([]constant.EndpointType, 0)

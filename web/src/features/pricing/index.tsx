@@ -33,6 +33,7 @@ import {
   ModelCardGrid,
   ModelDetailsDrawer,
   ModelKindTabs,
+  GroupCardStrip,
 } from './components'
 import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
 import {
@@ -42,7 +43,7 @@ import {
   useOriginalPriceToggle,
   usePricingData,
 } from './hooks'
-import type { GroupSortMode } from './lib/group-sort'
+import { sortGroups, type GroupSortMode } from './lib/group-sort'
 
 export function Pricing() {
   const { t } = useTranslation()
@@ -58,6 +59,7 @@ export function Pricing() {
     groupRatio,
     groupForcedPrice,
     usableGroup,
+    groupMeta,
     endpointMap,
     autoGroups,
     autoGroupChain,
@@ -151,6 +153,26 @@ export function Pricing() {
         (g) => !EXCLUDED_GROUPS.includes(g)
       ),
     [usableGroup]
+  )
+
+  // Group cards carry the administrator's description, so they show the same
+  // wording the API-key picker uses instead of a bare group name.
+  const groupDescriptions = useMemo(() => {
+    const descriptions: Record<string, string> = {}
+    for (const [group, info] of Object.entries(usableGroup || {})) {
+      const description = typeof info?.desc === 'string' ? info.desc.trim() : ''
+      if (description) descriptions[group] = description
+    }
+    return descriptions
+  }, [usableGroup])
+
+  const orderedGroups = useMemo(
+    () =>
+      sortGroups(availableGroups, groupSort, {
+        autoGroups,
+        groupRatios: groupRatio,
+      }),
+    [availableGroups, groupSort, autoGroups, groupRatio]
   )
 
   // 侧栏折叠配置来自后台。开关关闭或数量非正时不折叠，退回「一次显示全部」。
@@ -284,7 +306,20 @@ export function Pricing() {
             )}
           </div>
 
-          <div className='grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]'>
+          {orderedGroups.length > 0 && (
+            <GroupCardStrip
+              groups={orderedGroups}
+              selectedGroup={groupFilter}
+              onSelect={setGroupFilter}
+              groupRatios={groupRatio}
+              groupForcedPrice={groupForcedPrice}
+              groupMeta={groupMeta}
+              groupDescriptions={groupDescriptions}
+              visibleCount={filterCollapse.visibleOptions || 8}
+            />
+          )}
+
+          <div className='mt-4 grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]'>
             <PricingSidebar
               quotaTypeFilter={quotaTypeFilter}
               endpointTypeFilter={endpointTypeFilter}

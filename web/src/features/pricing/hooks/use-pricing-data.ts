@@ -84,6 +84,8 @@ export function usePricingData(enabled = true) {
     groupRatio: data?.group_ratio ?? {},
     groupForcedPrice: data?.group_forced_price ?? {},
     usableGroup: data?.usable_group ?? {},
+    groupMeta: data?.group_meta ?? {},
+    vendorCollections: data?.vendor_collections ?? {},
     endpointMap: data?.supported_endpoint ?? {},
     autoGroups: data?.auto_groups ?? [],
     autoGroupChain: data?.auto_group_chain ?? [],

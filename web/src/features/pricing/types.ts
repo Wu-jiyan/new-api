@@ -22,6 +22,16 @@ For commercial licensing, please contact support@quantumnous.com
 
 import type { ScoreDimension } from './lib/scores'
 
+/** Administrator-configured presentation of a billing group */
+export type GroupMeta = {
+  /** Palette name resolved by `@/lib/group-accent` */
+  color?: string
+  /** Short label rendered next to the group name */
+  badge?: string
+  /** Lobe icon name */
+  icon?: string
+}
+
 export type PricingVendor = {
   id: number
   name: string
@@ -203,6 +213,10 @@ export type PricingData = {
   /** Groups whose every request costs one flat USD price, ignoring model pricing */
   group_forced_price?: Record<string, number>
   usable_group: Record<string, { desc: string; ratio: number }>
+  /** Presentation metadata of each billing group, keyed by group name */
+  group_meta?: Record<string, GroupMeta>
+  /** Named vendor bundles the console may offer as one expandable entry */
+  vendor_collections?: Record<string, string[]>
   supported_endpoint: Record<string, string>
   auto_groups: string[]
   /**

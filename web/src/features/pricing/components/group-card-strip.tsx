@@ -1,0 +1,196 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { formatBillingCurrencyFromUSD } from '@/lib/currency'
+import { getGroupAccent } from '@/lib/group-accent'
+import { formatGroupRatioLabel } from '@/lib/group-ratio'
+import { cn } from '@/lib/utils'
+
+import type { GroupMeta } from '../types'
+
+type GroupCardStripProps = {
+  /** Group names in display order */
+  groups: string[]
+  selectedGroup: string
+  onSelect: (group: string) => void
+  groupRatios?: Record<string, number>
+  /** Groups that charge one flat price per request instead of a model price */
+  groupForcedPrice?: Record<string, number>
+  groupMeta?: Record<string, GroupMeta>
+  /** Administrator-written description per group */
+  groupDescriptions?: Record<string, string>
+  /** Cards shown before the expand control; 0 shows every card */
+  visibleCount?: number
+}
+
+/** Price chip of one group: a flat per-request price wins over the ratio. */
+function GroupPrice(props: {
+  group: string
+  ratios?: Record<string, number>
+  forcedPrice?: Record<string, number>
+}) {
+  const { t } = useTranslation()
+  const forcedPrice = props.forcedPrice?.[props.group]
+  if (typeof forcedPrice === 'number' && forcedPrice > 0) {
+    return (
+      <span className='text-muted-foreground shrink-0 text-xs tabular-nums'>
+        {formatBillingCurrencyFromUSD(forcedPrice, {
+          digitsLarge: 4,
+          digitsSmall: 4,
+          abbreviate: false,
+        })}
+      </span>
+    )
+  }
+  const ratio = props.ratios?.[props.group]
+  if (ratio == null) return null
+  return (
+    <span className='text-muted-foreground shrink-0 text-xs tabular-nums'>
+      {formatGroupRatioLabel(ratio, t('Free of charge'))}
+    </span>
+  )
+}
+
+function GroupCard(props: {
+  group: string
+  active: boolean
+  onSelect: () => void
+  meta?: GroupMeta
+  description?: string
+  ratios?: Record<string, number>
+  forcedPrice?: Record<string, number>
+}) {
+  const { t } = useTranslation()
+  const accent = getGroupAccent(props.meta?.color)
+  return (
+    <Button
+      type='button'
+      variant='outline'
+      onClick={props.onSelect}
+      aria-pressed={props.active}
+      className={cn(
+        'relative h-auto w-[15.5rem] max-w-full shrink-0 flex-col items-stretch gap-0 overflow-hidden rounded-lg px-3 py-2 text-left shadow-none',
+        accent.border,
+        accent.surface,
+        props.active && 'ring-primary/40 border-primary/50 ring-2'
+      )}
+    >
+      <span
+        aria-hidden='true'
+        className={cn(
+          'absolute inset-y-1.5 left-0 w-[3px] rounded-full',
+          accent.bar
+        )}
+      />
+      <span className='flex min-w-0 items-center gap-1.5 pl-1.5'>
+        <span className='truncate text-sm font-medium'>{props.group}</span>
+        {props.meta?.badge && (
+          <Badge
+            variant='outline'
+            className={cn(
+              'h-4 max-w-[8rem] shrink-0 truncate px-1 text-[10px] leading-none font-normal',
+              accent.badge
+            )}
+          >
+            {props.meta.badge}
+          </Badge>
+        )}
+        <span className='ml-auto'>
+          <GroupPrice
+            group={props.group}
+            ratios={props.ratios}
+            forcedPrice={props.forcedPrice}
+          />
+        </span>
+      </span>
+      {props.description && (
+        <span className='text-muted-foreground line-clamp-1 pl-1.5 text-xs'>
+          {t(props.description)}
+        </span>
+      )}
+    </Button>
+  )
+}
+
+/**
+ * Billing groups as cards instead of a plain list: the description and the
+ * administrator's badge need the extra room, and the accent colour makes a
+ * group recognisable between the model square and the key picker.
+ */
+export function GroupCardStrip(props: GroupCardStripProps) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+
+  const visibleCount = props.visibleCount ?? 0
+  const collapsible = visibleCount > 0 && props.groups.length > visibleCount
+  const shownGroups = useMemo(() => {
+    if (!collapsible || expanded) return props.groups
+    return props.groups.slice(0, visibleCount)
+  }, [collapsible, expanded, props.groups, visibleCount])
+  const hiddenCount = props.groups.length - shownGroups.length
+
+  return (
+    <div className='flex flex-wrap items-stretch gap-2'>
+      <Button
+        type='button'
+        variant='outline'
+        onClick={() => props.onSelect('')}
+        aria-pressed={props.selectedGroup === ''}
+        className={cn(
+          'h-auto shrink-0 items-center rounded-lg px-3 py-2 text-xs shadow-none',
+          props.selectedGroup === '' &&
+            'ring-primary/40 border-primary/50 ring-2'
+        )}
+      >
+        {t('All Groups')}
+      </Button>
+      {shownGroups.map((group) => (
+        <GroupCard
+          key={group}
+          group={group}
+          active={props.selectedGroup === group}
+          onSelect={() =>
+            props.onSelect(props.selectedGroup === group ? '' : group)
+          }
+          meta={props.groupMeta?.[group]}
+          description={props.groupDescriptions?.[group]}
+          ratios={props.groupRatios}
+          forcedPrice={props.groupForcedPrice}
+        />
+      ))}
+      {collapsible && (
+        <Button
+          type='button'
+          variant='ghost'
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className='text-muted-foreground h-auto shrink-0 rounded-lg px-3 py-2 text-xs'
+        >
+          {expanded
+            ? t('Show fewer groups')
+            : t('{{count}} more groups', { count: hiddenCount })}
+        </Button>
+      )}
+    </div>
+  )
+}

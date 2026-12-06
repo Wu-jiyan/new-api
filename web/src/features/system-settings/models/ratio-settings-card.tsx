@@ -147,6 +147,8 @@ const createGroupSchema = (t: Translate) =>
     DefaultUseAutoGroup: z.boolean(),
     GroupSpecialUsableGroup: createJsonStringField(t),
     GroupForcedPrice: createJsonStringField(t),
+    GroupMeta: createJsonStringField(t),
+    GroupVendorCollections: createJsonStringField(t),
   })
 
 type ModelFormValues = z.infer<ReturnType<typeof createModelSchema>>
@@ -256,6 +258,10 @@ export function RatioSettingsCard({
       groupDefaults.GroupSpecialUsableGroup
     ),
     GroupForcedPrice: normalizeJsonString(groupDefaults.GroupForcedPrice),
+    GroupMeta: normalizeJsonString(groupDefaults.GroupMeta),
+    GroupVendorCollections: normalizeJsonString(
+      groupDefaults.GroupVendorCollections
+    ),
   })
   const modelSchema = useMemo(() => createModelSchema(t), [t])
   const groupSchema = useMemo(() => createGroupSchema(t), [t])
@@ -293,6 +299,10 @@ export function RatioSettingsCard({
       AutoGroups: formatJsonForTextarea(groupDefaults.AutoGroups),
       GroupSpecialUsableGroup: formatJsonForTextarea(
         groupDefaults.GroupSpecialUsableGroup
+      ),
+      GroupMeta: formatJsonForTextarea(groupDefaults.GroupMeta),
+      GroupVendorCollections: formatJsonForTextarea(
+        groupDefaults.GroupVendorCollections
       ),
     },
   })
@@ -347,6 +357,10 @@ export function RatioSettingsCard({
         groupDefaults.GroupSpecialUsableGroup
       ),
       GroupForcedPrice: normalizeJsonString(groupDefaults.GroupForcedPrice),
+      GroupMeta: normalizeJsonString(groupDefaults.GroupMeta),
+      GroupVendorCollections: normalizeJsonString(
+        groupDefaults.GroupVendorCollections
+      ),
     }
 
     groupForm.reset({
@@ -360,6 +374,10 @@ export function RatioSettingsCard({
         groupDefaults.GroupSpecialUsableGroup
       ),
       GroupForcedPrice: formatJsonForTextarea(groupDefaults.GroupForcedPrice),
+      GroupMeta: formatJsonForTextarea(groupDefaults.GroupMeta),
+      GroupVendorCollections: formatJsonForTextarea(
+        groupDefaults.GroupVendorCollections
+      ),
     })
   }, [groupDefaults, groupForm])
 
@@ -427,6 +445,10 @@ export function RatioSettingsCard({
           values.GroupSpecialUsableGroup
         ),
         GroupForcedPrice: normalizeJsonString(values.GroupForcedPrice),
+        GroupMeta: normalizeJsonString(values.GroupMeta),
+        GroupVendorCollections: normalizeJsonString(
+          values.GroupVendorCollections
+        ),
       }
 
       // Map form field names to API keys (most are 1:1, except the nested

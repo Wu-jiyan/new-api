@@ -20,6 +20,7 @@ import { Check, ChevronsUpDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -35,6 +36,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useMediaQuery } from '@/hooks'
+import { getGroupAccent } from '@/lib/group-accent'
+import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 import {
@@ -43,6 +46,9 @@ import {
   GroupRatioBadge,
 } from './auto-group-visuals'
 
+/** Vendors shown before the remaining ones collapse into a `+N` counter. */
+const MAX_VISIBLE_VENDORS = 3
+
 export type ApiKeyGroupOption = {
   value: string
   label: string
@@ -50,6 +56,14 @@ export type ApiKeyGroupOption = {
   ratio?: number | string
   /** Flat per-request price the group charges instead of the ratio */
   forcedPrice?: number
+  /** Short administrator-configured label shown next to the group name */
+  badge?: string
+  /** Accent palette name from `GROUP_ACCENT_NAMES` */
+  color?: string
+  /** Lobe icon name configured by the administrator */
+  icon?: string
+  /** Vendors whose models this group serves */
+  vendors?: string[]
 }
 
 type ApiKeyGroupComboboxProps = {
@@ -73,6 +87,7 @@ export function ApiKeyGroupCombobox({
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const selectedOption = options.find((option) => option.value === value)
   const isAutoSelected = selectedOption?.value === 'auto'
+  const selectedAccent = getGroupAccent(selectedOption?.color)
 
   const filteredOptions = useMemo(() => {
     const search = searchValue.trim().toLowerCase()
@@ -80,11 +95,16 @@ export function ApiKeyGroupCombobox({
 
     return options.filter((option) => {
       const ratioText = String(option.ratio ?? '').toLowerCase()
+      const matchesVendor = option.vendors?.some((vendor) =>
+        vendor.toLowerCase().includes(search)
+      )
       return (
         option.value.toLowerCase().includes(search) ||
         option.label.toLowerCase().includes(search) ||
         option.desc?.toLowerCase().includes(search) ||
-        ratioText.includes(search)
+        option.badge?.toLowerCase().includes(search) ||
+        ratioText.includes(search) ||
+        matchesVendor
       )
     })
   }, [options, searchValue])
@@ -122,8 +142,26 @@ export function ApiKeyGroupCombobox({
         )}
         <span className='flex min-w-0 flex-1 items-center justify-between gap-2 sm:gap-3'>
           <span className='min-w-0'>
-            <span className='block truncate font-medium'>
-              {selectedOption?.label || placeholder || t('Select a group')}
+            <span className='flex min-w-0 items-center gap-1.5'>
+              {selectedOption?.icon && (
+                <span aria-hidden='true' className='shrink-0'>
+                  {getLobeIcon(selectedOption.icon, 14)}
+                </span>
+              )}
+              <span className='truncate font-medium'>
+                {selectedOption?.label || placeholder || t('Select a group')}
+              </span>
+              {selectedOption?.badge && (
+                <span
+                  data-slot='api-key-group-badge'
+                  className={cn(
+                    'shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium',
+                    selectedAccent.badge
+                  )}
+                >
+                  {selectedOption.badge}
+                </span>
+              )}
             </span>
             {selectedOption?.desc && (
               <span className='text-muted-foreground block truncate text-[11px] sm:text-xs'>
@@ -162,6 +200,9 @@ export function ApiKeyGroupCombobox({
             <CommandGroup>
               {filteredOptions.map((option) => {
                 const isAutoOption = option.value === 'auto'
+                const accent = getGroupAccent(option.color)
+                const vendors = option.vendors ?? []
+                const hiddenVendorCount = vendors.length - MAX_VISIBLE_VENDORS
 
                 return (
                   <CommandItem
@@ -170,7 +211,8 @@ export function ApiKeyGroupCombobox({
                     data-auto-group-effect={isAutoOption ? 'option' : undefined}
                     onSelect={() => handleSelect(option.value)}
                     className={cn(
-                      'data-[selected=true]:bg-muted items-start gap-3 rounded-lg px-3 py-3 transition-colors',
+                      'data-[selected=true]:bg-muted relative items-start gap-2.5 rounded-lg py-2.5 pr-3 pl-3.5 transition-colors',
+                      accent.surface,
                       isAutoOption &&
                         cn(
                           AUTO_GROUP_FRAME_CLASS_NAME,
@@ -183,20 +225,66 @@ export function ApiKeyGroupCombobox({
                         shouldReduceMotion={shouldReduceMotion}
                       />
                     )}
+                    <span
+                      aria-hidden='true'
+                      data-slot='api-key-group-accent-bar'
+                      className={cn(
+                        'absolute inset-y-2 left-0 w-[3px] rounded-full',
+                        accent.bar
+                      )}
+                    />
                     <Check
                       aria-hidden='true'
                       className={cn(
-                        'mt-0.5 size-4',
+                        'mt-0.5 size-4 shrink-0',
                         value === option.value ? 'opacity-100' : 'opacity-0'
                       )}
                     />
-                    <span className='min-w-0 flex-1'>
-                      <span className='block truncate font-medium'>
-                        {option.label}
+                    <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                      <span className='flex min-w-0 items-center gap-1.5'>
+                        {option.icon && (
+                          <span aria-hidden='true' className='shrink-0'>
+                            {getLobeIcon(option.icon, 14)}
+                          </span>
+                        )}
+                        <span className='min-w-0 truncate text-sm font-semibold'>
+                          {option.label}
+                        </span>
+                        {option.badge && (
+                          <span
+                            data-slot='api-key-group-badge'
+                            className={cn(
+                              'shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium',
+                              accent.badge
+                            )}
+                          >
+                            {option.badge}
+                          </span>
+                        )}
                       </span>
                       {option.desc && (
-                        <span className='text-muted-foreground block truncate text-xs'>
+                        <span className='text-muted-foreground line-clamp-2 text-xs break-words'>
                           {option.desc}
+                        </span>
+                      )}
+                      {vendors.length > 0 && (
+                        <span className='mt-0.5 flex min-w-0 flex-wrap items-center gap-1'>
+                          {vendors
+                            .slice(0, MAX_VISIBLE_VENDORS)
+                            .map((vendor) => (
+                              <Badge
+                                key={vendor}
+                                variant='outline'
+                                className='h-4 max-w-full truncate rounded-full px-1.5 text-[10px] font-normal'
+                              >
+                                {vendor}
+                              </Badge>
+                            ))}
+                          {hiddenVendorCount > 0 && (
+                            <span className='text-muted-foreground text-[10px] tabular-nums'>
+                              +{hiddenVendorCount}
+                            </span>
+                          )}
                         </span>
                       )}
                     </span>

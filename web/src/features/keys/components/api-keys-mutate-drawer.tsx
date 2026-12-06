@@ -170,6 +170,10 @@ export function ApiKeysMutateDrawer({
         desc: info.desc ? translateServerText(t, info.desc) : key,
         ratio: info.ratio,
         forcedPrice: info.forced_price,
+        badge: info.badge,
+        color: info.color,
+        icon: info.icon,
+        vendors: info.vendors,
       })),
     [groupsData, t]
   )

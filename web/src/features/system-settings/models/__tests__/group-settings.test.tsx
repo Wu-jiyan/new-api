@@ -44,6 +44,8 @@ const defaults = {
   DefaultUseAutoGroup: false,
   GroupSpecialUsableGroup: '{}',
   GroupForcedPrice: '{}',
+  GroupMeta: '{}',
+  GroupVendorCollections: '{}',
 }
 
 const schema = z.object({
@@ -56,6 +58,8 @@ const schema = z.object({
   DefaultUseAutoGroup: z.boolean(),
   GroupSpecialUsableGroup: z.string(),
   GroupForcedPrice: z.string(),
+  GroupMeta: z.string(),
+  GroupVendorCollections: z.string(),
 })
 
 function Fixture(props: {
@@ -376,5 +380,59 @@ describe('group settings workspace', () => {
     expect(
       screen.getAllByRole('textbox', { name: 'Group description' })[1]
     ).toHaveValue('Updated description')
+  })
+
+  it('reads group meta back into the color, badge and icon columns and saves it unchanged', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async (_values: typeof defaults) => {})
+    render(
+      <Fixture
+        onSave={onSave}
+        initial={{
+          GroupMeta:
+            '{"default":{"color":"blue","badge":"Hot","icon":"Zap"},"vip":{"badge":"Premium"}}',
+        }}
+      />
+    )
+
+    expect(
+      screen.getAllByRole('combobox', { name: 'Color' })[0]
+    ).toHaveTextContent('blue')
+    expect(
+      screen.getAllByRole('textbox', { name: 'Badge text' })[0]
+    ).toHaveValue('Hot')
+    expect(
+      screen.getAllByRole('textbox', { name: 'Icon name' })[0]
+    ).toHaveValue('Zap')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(JSON.parse(onSave.mock.calls[0][0].GroupMeta)).toEqual({
+      default: { color: 'blue', badge: 'Hot', icon: 'Zap' },
+      vip: { badge: 'Premium' },
+    })
+  })
+
+  it('omits group meta fields that were left blank instead of writing empty strings', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async (_values: typeof defaults) => {})
+    render(<Fixture onSave={onSave} />)
+
+    // Only the badge is filled in; color and icon stay untouched.
+    await user.type(
+      screen.getAllByRole('textbox', { name: 'Badge text' })[0],
+      'Hot'
+    )
+
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const saved = onSave.mock.calls[0][0]
+    expect(JSON.parse(saved.GroupMeta)).toEqual({ default: { badge: 'Hot' } })
+    expect(saved.GroupMeta).not.toContain('"color"')
+    expect(saved.GroupMeta).not.toContain('"icon"')
   })
 })

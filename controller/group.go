@@ -31,6 +31,8 @@ func GetUserGroups(c *gin.Context) {
 		userGroup, _ = model.GetUserGroup(userId, false)
 	}
 	userUsableGroups := service.GetUserUsableGroups(userGroup)
+	groupVendors := model.GetGroupVendorNames()
+	groupMeta := setting.GetGroupMetaCopy()
 	for groupName, _ := range ratio_setting.GetGroupRatioCopy() {
 		// UserUsableGroups contains the groups that the user can use
 		if desc, ok := userUsableGroups[groupName]; ok {
@@ -42,6 +44,22 @@ func GetUserGroups(c *gin.Context) {
 			// so the console must not present the ratio alone as the price.
 			if forcedPrice, ok := ratio_setting.GetGroupForcedPrice(groupName); ok {
 				usableGroups[groupName]["forced_price"] = forcedPrice
+			}
+			// Vendors let the console offer the group under each provider it
+			// serves without duplicating the group definition.
+			if vendors, ok := groupVendors[groupName]; ok && len(vendors) > 0 {
+				usableGroups[groupName]["vendors"] = vendors
+			}
+			if meta, ok := groupMeta[groupName]; ok {
+				if meta.Color != "" {
+					usableGroups[groupName]["color"] = meta.Color
+				}
+				if meta.Badge != "" {
+					usableGroups[groupName]["badge"] = meta.Badge
+				}
+				if meta.Icon != "" {
+					usableGroups[groupName]["icon"] = meta.Icon
+				}
 			}
 		}
 	}
@@ -55,5 +73,7 @@ func GetUserGroups(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data":    usableGroups,
+		// Vendor bundles the console may offer as one expandable entry.
+		"vendor_collections": setting.GetGroupVendorCollectionsCopy(),
 	})
 }

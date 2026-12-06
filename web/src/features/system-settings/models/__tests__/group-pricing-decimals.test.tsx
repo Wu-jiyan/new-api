@@ -43,6 +43,7 @@ function PricingFixture() {
         maxTokenAutoGroupsField={null}
         groupSpecialUsableGroup='{}'
         groupForcedPrice={settings.GroupForcedPrice ?? '{}'}
+        groupMeta='{}'
         onChange={(field, value) =>
           setSettings((current) => ({ ...current, [field]: value }))
         }

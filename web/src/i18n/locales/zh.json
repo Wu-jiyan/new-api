@@ -8368,6 +8368,14 @@
     "Cache short": "缓存",
     "TTFT short": "首字",
     "Time until the first token arrives": "从请求到第一个 token 返回的时间",
-    "Median hit rate across users with enough samples": "样本充足用户的命中率中位数"
+    "Median hit rate across users with enough samples": "样本充足用户的命中率中位数",
+    "Badge text": "徽标文本",
+    "Icon name": "图标名称",
+    "Group meta": "分组展示信息",
+    "Group vendor collections": "厂商集合",
+    "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "分组 → 展示元数据的 JSON，可选键：color（配色名）、badge（徽标文本）、icon（图标名）。",
+    "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "集合名 → 厂商名的 JSON，把多个厂商归到模型广场上的同一个标签下。",
+    "Show fewer groups": "收起分组",
+    "{{count}} more groups": "更多分组 +{{count}}"
   }
 }

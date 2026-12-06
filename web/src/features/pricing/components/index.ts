@@ -30,3 +30,4 @@ export {
   ModelDetailsDrawer,
 } from './model-details'
 export { PricingTable } from './pricing-table'
+export { GroupCardStrip } from './group-card-strip'

@@ -65,6 +65,8 @@ func GetPricing(c *gin.Context) {
 		"group_ratio":        groupRatio,
 		"group_forced_price": ratio_setting.GetGroupForcedPriceCopy(),
 		"usable_group":       usableGroup,
+		"group_meta":         setting.GetGroupMetaCopy(),
+		"vendor_collections": setting.GetGroupVendorCollectionsCopy(),
 		"supported_endpoint": model.GetSupportedEndpointMap(),
 		"auto_groups":        service.GetUserAutoGroup(userGroup),
 		// Unfiltered chain: the model square scopes prices and the model-level

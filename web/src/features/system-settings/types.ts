@@ -339,6 +339,8 @@ export type BillingSettings = {
   DefaultUseAutoGroup: boolean
   'group_ratio_setting.group_special_usable_group': string
   'group_ratio_setting.group_forced_price': string
+  GroupMeta: string
+  GroupVendorCollections: string
   PayAddress: string
   EpayId: string
   EpayKey: string

@@ -8368,6 +8368,14 @@
     "Cache short": "Cache",
     "TTFT short": "TTFT",
     "Time until the first token arrives": "Time until the first token arrives",
-    "Median hit rate across users with enough samples": "Median hit rate across users with enough samples"
+    "Median hit rate across users with enough samples": "Median hit rate across users with enough samples",
+    "Badge text": "Badge text",
+    "Icon name": "Icon name",
+    "Group meta": "Group meta",
+    "Group vendor collections": "Group vendor collections",
+    "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).": "JSON map of group → display metadata with the optional keys color (palette name), badge (badge text) and icon (icon name).",
+    "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.": "JSON map of collection name → vendor names, grouping several vendors under one label on the pricing page.",
+    "Show fewer groups": "Show fewer groups",
+    "{{count}} more groups": "{{count}} more groups"
   }
 }
