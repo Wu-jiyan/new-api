@@ -94,6 +94,8 @@ export interface PricingSidebarProps {
   onTagChange: (value: string) => void
   onRatingChange: (value: string) => void
   vendors: PricingVendor[]
+  /** Named vendor bundles, offered as one filter entry each */
+  vendorCollections?: Record<string, string[]>
   groups: string[]
   groupRatios?: Record<string, number>
   /** Groups that charge one flat price per request instead of a model price */
@@ -267,17 +269,31 @@ export const PricingSidebar = memo(function PricingSidebar(
   const quotaTypeLabels = getQuotaTypeLabels(t)
   const endpointTypeLabels = getEndpointTypeLabels(t)
 
-  // 供应商列表：真实厂商在前，其它/Other 这类兜底桶固定排最后。
+  // 供应商列表：真实厂商在前，其它/Other 这类兜底桶固定排最后。厂商集合
+  // （如国模）作为一个可筛选项列在最前——它是按集合售卖的分组入口，只靠
+  // 单个厂商名永远选不到它。
   const vendorOptions: FilterOption[] = [
     {
       value: FILTER_ALL,
       label: t('All Vendors'),
       count: props.models.length,
     },
+    ...Object.entries(props.vendorCollections ?? {})
+      .filter(([, members]) => members.length > 0)
+      .map(([name, members]) => ({
+        value: name,
+        label: name,
+        count: props.models.filter(
+          (model) =>
+            model.vendor_name != null && members.includes(model.vendor_name)
+        ).length,
+      }))
+      .filter((option) => option.count > 0),
     ...sortVendorNames(
       props.vendors
         .map((vendor) => vendor.name)
         .filter((name) => (counts.vendors.get(name) ?? 0) > 0)
+        .filter((name) => !Object.hasOwn(props.vendorCollections ?? {}, name))
     ).map((name) => {
       const vendor = props.vendors.find((item) => item.name === name)
       return {

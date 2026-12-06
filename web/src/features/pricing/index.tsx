@@ -402,6 +402,7 @@ export function Pricing() {
               onTagChange={setTagFilter}
               onRatingChange={setRatingFilter}
               vendors={vendors || []}
+              vendorCollections={vendorCollections}
               groups={availableGroups}
               groupRatios={groupRatio}
               groupForcedPrice={groupForcedPrice}
@@ -451,6 +452,7 @@ export function Pricing() {
                 onTagChange={setTagFilter}
                 onRatingChange={setRatingFilter}
                 vendors={vendors || []}
+                vendorCollections={vendorCollections}
                 groups={availableGroups}
                 groupRatios={groupRatio}
                 autoGroups={autoGroups || []}

@@ -59,6 +59,8 @@ export function fromUrlVendor(
 ): GroupVendorFilterValue {
   const name = value?.trim()
   if (!name) return GROUP_VENDOR_ALL
+  // Already an internal value: keep it as-is so callers may pass either form.
+  if (isVendorFilter(name) || isCollectionFilter(name)) return name
   if (Object.hasOwn(collections, name)) return encodeCollectionFilter(name)
   return encodeVendorFilter(name)
 }

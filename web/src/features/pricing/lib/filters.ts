@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { parseModalityFilter } from '@/lib/catalog-modalities'
 import {
   decodeVendorFilter,
+  fromUrlVendor,
   isCollectionFilter,
 } from '@/lib/group-vendor-filter'
 
@@ -117,9 +118,14 @@ export function filterBySearch(
  * selection narrows both the group cards and this list:
  * - empty / FILTER_ALL — every model
  * - `vendor:<name>` — models of that vendor
- * - `collection:<name>` — models of every vendor in that bundle, which is what
- *   makes a bundle such as 国模 selectable at all: no single vendor name covers
- *   it, and without this branch picking the bundle would filter nothing.
+ * - `collection:<name>` — models of every vendor in that bundle
+ *
+ * A bare name is also accepted because the URL stores names, not internal
+ * encodings. A bare name that matches a configured bundle is resolved as that
+ * bundle: 国模 is a bundle, so `vendorName === '国模'` can never match a model and
+ * the filter would return nothing. Every entry point — a pasted link, the
+ * sidebar, the top chips — therefore goes through the same resolution here
+ * instead of each caller deciding what a name means.
  */
 export function filterByVendor(
   models: PricingModel[],
@@ -128,19 +134,20 @@ export function filterByVendor(
 ): PricingModel[] {
   if (!vendor || vendor === FILTER_ALL) return models
 
-  const single = decodeVendorFilter(vendor)
+  const resolved = fromUrlVendor(vendor, collections ?? {})
+
+  const single = decodeVendorFilter(resolved)
   if (single) return models.filter((m) => m.vendor_name === single)
 
-  if (isCollectionFilter(vendor)) {
-    const members = collections?.[vendor.slice('collection:'.length)]
+  if (isCollectionFilter(resolved)) {
+    const members = collections?.[resolved.slice('collection:'.length)]
     if (!members || members.length === 0) return models
     return models.filter(
       (m) => m.vendor_name != null && members.includes(m.vendor_name)
     )
   }
 
-  // A bare vendor name is still accepted: the sidebar writes plain names.
-  return models.filter((m) => m.vendor_name === vendor)
+  return models
 }
 
 /**

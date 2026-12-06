@@ -102,6 +102,8 @@ export interface PricingToolbarProps {
   onTagChange: (value: string) => void
   onRatingChange: (value: string) => void
   vendors: PricingVendor[]
+  /** Named vendor bundles, offered as one filter entry each */
+  vendorCollections?: Record<string, string[]>
   groups: string[]
   groupRatios?: Record<string, number>
   autoGroups?: string[]
@@ -397,6 +399,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
               onTagChange={props.onTagChange}
               onRatingChange={props.onRatingChange}
               vendors={props.vendors}
+              vendorCollections={props.vendorCollections}
               groups={props.groups}
               groupRatios={props.groupRatios}
               autoGroups={props.autoGroups}
