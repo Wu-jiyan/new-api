@@ -125,7 +125,7 @@ describe('model square group cards', () => {
     expect(screen.queryByText('stable-c')).toBeNull()
     expect(screen.queryByText('stable-d')).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: 'All Vendors' }))
+    await user.click(screen.getByRole('button', { name: 'All group vendors' }))
     await user.click(
       screen.getByRole('button', { name: 'Expand 国模 vendors' })
     )

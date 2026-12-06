@@ -8378,6 +8378,7 @@
     "Show fewer groups": "收起分组",
     "{{count}} more groups": "更多分组 +{{count}}",
     "Expand {{name}} vendors": "展开 {{name}} 厂商",
-    "Collapse {{name}} vendors": "收起 {{name}} 厂商"
+    "Collapse {{name}} vendors": "收起 {{name}} 厂商",
+    "All group vendors": "全部分组厂商"
   }
 }

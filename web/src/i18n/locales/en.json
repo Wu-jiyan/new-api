@@ -8378,6 +8378,7 @@
     "Show fewer groups": "Show fewer groups",
     "{{count}} more groups": "{{count}} more groups",
     "Expand {{name}} vendors": "Expand {{name}} vendors",
-    "Collapse {{name}} vendors": "Collapse {{name}} vendors"
+    "Collapse {{name}} vendors": "Collapse {{name}} vendors",
+    "All group vendors": "All group vendors"
   }
 }

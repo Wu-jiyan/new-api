@@ -8378,6 +8378,7 @@
     "Show fewer groups": "收合分組",
     "{{count}} more groups": "更多分組 +{{count}}",
     "Expand {{name}} vendors": "展開 {{name}} 廠商",
-    "Collapse {{name}} vendors": "收合 {{name}} 廠商"
+    "Collapse {{name}} vendors": "收合 {{name}} 廠商",
+    "All group vendors": "全部分組廠商"
   }
 }

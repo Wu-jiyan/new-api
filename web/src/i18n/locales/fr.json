@@ -8378,6 +8378,7 @@
     "Show fewer groups": "Afficher moins de groupes",
     "{{count}} more groups": "{{count}} groupes supplémentaires",
     "Expand {{name}} vendors": "Développer les fournisseurs {{name}}",
-    "Collapse {{name}} vendors": "Réduire les fournisseurs {{name}}"
+    "Collapse {{name}} vendors": "Réduire les fournisseurs {{name}}",
+    "All group vendors": "Tous les fournisseurs de groupes"
   }
 }

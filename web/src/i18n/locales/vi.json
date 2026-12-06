@@ -8378,6 +8378,7 @@
     "Show fewer groups": "Thu gọn nhóm",
     "{{count}} more groups": "Thêm {{count}} nhóm",
     "Expand {{name}} vendors": "Mở rộng nhà cung cấp {{name}}",
-    "Collapse {{name}} vendors": "Thu gọn nhà cung cấp {{name}}"
+    "Collapse {{name}} vendors": "Thu gọn nhà cung cấp {{name}}",
+    "All group vendors": "Tất cả nhà cung cấp của nhóm"
   }
 }

@@ -72,7 +72,7 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
         aria-pressed={props.value === GROUP_VENDOR_ALL}
         className={chipClass(props.value === GROUP_VENDOR_ALL)}
       >
-        {t('All Vendors')}
+        {t('All group vendors')}
       </Button>
 
       {sections.collections.map((collection) => {

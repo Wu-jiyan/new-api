@@ -8378,6 +8378,7 @@
     "Show fewer groups": "Свернуть группы",
     "{{count}} more groups": "Ещё {{count}} групп",
     "Expand {{name}} vendors": "Развернуть поставщиков {{name}}",
-    "Collapse {{name}} vendors": "Свернуть поставщиков {{name}}"
+    "Collapse {{name}} vendors": "Свернуть поставщиков {{name}}",
+    "All group vendors": "Все поставщики групп"
   }
 }

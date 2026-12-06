@@ -8378,6 +8378,7 @@
     "Show fewer groups": "グループを折りたたむ",
     "{{count}} more groups": "さらに {{count}} 件のグループ",
     "Expand {{name}} vendors": "{{name}} のベンダーを展開",
-    "Collapse {{name}} vendors": "{{name}} のベンダーを折りたたむ"
+    "Collapse {{name}} vendors": "{{name}} のベンダーを折りたたむ",
+    "All group vendors": "すべてのグループベンダー"
   }
 }
