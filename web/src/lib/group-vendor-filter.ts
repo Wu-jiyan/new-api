@@ -35,6 +35,17 @@ export function isVendorFilter(value: GroupVendorFilterValue): boolean {
   return value.startsWith(VENDOR_PREFIX)
 }
 
+/**
+ * The vendor name behind a single-vendor filter, or null for a bundle and for
+ * the unfiltered value. A bundle covers several vendors, so it has no single
+ * provider to narrow a model list to.
+ */
+export function decodeVendorFilter(
+  value: GroupVendorFilterValue
+): string | null {
+  return isVendorFilter(value) ? value.slice(VENDOR_PREFIX.length) : null
+}
+
 /** True when the filter value selects a vendor bundle. */
 export function isCollectionFilter(value: GroupVendorFilterValue): boolean {
   return value.startsWith(COLLECTION_PREFIX)

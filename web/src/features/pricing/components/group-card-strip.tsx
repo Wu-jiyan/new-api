@@ -50,6 +50,11 @@ type GroupCardStripProps = {
   vendorCollections?: Record<string, string[]>
   /** Vendor name → Lobe icon name, shown on the vendor chips */
   vendorIcons?: Record<string, string>
+  /**
+   * Notified when the vendor scope changes, so the model list can apply the
+   * same provider scope instead of only narrowing the group cards.
+   */
+  onVendorScopeChange?: (value: string) => void
   /** Cards shown before the expand control; 0 shows every card */
   visibleCount?: number
 }
@@ -177,6 +182,11 @@ export function GroupCardStrip(props: GroupCardStripProps) {
     [collections, props.groupVendors, props.groups, vendorFilter]
   )
 
+  const handleVendorChange = (value: string) => {
+    setVendorFilter(value)
+    props.onVendorScopeChange?.(value)
+  }
+
   const visibleCount = props.visibleCount ?? 0
   const collapsible = visibleCount > 0 && filteredGroups.length > visibleCount
   const shownGroups = useMemo(() => {
@@ -192,7 +202,7 @@ export function GroupCardStrip(props: GroupCardStripProps) {
           vendors={vendors}
           collections={collections}
           value={vendorFilter}
-          onChange={setVendorFilter}
+          onChange={handleVendorChange}
           vendorIcons={props.vendorIcons}
         />
       )}
