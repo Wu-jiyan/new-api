@@ -32,6 +32,7 @@ import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { isFreeGroupRatio } from '@/lib/group-ratio'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
+import { sortVendorNames } from '@/lib/vendor-order'
 
 import {
   ENDPOINT_TYPES,
@@ -266,20 +267,26 @@ export const PricingSidebar = memo(function PricingSidebar(
   const quotaTypeLabels = getQuotaTypeLabels(t)
   const endpointTypeLabels = getEndpointTypeLabels(t)
 
+  // 供应商列表：真实厂商在前，其它/Other 这类兜底桶固定排最后。
   const vendorOptions: FilterOption[] = [
     {
       value: FILTER_ALL,
       label: t('All Vendors'),
       count: props.models.length,
     },
-    ...props.vendors
-      .map((vendor) => ({
-        value: vendor.name,
-        label: vendor.name,
-        count: counts.vendors.get(vendor.name) ?? 0,
-        icon: vendor.icon ? getLobeIcon(vendor.icon, 14) : undefined,
-      }))
-      .filter((vendor) => vendor.count > 0),
+    ...sortVendorNames(
+      props.vendors
+        .map((vendor) => vendor.name)
+        .filter((name) => (counts.vendors.get(name) ?? 0) > 0)
+    ).map((name) => {
+      const vendor = props.vendors.find((item) => item.name === name)
+      return {
+        value: name,
+        label: name,
+        count: counts.vendors.get(name) ?? 0,
+        icon: vendor?.icon ? getLobeIcon(vendor.icon, 14) : undefined,
+      }
+    }),
   ]
 
   // 分组按用户选择的顺序展示；未指定时用自动分组链顺序，结果始终确定。

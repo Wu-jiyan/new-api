@@ -17,6 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { parseModalityFilter } from '@/lib/catalog-modalities'
+import {
+  decodeVendorFilter,
+  isCollectionFilter,
+} from '@/lib/group-vendor-filter'
 
 import {
   SORT_OPTIONS,
@@ -108,12 +112,34 @@ export function filterBySearch(
 
 /**
  * Filter models by vendor
+ *
+ * The vendor scope is the same encoded value the group-vendor chips use, so one
+ * selection narrows both the group cards and this list:
+ * - empty / FILTER_ALL — every model
+ * - `vendor:<name>` — models of that vendor
+ * - `collection:<name>` — models of every vendor in that bundle, which is what
+ *   makes a bundle such as 国模 selectable at all: no single vendor name covers
+ *   it, and without this branch picking the bundle would filter nothing.
  */
 export function filterByVendor(
   models: PricingModel[],
-  vendor: string
+  vendor: string,
+  collections?: Record<string, string[]>
 ): PricingModel[] {
-  if (vendor === FILTER_ALL) return models
+  if (!vendor || vendor === FILTER_ALL) return models
+
+  const single = decodeVendorFilter(vendor)
+  if (single) return models.filter((m) => m.vendor_name === single)
+
+  if (isCollectionFilter(vendor)) {
+    const members = collections?.[vendor.slice('collection:'.length)]
+    if (!members || members.length === 0) return models
+    return models.filter(
+      (m) => m.vendor_name != null && members.includes(m.vendor_name)
+    )
+  }
+
+  // A bare vendor name is still accepted: the sidebar writes plain names.
   return models.filter((m) => m.vendor_name === vendor)
 }
 
@@ -445,13 +471,15 @@ export function filterAndSortModels(
     dimension?: ScoreDimension
     /** Auto Group Chain; scopes what "all groups" means. */
     autoGroups?: readonly string[]
+    /** Named vendor bundles; lets a collection value filter by its members */
+    vendorCollections?: Record<string, string[]>
     /** Server-side recommended order and usage ranking */
     modelOrder?: ModelOrder
   }
 ): PricingModel[] {
   const dimension = filters.dimension ?? DEFAULT_SCORE_DIMENSION
   let result = filterBySearch(models, filters.search, filters.searchScopes)
-  result = filterByVendor(result, filters.vendor)
+  result = filterByVendor(result, filters.vendor, filters.vendorCollections)
   result = filterByGroup(result, filters.group, filters.autoGroups)
   result = filterByQuotaType(result, filters.quotaType)
   result = filterByEndpointType(result, filters.endpointType)

@@ -44,6 +44,7 @@ import {
 } from '@/lib/group-vendor-filter'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
+import { sortVendorNames } from '@/lib/vendor-order'
 
 import {
   AUTO_GROUP_FRAME_CLASS_NAME,
@@ -110,7 +111,9 @@ export function ApiKeyGroupCombobox({
     for (const option of options) {
       for (const vendor of option.vendors ?? []) seen.add(vendor)
     }
-    return [...seen].sort((left, right) => left.localeCompare(right))
+    // Same ordering rule as the model square: real providers first, the
+    // catch-all bucket last, so the two pickers never disagree.
+    return sortVendorNames([...seen])
   }, [options])
 
   const filteredOptions = useMemo(() => {

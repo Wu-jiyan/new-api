@@ -22,7 +22,6 @@ import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
 import { Switch } from '@/components/ui/switch'
-import { decodeVendorFilter } from '@/lib/group-vendor-filter'
 
 import {
   LoadingSkeleton,
@@ -117,7 +116,13 @@ export function Pricing() {
     availableTags,
     clearFilters,
     clearSearch,
-  } = useFilters(models || [], defaults, autoGroupChain, modelOrder)
+  } = useFilters(
+    models || [],
+    defaults,
+    autoGroupChain,
+    modelOrder,
+    vendorCollections
+  )
 
   const originalPriceEnabled = originalPriceSettings?.enabled === true
   const [showOriginalPrice, setShowOriginalPrice] = useOriginalPriceToggle(
@@ -197,18 +202,18 @@ export function Pricing() {
 
   // The group-vendor chips also scope the model list: picking one vendor is the
   // same intent as the sidebar's vendor filter, and leaving the two disagreeing
-  // would show groups whose models the list has already excluded. A bundle has
-  // no single provider, so it only narrows the group cards.
+  // would show groups whose models the list has already excluded.
+  //
+  // The group selection is reset in the same step. A group belongs to one
+  // vendor, so carrying the previous group across a vendor switch would filter
+  // the list to a group that serves none of the new vendor's models, and the
+  // page would look inexplicably empty.
   const handleGroupVendorScopeChange = useCallback(
     (value: string) => {
-      const vendor = decodeVendorFilter(value)
-      if (vendor) {
-        setVendorFilter(vendor)
-        return
-      }
-      setVendorFilter(FILTER_ALL)
+      setVendorFilter(value)
+      setGroupFilter(FILTER_ALL)
     },
-    [setVendorFilter]
+    [setGroupFilter, setVendorFilter]
   )
 
   const renderPricingContent = () => {

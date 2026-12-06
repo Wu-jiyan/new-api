@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useMemo, useCallback, useState } from 'react'
+import { useMemo, useCallback, useEffect, useState } from 'react'
 
 import { useDebounce } from '@/hooks/use-debounce'
 
@@ -84,13 +84,26 @@ function isSortOption(value: unknown): value is SortOption {
   )
 }
 
+/** Shallow equality for two filter snapshots, ignoring undefined keys. */
+function isSameFilterState(left: FilterState, right: FilterState): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
+  for (const key of keys) {
+    const a = (left as Record<string, unknown>)[key]
+    const b = (right as Record<string, unknown>)[key]
+    if (a !== b) return false
+  }
+  return true
+}
+
 export function useFilters(
   models: PricingModel[],
   defaults?: { sort?: string; dimension?: ScoreDimension },
   /** Auto Group Chain: defines what "all groups" means for listing and pricing. */
   autoGroups?: readonly string[],
   /** Server-side recommended order and usage ranking. */
-  modelOrder?: ModelOrder
+  modelOrder?: ModelOrder,
+  /** Named vendor bundles; lets a collection value in `vendor` filter by members. */
+  vendorCollections?: Record<string, string[]>
 ) {
   const search = useSearch({ from: '/pricing/' })
   const navigate = useNavigate()
@@ -112,6 +125,35 @@ export function useFilters(
     view: search.view,
     rechargePrice: search.rechargePrice,
   }))
+
+  // Back/forward and pasted links change the URL without going through
+  // updateFilters, so the local state follows the route. Only keys the route
+  // actually carries are read; an absent one means "not filtering". The update
+  // is skipped when nothing differs, so the navigate() inside updateFilters
+  // cannot bounce the state back through this effect.
+  useEffect(() => {
+    const fromRoute: FilterState = {
+      search: search.search,
+      searchScope: search.searchScope,
+      sort: search.sort,
+      vendor: search.vendor,
+      group: search.group,
+      quotaType: search.quotaType,
+      endpointType: search.endpointType,
+      modality: search.modality,
+      kind: search.kind,
+      variants: search.variants,
+      tag: search.tag,
+      rating: search.rating,
+      dimension: search.dimension,
+      tokenUnit: search.tokenUnit,
+      view: search.view,
+      rechargePrice: search.rechargePrice,
+    }
+    setFilterState((previous) =>
+      isSameFilterState(previous, fromRoute) ? previous : fromRoute
+    )
+  }, [search])
 
   const searchInput = filterState.search || ''
   const debouncedSearchInput = useDebounce(searchInput, 200)
@@ -144,17 +186,72 @@ export function useFilters(
   const viewMode = normalizeViewMode(filterState.view)
   const showRechargePrice = filterState.rechargePrice === true
 
-  const updateFilters = useCallback((updates: Record<string, unknown>) => {
-    setFilterState((prev) => {
-      const next: Record<string, unknown> = { ...prev, ...updates }
-      for (const key of Object.keys(next)) {
-        if (next[key] === undefined || next[key] === null) {
-          delete next[key]
+  // Every filter is mirrored into the URL, so a refresh keeps the view and the
+  // address bar is a shareable link to exactly this selection. `replace` keeps
+  // the browser history clean: filters are a view of one page, not a sequence of
+  // pages to go back through.
+  const updateFilters = useCallback(
+    (updates: Record<string, unknown>) => {
+      setFilterState((prev) => {
+        const next: Record<string, unknown> = { ...prev, ...updates }
+        for (const key of Object.keys(next)) {
+          if (next[key] === undefined || next[key] === null) {
+            delete next[key]
+          }
         }
-      }
-      return next as FilterState
-    })
-  }, [])
+        const normalized = next as FilterState
+        // The address bar keeps the same keys the route schema validates, with
+        // defaults omitted so a clean view stays a clean URL.
+        void navigate({
+          to: '/pricing',
+          search: {
+            search: normalized.search,
+            searchScope: normalized.searchScope,
+            sort: normalized.sort,
+            vendor:
+              normalized.vendor === FILTER_ALL ? undefined : normalized.vendor,
+            group:
+              normalized.group === FILTER_ALL ? undefined : normalized.group,
+            quotaType:
+              normalized.quotaType === QUOTA_TYPES.ALL
+                ? undefined
+                : normalized.quotaType,
+            endpointType:
+              normalized.endpointType === ENDPOINT_TYPES.ALL
+                ? undefined
+                : normalized.endpointType,
+            modality:
+              normalized.modality === MODEL_MODALITIES.ALL
+                ? undefined
+                : normalized.modality,
+            kind: (normalized.kind === MODEL_KINDS.ALL
+              ? undefined
+              : normalized.kind) as
+              | 'all'
+              | 'text'
+              | 'image'
+              | 'video'
+              | 'other'
+              | undefined,
+            variants: normalized.variants || undefined,
+            tag: normalized.tag === FILTER_ALL ? undefined : normalized.tag,
+            rating:
+              normalized.rating === FILTER_ALL ? undefined : normalized.rating,
+            dimension: normalized.dimension as
+              | 'deepswe'
+              | 'aa_intelligence'
+              | undefined,
+            tokenUnit: normalized.tokenUnit,
+            view: normalized.view,
+            rechargePrice: normalized.rechargePrice || undefined,
+          },
+          replace: true,
+        })
+        return normalized
+      })
+    },
+    [navigate]
+  )
 
   const setSearchInput = useCallback(
     (v: string) => updateFilters({ search: v || undefined }),
@@ -201,31 +298,14 @@ export function useFilters(
     (v: string) => {
       const kind = parseModelKind(v)
       updateFilters({ kind: kind === MODEL_KINDS.ALL ? undefined : kind })
-      // 类型页签决定「我在看哪一类模型」，写进 URL 便于分享与刷新保留；
-      // 其余筛选维持会话内状态，避免每次点选都改写历史记录。
-      void navigate({
-        to: '/pricing',
-        search: {
-          ...search,
-          kind: kind === MODEL_KINDS.ALL ? undefined : kind,
-        },
-        replace: true,
-      })
     },
-    [navigate, search, updateFilters]
+    [updateFilters]
   )
   const setShowVariants = useCallback(
     (value: boolean) => {
       updateFilters({ variants: value || undefined })
-      // 与类型页签同样的取舍：是否展开变体是「我在看什么」的视图状态，
-      // 写进 URL 让分享和刷新保留，且不产生多余的历史记录。
-      void navigate({
-        to: '/pricing',
-        search: { ...search, variants: value || undefined },
-        replace: true,
-      })
     },
-    [navigate, search, updateFilters]
+    [updateFilters]
   )
   const setTagFilter = useCallback(
     (v: string) => updateFilters({ tag: v === FILTER_ALL ? undefined : v }),
@@ -285,6 +365,7 @@ export function useFilters(
       search: debouncedSearchInput,
       searchScopes,
       vendor: vendorFilter,
+      vendorCollections,
       group: groupFilter,
       quotaType: quotaTypeFilter,
       endpointType: endpointTypeFilter,
@@ -315,6 +396,7 @@ export function useFilters(
     sortBy,
     scoreDimension,
     autoGroups,
+    vendorCollections,
   ])
 
   const hasActiveFilters = useMemo(
