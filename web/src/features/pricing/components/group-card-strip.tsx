@@ -149,8 +149,10 @@ function GroupCard(props: {
       {props.description && (
         // Two lines on phones: the narrower two-column card would clip a long
         // description mid-word after one line, and the description is the only
-        // thing distinguishing two same-vendor groups.
-        <span className='text-muted-foreground line-clamp-2 pl-1.5 text-xs sm:line-clamp-1'>
+        // thing distinguishing two same-vendor groups. The card is a column
+        // flex container, so the clamp needs an explicit two-line height: a
+        // `line-clamp-2` alone is squeezed to one line by the flex layout.
+        <span className='text-muted-foreground line-clamp-2 min-h-8 pl-1.5 text-xs leading-4 sm:line-clamp-1 sm:min-h-0'>
           {t(props.description)}
         </span>
       )}
