@@ -104,13 +104,22 @@ describe('model square group cards', () => {
     expect(strip?.className).toContain('grid-cols-2')
     expect(strip?.className).toContain('sm:flex')
 
-    // The "all" action spans the full width so it reads as an action rather
-    // than as one more group in the grid.
-    expect(allGroups.className).toContain('col-span-2')
+    // The action shares the grid rather than spanning a whole row.
+    expect(allGroups.className).not.toContain('col-span-2')
 
     const firstCard = screen.getByRole('button', { name: /stable-a/ })
     expect(firstCard.className).toContain('w-full')
     expect(firstCard.className).toContain('sm:w-[15.5rem]')
+  })
+
+  it('lets a narrow card wrap its name and description instead of clipping', () => {
+    renderStrip({})
+
+    const card = screen.getByRole('button', { name: /stable-a/ })
+    const text = card.querySelector('.line-clamp-2')
+    expect(text).not.toBeNull()
+    // One line again from sm up, where the card is wide.
+    expect(text?.className).toContain('sm:line-clamp-1')
   })
 
   it('selects a group card and keeps the all-groups card as the reset', async () => {

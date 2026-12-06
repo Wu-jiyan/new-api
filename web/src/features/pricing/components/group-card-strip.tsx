@@ -123,8 +123,10 @@ function GroupCard(props: {
           accent.bar
         )}
       />
-      <span className='flex min-w-0 items-center gap-1.5 pl-1.5'>
-        <span className='truncate text-sm font-medium'>{props.group}</span>
+      <span className='flex min-w-0 items-start gap-1.5 pl-1.5'>
+        <span className='line-clamp-2 min-w-0 text-sm leading-tight font-medium sm:line-clamp-1'>
+          {props.group}
+        </span>
         {props.meta?.badge && (
           <Badge
             variant='outline'
@@ -145,7 +147,10 @@ function GroupCard(props: {
         </span>
       </span>
       {props.description && (
-        <span className='text-muted-foreground line-clamp-1 pl-1.5 text-xs'>
+        // Two lines on phones: the narrower two-column card would clip a long
+        // description mid-word after one line, and the description is the only
+        // thing distinguishing two same-vendor groups.
+        <span className='text-muted-foreground line-clamp-2 pl-1.5 text-xs sm:line-clamp-1'>
           {t(props.description)}
         </span>
       )}
@@ -211,9 +216,8 @@ export function GroupCardStrip(props: GroupCardStripProps) {
           vendorIcons={props.vendorIcons}
         />
       )}
-      {/* Two columns on phones, content-sized flow from sm up. The "all" and
-          "more" buttons span the row on phones so they read as actions rather
-          than as two more groups. */}
+      {/* Two columns on phones, content-sized flow from sm up. The actions sit
+          in the same grid as the cards on phones so no row is half empty. */}
       <div className='grid grid-cols-2 items-stretch gap-2 sm:flex sm:flex-wrap'>
         <Button
           type='button'
@@ -221,7 +225,7 @@ export function GroupCardStrip(props: GroupCardStripProps) {
           onClick={() => props.onSelect('')}
           aria-pressed={props.selectedGroup === ''}
           className={cn(
-            'col-span-2 h-auto items-center justify-center rounded-lg px-3 py-2 text-xs shadow-none sm:col-span-1 sm:shrink-0',
+            'h-auto items-center justify-center rounded-lg px-3 py-2 text-xs shadow-none sm:shrink-0',
             props.selectedGroup === '' &&
               'ring-primary/40 border-primary/50 ring-2'
           )}
@@ -248,7 +252,7 @@ export function GroupCardStrip(props: GroupCardStripProps) {
             variant='ghost'
             onClick={() => setExpanded((value) => !value)}
             aria-expanded={expanded}
-            className='text-muted-foreground col-span-2 h-auto justify-center rounded-lg px-3 py-2 text-xs sm:col-span-1 sm:shrink-0'
+            className='text-muted-foreground hover:bg-muted/50 h-auto justify-center rounded-lg border-0 bg-transparent px-3 py-2 text-xs shadow-none sm:shrink-0'
           >
             {expanded
               ? t('Show fewer groups')
