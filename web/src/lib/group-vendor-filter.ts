@@ -18,6 +18,15 @@
 
 export const GROUP_VENDOR_ALL = ''
 
+/**
+ * The value the sidebar and the URL use for "no vendor filter".
+ *
+ * `FILTER_ALL` in the pricing constants is the same string. It is declared here
+ * so this module stays free of feature imports, and both spellings are accepted
+ * by `fromUrlVendor`.
+ */
+export const GROUP_VENDOR_ALL_SENTINEL = 'all'
+
 const VENDOR_PREFIX = 'vendor:'
 const COLLECTION_PREFIX = 'collection:'
 
@@ -58,7 +67,11 @@ export function fromUrlVendor(
   collections: Record<string, string[]>
 ): GroupVendorFilterValue {
   const name = value?.trim()
-  if (!name) return GROUP_VENDOR_ALL
+  // `all` is the filter sentinel, not a vendor name. The sidebar and the URL
+  // both spell "no filter" that way, so it must map back to the empty value;
+  // otherwise it becomes `vendor:all`, matches no vendor, and every group
+  // disappears from the strip.
+  if (!name || name === GROUP_VENDOR_ALL_SENTINEL) return GROUP_VENDOR_ALL
   // Already an internal value: keep it as-is so callers may pass either form.
   if (isVendorFilter(name) || isCollectionFilter(name)) return name
   if (Object.hasOwn(collections, name)) return encodeCollectionFilter(name)

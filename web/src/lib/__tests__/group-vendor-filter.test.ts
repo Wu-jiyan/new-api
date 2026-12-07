@@ -90,6 +90,28 @@ describe('group vendor filter', () => {
     )
   })
 
+  it('maps the "all" sentinel back to the unfiltered value', () => {
+    // The sidebar and the URL both spell "no vendor filter" as `all`. Encoding
+    // it as a vendor produced `vendor:all`, which matches no vendor, so every
+    // group card disappeared and only the "all groups" button remained.
+    expect(fromUrlVendor('all', BOUNDED_COLLECTIONS)).toBe(GROUP_VENDOR_ALL)
+    expect(fromUrlVendor(' all ', BOUNDED_COLLECTIONS)).toBe(GROUP_VENDOR_ALL)
+    expect(fromUrlVendor('', BOUNDED_COLLECTIONS)).toBe(GROUP_VENDOR_ALL)
+  })
+
+  it('keeps every group when the vendor scope is the unfiltered value', () => {
+    expect(
+      groupMatchesVendorFilter(
+        ['DeepSeek'],
+        GROUP_VENDOR_ALL,
+        BOUNDED_COLLECTIONS
+      )
+    ).toBe(true)
+    expect(
+      groupMatchesVendorFilter(undefined, GROUP_VENDOR_ALL, BOUNDED_COLLECTIONS)
+    ).toBe(true)
+  })
+
   it('splits bundled and standalone vendors for display', () => {
     const sections = buildVendorSections({
       vendors: ['GLM', 'Gemini', 'Grok', 'DeepSeek'],
