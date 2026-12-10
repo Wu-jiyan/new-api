@@ -54,9 +54,12 @@ function Harness() {
   )
 }
 
+function lastNavigateOptions(): Record<string, unknown> {
+  return (navigate.mock.calls.at(-1)?.[0] ?? {}) as Record<string, unknown>
+}
+
 function lastSearch(): Record<string, unknown> {
-  const call = navigate.mock.calls.at(-1)
-  return (call?.[0]?.search ?? {}) as Record<string, unknown>
+  return (lastNavigateOptions().search ?? {}) as Record<string, unknown>
 }
 
 describe('model square filter URL sync', () => {
@@ -102,5 +105,20 @@ describe('model square filter URL sync', () => {
     })
     expect(screen.getByTestId('group')).toHaveTextContent('Gemini 稳定')
     expect(screen.getByTestId('search')).toHaveTextContent('neon')
+  })
+
+  // 手机的痛点：选完一个筛选就被弹回页面顶部，要重新滚回刚才看的模型。
+  it('keeps the scroll position when a filter rewrites the URL', async () => {
+    navigate.mockClear()
+    routeSearch = {}
+    const user = userEvent.setup()
+    render(<Harness />)
+
+    await user.click(screen.getByRole('button', { name: 'group' }))
+
+    await waitFor(() => {
+      expect(lastSearch()).toMatchObject({ group: 'Claude Max 满血' })
+    })
+    expect(lastNavigateOptions().resetScroll).toBe(false)
   })
 })

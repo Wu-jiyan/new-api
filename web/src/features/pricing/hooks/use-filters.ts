@@ -204,6 +204,9 @@ export function useFilters(
         // defaults omitted so a clean view stays a clean URL.
         void navigate({
           to: '/pricing',
+          // 筛选只是当前页面的视图状态，不是一次跳转：保持滚动位置，否则手机
+          // 上每点一次筛选都会被弹回顶部，选完还要重新滚回原来的模型。
+          resetScroll: false,
           search: {
             search: normalized.search,
             searchScope: normalized.searchScope,
