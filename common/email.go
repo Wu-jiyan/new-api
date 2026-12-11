@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
+	"net"
 	"net/smtp"
 	"slices"
 	"strings"
@@ -41,10 +42,32 @@ func smtpTLSConfig() *tls.Config {
 	}
 }
 
+// A verification mail is tiny, so a healthy server answers within seconds.
+// Without these bounds a stalled path (dropped SYN packets still surface as a
+// dial that blocks for the kernel's ~130s retry budget) hangs the caller's HTTP
+// request and the UI spins with no error to show.
+const (
+	smtpDialTimeout = 10 * time.Second
+	smtpSendTimeout = 30 * time.Second
+)
+
 func newSMTPClient(addr string) (*smtp.Client, error) {
+	dialer := &net.Dialer{Timeout: smtpDialTimeout}
 	if SMTPSSLEnabled || (SMTPPort == 465 && !SMTPStartTLSEnabled) {
-		conn, err := tls.Dial("tcp", addr, smtpTLSConfig())
+		rawConn, err := dialer.Dial("tcp", addr)
 		if err != nil {
+			return nil, err
+		}
+		// The deadline covers the handshake and every verb that follows, so a
+		// server that accepts the connection and then stalls cannot hold us
+		// either.
+		if err := rawConn.SetDeadline(time.Now().Add(smtpSendTimeout)); err != nil {
+			_ = rawConn.Close()
+			return nil, err
+		}
+		conn := tls.Client(rawConn, smtpTLSConfig())
+		if err := conn.Handshake(); err != nil {
+			_ = rawConn.Close()
 			return nil, err
 		}
 		client, err := smtp.NewClient(conn, SMTPServer)
@@ -55,8 +78,17 @@ func newSMTPClient(addr string) (*smtp.Client, error) {
 		return client, nil
 	}
 
-	client, err := smtp.Dial(addr)
+	rawConn, err := dialer.Dial("tcp", addr)
 	if err != nil {
+		return nil, err
+	}
+	if err := rawConn.SetDeadline(time.Now().Add(smtpSendTimeout)); err != nil {
+		_ = rawConn.Close()
+		return nil, err
+	}
+	client, err := smtp.NewClient(rawConn, SMTPServer)
+	if err != nil {
+		_ = rawConn.Close()
 		return nil, err
 	}
 

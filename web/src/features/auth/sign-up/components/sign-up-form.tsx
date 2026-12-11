@@ -199,10 +199,13 @@ export function SignUpForm({
   }
 
   async function handleSendVerificationCode() {
-    if (await sendCode(emailValue || '')) {
-      setCaptchaToken('')
-      setCaptchaWidgetKey((current) => current + 1)
-    }
+    const sent = await sendCode(emailValue || '')
+    // The captcha token is single-use: the attempt above already consumed it
+    // whether it succeeded or not, so keeping it would make every retry answer
+    // TOKEN_NOT_FOUND until a full page reload.
+    setCaptchaToken('')
+    setCaptchaWidgetKey((current) => current + 1)
+    return sent
   }
 
   const handleOpenWeChatDialog = () => {
