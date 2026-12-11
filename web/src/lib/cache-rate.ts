@@ -16,73 +16,64 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-
-export type CacheRateLevel =
-  | 'deep-good'
-  | 'good'
-  | 'fair'
-  | 'warning'
-  | 'orange'
-  | 'critical'
-  | 'unknown'
+import type { CSSProperties } from 'react'
 
 // One scale for every cache rate in the app: the usage log line, the model
 // square stat cards, the per-group table and the model cards.
-const DEEP_GOOD_MIN = 95
-const GOOD_MIN = 90
-const FAIR_MIN = 85
-const WARNING_MIN = 80
-const ORANGE_MIN = 70
+//
+// The hue is interpolated between these anchors instead of snapping to a band,
+// because a stepped scale makes neighbouring values look like different
+// verdicts: right below 85% landed on amber while 85.1% was already lime, so a
+// 0.2-point move repainted the number. Anchors keep the meaning the old bands
+// had (orange around 70%, yellow near 85%, green from 95%).
+const CACHE_RATE_HUE_ANCHORS: ReadonlyArray<
+  readonly [rate: number, hue: number]
+> = [
+  [0, 0], // red
+  [0.7, 30], // orange
+  [0.85, 80], // yellow
+  [0.95, 145], // green
+  [1, 150],
+]
+
+const FIRST_ANCHOR = [0, 0] as const
+const LAST_ANCHOR = [1, 150] as const
+
+/** Hue in degrees (0 = red … 150 = green) for a 0-1 cache hit rate. */
+export function getCacheRateHue(rate: number): number {
+  const clamped = Math.min(Math.max(rate, 0), 1)
+  if (clamped >= LAST_ANCHOR[0]) return LAST_ANCHOR[1]
+
+  for (let index = 1; index < CACHE_RATE_HUE_ANCHORS.length; index++) {
+    const to = CACHE_RATE_HUE_ANCHORS[index] ?? LAST_ANCHOR
+    if (clamped > to[0]) continue
+    const from = CACHE_RATE_HUE_ANCHORS[index - 1] ?? FIRST_ANCHOR
+    const span = to[0] - from[0]
+    if (span <= 0) return to[1]
+    const progress = (clamped - from[0]) / span
+    return from[1] + (to[1] - from[1]) * progress
+  }
+  return LAST_ANCHOR[1]
+}
 
 /**
- * Grades a cache hit rate (0-1 fraction, as the API returns it):
- * - deep-good: > 95%
- * - good: >= 90%
- * - fair: >= 85%
- * - warning: >= 80%
- * - orange: >= 70%
- * - critical: below 70%
- * - unknown: non-finite values (no data, shown as an em dash)
+ * Class + inline style for a cache rate. The style only carries `--cache-hue`;
+ * `cache-rate-text` in `styles/index.css` turns it into a colour per theme, so
+ * a continuous scale still renders correctly in light and dark mode.
  */
-export function getCacheRateLevel(
-  rate: number | null | undefined
-): CacheRateLevel {
-  if (typeof rate !== 'number' || !Number.isFinite(rate)) return 'unknown'
-  const pct = rate * 100
-  if (pct > DEEP_GOOD_MIN) return 'deep-good'
-  if (pct >= GOOD_MIN) return 'good'
-  if (pct >= FAIR_MIN) return 'fair'
-  if (pct >= WARNING_MIN) return 'warning'
-  if (pct >= ORANGE_MIN) return 'orange'
-  return 'critical'
-}
-
-const CACHE_RATE_TEXT_CLASS: Record<CacheRateLevel, string> = {
-  'deep-good': 'text-emerald-700 dark:text-emerald-300',
-  good: 'text-emerald-600 dark:text-emerald-400',
-  fair: 'text-lime-600 dark:text-lime-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  orange: 'text-orange-600 dark:text-orange-400',
-  critical: 'text-red-600 dark:text-red-400',
-  unknown: 'text-muted-foreground',
-}
-
-const CACHE_RATE_DOT_CLASS: Record<CacheRateLevel, string> = {
-  'deep-good': 'bg-emerald-600',
-  good: 'bg-emerald-500',
-  fair: 'bg-lime-500',
-  warning: 'bg-amber-500',
-  orange: 'bg-orange-500',
-  critical: 'bg-red-500',
-  unknown: 'bg-muted-foreground',
-}
-
-export function getCacheRateTextClass(rate: number | null | undefined): string {
-  return CACHE_RATE_TEXT_CLASS[getCacheRateLevel(rate)]
-}
-
-export function getCacheRateDotClass(rate: number | null | undefined): string {
-  return CACHE_RATE_DOT_CLASS[getCacheRateLevel(rate)]
+export function getCacheRateTextColor(rate: number | null | undefined): {
+  className: string
+  style?: CSSProperties
+} {
+  if (typeof rate !== 'number' || !Number.isFinite(rate)) {
+    return { className: 'text-muted-foreground' }
+  }
+  return {
+    className: 'cache-rate-text',
+    style: {
+      '--cache-hue': String(Math.round(getCacheRateHue(rate))),
+    } as CSSProperties,
+  }
 }
 
 /** `92.3%`, or an em dash when there is no data. */

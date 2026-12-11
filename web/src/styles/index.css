@@ -779,6 +779,17 @@ For commercial licensing, please contact support@quantumnous.com
   animation: unlock-glow 1.6s ease-in-out infinite;
 }
 
+/* Cache rate colour: the hue comes from `lib/cache-rate.ts`, which interpolates
+ * it continuously so a small change in the rate shifts the colour slightly
+ * instead of snapping to a different band. Lightness/saturation live here so
+ * light and dark mode keep their own contrast without a second scale. */
+.cache-rate-text {
+  color: hsl(var(--cache-hue, 145) 68% 38%);
+}
+.dark .cache-rate-text {
+  color: hsl(var(--cache-hue, 145) 72% 62%);
+}
+
 @keyframes fade-in-up {
   from {
     opacity: 0;

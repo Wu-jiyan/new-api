@@ -37,7 +37,7 @@ import type {
   PerformanceGroup,
   PerformanceSeriesPoint,
 } from '@/features/performance-metrics/types'
-import { formatCacheRate, getCacheRateTextClass } from '@/lib/cache-rate'
+import { formatCacheRate, getCacheRateTextColor } from '@/lib/cache-rate'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
@@ -52,6 +52,7 @@ function StatCard(props: {
   value: React.ReactNode
   hint?: string
   valueClassName?: string
+  valueStyle?: React.CSSProperties
 }) {
   const Icon = props.icon
   return (
@@ -65,6 +66,7 @@ function StatCard(props: {
           'text-foreground font-mono text-lg font-semibold tabular-nums',
           props.valueClassName
         )}
+        style={props.valueStyle}
       >
         {props.value}
       </span>
@@ -185,6 +187,7 @@ export function ModelDetailsPerformance(props: {
   const successRate = summary?.success_rate ?? Number.NaN
   const cache = summary?.cache
   const cacheRate = cache?.known ? cache.rate : undefined
+  const cacheColor = getCacheRateTextColor(cacheRate)
   const incidentCount = uptimeSeries.reduce((s, p) => s + p.incidents, 0)
 
   return (
@@ -220,7 +223,8 @@ export function ModelDetailsPerformance(props: {
           label={t('Cache rate')}
           value={formatCacheRate(cacheRate)}
           hint={t('Median hit rate across users with enough samples')}
-          valueClassName={getCacheRateTextClass(cacheRate)}
+          valueClassName={cacheColor.className}
+          valueStyle={cacheColor.style}
         />
       </div>
 
@@ -273,17 +277,15 @@ export function ModelDetailsPerformance(props: {
               header: t('Cache rate'),
               className: tableStyles.compactHeaderCellRight,
               cellClassName: tableStyles.compactNumericCell,
-              cell: (perf) => (
-                <span
-                  className={getCacheRateTextClass(
-                    perf.cache.known ? perf.cache.rate : undefined
-                  )}
-                >
-                  {formatCacheRate(
-                    perf.cache.known ? perf.cache.rate : undefined
-                  )}
-                </span>
-              ),
+              cell: (perf) => {
+                const rate = perf.cache.known ? perf.cache.rate : undefined
+                const color = getCacheRateTextColor(rate)
+                return (
+                  <span className={color.className} style={color.style}>
+                    {formatCacheRate(rate)}
+                  </span>
+                )
+              },
             },
             {
               id: 'success',

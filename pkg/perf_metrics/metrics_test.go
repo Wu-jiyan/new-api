@@ -440,3 +440,28 @@ func TestMedianCacheRateStaysUnknownWithoutCacheData(t *testing.T) {
 	}
 	assert.False(t, medianCacheRate(scarce).Known)
 }
+
+// Short chat turns cannot reuse a prefix, so their ~0% read is the request's
+// own shape and must not vote on the upstream's cache rate. Regression: a
+// model whose only sampling user sent 41-token turns reported 1.93%.
+func TestMedianCacheRateIgnoresTinyPromptUsers(t *testing.T) {
+	users := []userCacheSums{
+		// 566 requests x ~41 tokens: nothing to reuse, reads back ~2%.
+		{promptTokens: 23316, cacheReadTokens: 450, requestCount: 566},
+		// 132 requests x ~89k tokens: the traffic whose hit rate the card is about.
+		{promptTokens: 11700000, cacheReadTokens: 10296000, requestCount: 132},
+	}
+
+	got := medianCacheRate(users)
+	require.True(t, got.Known)
+	assert.InDelta(t, 0.88, got.Rate, 0.0001)
+	assert.EqualValues(t, 1, got.Users)
+	assert.EqualValues(t, 132, got.Requests)
+
+	// A pair sampled only by tiny-prompt users has no publishable figure: an em
+	// dash is honest, a fabricated 2% is not.
+	tinyOnly := []userCacheSums{
+		{promptTokens: 23316, cacheReadTokens: 450, requestCount: 566},
+	}
+	assert.False(t, medianCacheRate(tinyOnly).Known)
+}

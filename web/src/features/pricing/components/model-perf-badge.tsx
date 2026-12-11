@@ -28,7 +28,7 @@ import type {
   PerformanceCacheRate,
   SuccessRatePoint,
 } from '@/features/performance-metrics/types'
-import { formatCacheRate, getCacheRateTextClass } from '@/lib/cache-rate'
+import { formatCacheRate, getCacheRateTextColor } from '@/lib/cache-rate'
 import { cn } from '@/lib/utils'
 
 export type ModelPerfBadgeData = {
@@ -54,6 +54,7 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
   const { t } = useTranslation()
   const ttftText = formatLatency(props.perf?.avg_ttft_ms ?? 0)
   const cacheRate = props.perf?.cache?.known ? props.perf.cache.rate : undefined
+  const cacheColor = getCacheRateTextColor(cacheRate)
   const throughputText = formatThroughput(props.perf?.avg_tps ?? 0).replace(
     ' t/s',
     't/s'
@@ -150,8 +151,9 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
           <dd
             className={cn(
               'mt-1 font-mono whitespace-nowrap',
-              getCacheRateTextClass(cacheRate)
+              cacheColor.className
             )}
+            style={cacheColor.style}
           >
             {formatCacheRate(cacheRate)}
           </dd>

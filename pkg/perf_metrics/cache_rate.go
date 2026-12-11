@@ -13,9 +13,20 @@ import (
 // before their own hit rate counts towards a published figure: one or two
 // requests cannot tell a cold conversation apart from an upstream that never
 // caches.
+//
+// cacheRateMinPromptPerRequest additionally drops users whose average request
+// carries almost no input. Prefix caching only pays off on a long, reused
+// prefix — a 40-token chat turn has nothing to reuse and reads back ~0% no
+// matter how well the upstream caches. Measured over every qualifying user in
+// this deployment (2,358 hour buckets, 2026-11-30 .. 2026-12-11): users under
+// 256 prompt tokens per request have a 1% median hit rate, and including them
+// as voters reported 0.9-1.9% for models that otherwise run above 85%. 1024 is
+// the smallest prefix major providers cache, so below it a 0% read is the
+// request's own shape, not a verdict on the upstream.
 const (
-	cacheRateMinRequests     = 5
-	cacheRateMinPromptTokens = 20000
+	cacheRateMinRequests         = 5
+	cacheRateMinPromptTokens     = 20000
+	cacheRateMinPromptPerRequest = 1024
 )
 
 // userCacheKey is one user's share of an hour bucket. Keeping the bucket here,
@@ -122,6 +133,9 @@ func medianCacheRate(users []userCacheSums) CacheRate {
 	for _, user := range users {
 		cacheRead += user.cacheReadTokens
 		if user.requestCount < cacheRateMinRequests || user.promptTokens < cacheRateMinPromptTokens {
+			continue
+		}
+		if user.promptTokens/user.requestCount < cacheRateMinPromptPerRequest {
 			continue
 		}
 		rates = append(rates, float64(user.cacheReadTokens)/float64(user.promptTokens))
