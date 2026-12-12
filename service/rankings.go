@@ -32,15 +32,20 @@ type RankingsResponse struct {
 }
 
 type RankedModel struct {
-	Rank         int     `json:"rank"`
-	PreviousRank *int    `json:"previous_rank,omitempty"`
-	ModelName    string  `json:"model_name"`
-	Vendor       string  `json:"vendor"`
-	VendorIcon   string  `json:"vendor_icon,omitempty"`
-	Category     string  `json:"category"`
-	TotalTokens  int64   `json:"total_tokens"`
-	Share        float64 `json:"share"`
-	GrowthPct    float64 `json:"growth_pct"`
+	Rank         int    `json:"rank"`
+	PreviousRank *int   `json:"previous_rank,omitempty"`
+	ModelName    string `json:"model_name"`
+	Vendor       string `json:"vendor"`
+	// Icon is the model's own configured icon. The model square shows
+	// Icon before VendorIcon, so the rankings publish both and let the client
+	// apply the same precedence instead of showing every model of a vendor
+	// with the vendor's icon.
+	Icon        string  `json:"icon,omitempty"`
+	VendorIcon  string  `json:"vendor_icon,omitempty"`
+	Category    string  `json:"category"`
+	TotalTokens int64   `json:"total_tokens"`
+	Share       float64 `json:"share"`
+	GrowthPct   float64 `json:"growth_pct"`
 }
 
 type RankedVendor struct {
@@ -55,8 +60,10 @@ type RankedVendor struct {
 }
 
 type RankingMover struct {
-	ModelName   string  `json:"model_name"`
-	Vendor      string  `json:"vendor"`
+	ModelName string `json:"model_name"`
+	Vendor    string `json:"vendor"`
+	// Icon carries the model's own icon, matching RankedModel.
+	Icon        string  `json:"icon,omitempty"`
 	VendorIcon  string  `json:"vendor_icon,omitempty"`
 	RankDelta   int     `json:"rank_delta"`
 	CurrentRank int     `json:"current_rank"`
@@ -120,6 +127,7 @@ type rankingCacheItem struct {
 type rankingModelMeta struct {
 	vendor     string
 	vendorIcon string
+	icon       string
 }
 
 type vendorAggregate struct {
@@ -288,7 +296,7 @@ func buildRankingModelMeta() map[string]rankingModelMeta {
 
 	meta := make(map[string]rankingModelMeta)
 	for _, pricing := range model.GetPricing() {
-		item := rankingModelMeta{vendor: rankingUnknownVendor}
+		item := rankingModelMeta{vendor: rankingUnknownVendor, icon: pricing.Icon}
 		if vendor, ok := vendorByID[pricing.VendorID]; ok {
 			item.vendor = vendor.Name
 			item.vendorIcon = vendor.Icon
@@ -325,6 +333,7 @@ func buildRankedModels(totals []model.RankingQuotaTotal, totalTokens int64, prev
 			PreviousRank: previousRank,
 			ModelName:    item.ModelName,
 			Vendor:       modelMeta.vendor,
+			Icon:         modelMeta.icon,
 			VendorIcon:   modelMeta.vendorIcon,
 			Category:     "all",
 			TotalTokens:  item.TotalTokens,
@@ -532,6 +541,7 @@ func buildRankingMovers(models []RankedModel) ([]RankingMover, []RankingMover) {
 		row := RankingMover{
 			ModelName:   item.ModelName,
 			Vendor:      item.Vendor,
+			Icon:        item.Icon,
 			VendorIcon:  item.VendorIcon,
 			RankDelta:   delta,
 			CurrentRank: item.Rank,

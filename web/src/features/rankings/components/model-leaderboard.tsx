@@ -18,12 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
 
-import { getLobeIcon } from '@/lib/lobe-icon'
-
 import { formatTokens } from '../lib/format'
 import type { ModelRanking } from '../types'
 import { ModelLink, VendorLink } from './entity-links'
 import { GrowthText } from './growth-text'
+import { RankingModelIcon } from './model-icon'
 
 type ModelLeaderboardProps = {
   rows: ModelRanking[]
@@ -83,7 +82,12 @@ function ModelList(props: {
             {row.rank}.
           </span>
           <span className='shrink-0'>
-            {getLobeIcon(row.vendor_icon, compact ? 20 : 22)}
+            <RankingModelIcon
+              icon={row.icon}
+              vendorIcon={row.vendor_icon}
+              modelName={row.model_name}
+              size={compact ? 20 : 22}
+            />
           </span>
           <div className='min-w-0 flex-1'>
             <ModelLink

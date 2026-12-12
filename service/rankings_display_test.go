@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 )
 
@@ -92,4 +94,39 @@ func TestApplyRankingDisplayMultiplierScalesOnlyPublishedVolumes(t *testing.T) {
 	unscaled := build()
 	applyRankingDisplayMultiplier(unscaled, 1)
 	assert.Equal(t, build(), unscaled)
+}
+
+// The model square shows a model's own icon before its vendor's. The rankings
+// payload must publish both, otherwise every model of a vendor renders with the
+// vendor icon even when the operator configured a model-specific one.
+func TestRankedModelsCarryModelIconBeforeVendorIcon(t *testing.T) {
+	meta := map[string]rankingModelMeta{
+		"claude-opus-4-6": {vendor: "Claude", vendorIcon: "Claude.Color", icon: "ClaudeCode.Color"},
+		"qwen3.7-max":     {vendor: "Unknown", icon: "Qwen.Color"},
+	}
+	totals := []model.RankingQuotaTotal{
+		{ModelName: "claude-opus-4-6", TotalTokens: 900},
+		{ModelName: "qwen3.7-max", TotalTokens: 600},
+	}
+
+	rows := buildRankedModels(totals, 1500, map[string]int{"claude-opus-4-6": 2}, map[string]int64{"claude-opus-4-6": 300}, meta, true)
+
+	require.Len(t, rows, 2)
+	assert.Equal(t, "ClaudeCode.Color", rows[0].Icon)
+	assert.Equal(t, "Claude.Color", rows[0].VendorIcon)
+	// A model whose vendor is unknown still publishes its own icon.
+	assert.Equal(t, "Qwen.Color", rows[1].Icon)
+	assert.Empty(t, rows[1].VendorIcon)
+
+	movers, droppers := buildRankingMovers(rows)
+	require.Len(t, movers, 1)
+	assert.Equal(t, "ClaudeCode.Color", movers[0].Icon)
+	assert.Equal(t, "Claude.Color", movers[0].VendorIcon)
+	assert.Empty(t, droppers)
+}
+
+// modelMeta returns the zero value for a model absent from the catalog, which
+// must not invent an icon.
+func TestModelMetaHasNoIconOutsideTheCatalog(t *testing.T) {
+	assert.Empty(t, modelMeta("unlisted-model", map[string]rankingModelMeta{}).icon)
 }

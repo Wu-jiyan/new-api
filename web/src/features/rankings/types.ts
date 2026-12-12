@@ -44,6 +44,8 @@ export type ModelRanking = {
   previous_rank?: number
   model_name: string
   vendor: string
+  /** The model's own configured icon; takes precedence over `vendor_icon`. */
+  icon?: string
   vendor_icon?: string
   category: RankingCategoryId
   /** Total tokens routed through this model in the period. */
@@ -70,6 +72,8 @@ export type VendorRanking = {
 export type RankingMover = {
   model_name: string
   vendor: string
+  /** The model's own configured icon; takes precedence over `vendor_icon`. */
+  icon?: string
   vendor_icon?: string
   /** Positive = climbed, negative = dropped. */
   rank_delta: number
