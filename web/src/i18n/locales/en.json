@@ -1,4 +1,18 @@
 {
+  "A share of the profit": "A share of the profit",
+  "Enable referral profit share": "Enable referral profit share",
+  "Off pays no profit share": "Off pays no profit share",
+  "Pays an inviter a share of the platform profit on every request the invited user makes. Requests on channels without cost settings pay nothing, because their profit is unknown.": "Pays an inviter a share of the platform profit on every request the invited user makes. Requests on channels without cost settings pay nothing, because their profit is unknown.",
+  "Percentage of the platform profit paid to the inviter": "Percentage of the platform profit paid to the inviter",
+  "Profit share ratio (%)": "Profit share ratio (%)",
+  "Profit share ratio must be at least 0": "Profit share ratio must be at least 0",
+  "Profit share ratio must be at most 100": "Profit share ratio must be at most 100",
+  "Referral profit share": "Referral profit share",
+  "The exact percentage": "The exact percentage",
+  "User-side display": "User-side display",
+  "Users who sign up through your referral link earn you a share of our profit from their spending at a set rate.": "Users who sign up through your referral link earn you a share of our profit from their spending at a set rate.",
+  "Users who sign up through your referral link earn you {{ratio}}% of our profit from their spending.": "Users who sign up through your referral link earn you {{ratio}}% of our profit from their spending.",
+  "Vague shows a share without the rate; the exact percentage shows the configured ratio": "Vague shows a share without the rate; the exact percentage shows the configured ratio",
   "translation": {
     "360": "360",
     "1000": "1000",

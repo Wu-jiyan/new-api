@@ -13,6 +13,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// channelCostAdminKey is the admin_info key the per-request cost snapshot is
+// written under. The referral profit share keys off the same name to tell a
+// cost-tracked channel from an unconfigured one.
+const channelCostAdminKey = "channel_cost"
+
 // ChannelProfitSummary 利润聚合汇总。
 // Revenue/Cost/Count 为调用侧（含充值日志的收入为 0、成本为让利额度）；
 // TopupConcession/TopupCount 单独汇总充值让利（充值本身不产生利润，折扣让利计入成本）。
@@ -519,7 +524,7 @@ func attachChannelCost(other *LogOther, settings *dto.ChannelCostSettings, quota
 	if other == nil {
 		return
 	}
-	other.SetAdmin("channel_cost", map[string]interface{}{
+	other.SetAdmin(channelCostAdminKey, map[string]interface{}{
 		"mode":        string(settings.Mode),
 		"discount":    settings.Discount,
 		"fixed_price": settings.FixedPrice,

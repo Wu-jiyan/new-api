@@ -309,6 +309,12 @@ func validateOptionValue(key string, value string) error {
 	if key == operation_setting.RankingDisplayMultiplierOptionKey {
 		return operation_setting.ValidateRankingDisplayMultiplier(value)
 	}
+	if key == operation_setting.ReferralProfitShareRatioOptionKey {
+		return operation_setting.ValidateReferralProfitShareRatio(value)
+	}
+	if key == operation_setting.ReferralProfitShareDisplayModeOptionKey {
+		return operation_setting.ValidateReferralProfitShareDisplayMode(value)
+	}
 	if key == "MaxTokenAutoGroups" {
 		return setting.ValidateMaxTokenAutoGroups(value)
 	}

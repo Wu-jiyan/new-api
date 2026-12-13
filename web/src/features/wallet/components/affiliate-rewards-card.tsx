@@ -61,6 +61,20 @@ export function AffiliateRewardsCard({
   }
 
   const hasRewards = (user?.aff_quota ?? 0) > 0
+  const profitShare = user?.referral_profit_share
+  let description = t(
+    'Earn rewards when users join through your referral link. Transfer accumulated rewards to your balance anytime.'
+  )
+  if (profitShare?.mode === 'percent' && (profitShare.ratio ?? 0) > 0) {
+    description = t(
+      'Users who sign up through your referral link earn you {{ratio}}% of our profit from their spending.',
+      { ratio: profitShare.ratio }
+    )
+  } else if (profitShare) {
+    description = t(
+      'Users who sign up through your referral link earn you a share of our profit from their spending at a set rate.'
+    )
+  }
 
   return (
     <Card data-card-hover='false' className='bg-muted/20 py-0'>
@@ -74,9 +88,7 @@ export function AffiliateRewardsCard({
               {t('Referral Program')}
             </h3>
             <p className='text-muted-foreground line-clamp-1 text-xs'>
-              {t(
-                'Earn rewards when users join through your referral link. Transfer accumulated rewards to your balance anytime.'
-              )}
+              {description}
             </p>
           </div>
         </div>

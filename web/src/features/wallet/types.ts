@@ -223,6 +223,18 @@ export interface AffiliateTransferRequest {
 }
 
 /**
+ * Inviter-facing profit share configuration.
+ *
+ * `vague` tells the inviter only that a share of the platform's profit is paid
+ * out; `percent` publishes the configured rate.
+ */
+export type ReferralProfitShareDisplay = {
+  mode: 'vague' | 'percent'
+  /** Only present in `percent` mode. */
+  ratio?: number
+}
+
+/**
  * User wallet data
  */
 export interface UserWalletData {
@@ -242,6 +254,8 @@ export interface UserWalletData {
   aff_history_quota: number
   /** Number of successful affiliate invites */
   aff_count: number
+  /** Operator-configured profit share wording; null when the share is off */
+  referral_profit_share?: ReferralProfitShareDisplay | null
   /** User group */
   group: string
 }

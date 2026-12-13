@@ -102,6 +102,17 @@ func (o *LogOther) SetAdmin(key string, value any) bool {
 	return true
 }
 
+// HasChannelCost reports whether the settlement attached a channel cost
+// snapshot. The referral profit share settles only then: an unconfigured
+// channel reports zero cost, which would turn the whole charge into "profit".
+func (o *LogOther) HasChannelCost() bool {
+	if o == nil {
+		return false
+	}
+	_, ok := o.adminInfo[channelCostAdminKey]
+	return ok
+}
+
 func (o *LogOther) MergeAdmin(values map[string]any) {
 	for key, value := range values {
 		o.SetAdmin(key, value)

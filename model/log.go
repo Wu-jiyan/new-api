@@ -354,6 +354,12 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	// Request plugin report hooks read what the request settled, whether or
 	// not consume logs are kept.
 	common.SetContextKey(c, constant.ContextKeyConsumeLog, &params)
+	if params.Other == nil {
+		params.Other = NewLogOther()
+	}
+	// 成本与推介分成先于日志开关结算：关闭调用日志不能中断分成。
+	costQuota := resolveChannelCost(params)
+	settleReferralProfitShare(userId, params.Quota, costQuota, params.Other)
 	if !common.LogConsumeEnabled {
 		return
 	}
@@ -362,10 +368,6 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	requestId := c.GetString(common.RequestIdKey)
 	upstreamRequestId := c.GetString(common.UpstreamRequestIdKey)
 	createdAt := common.GetTimestamp()
-	if params.Other == nil {
-		params.Other = NewLogOther()
-	}
-	costQuota := resolveChannelCost(params)
 	other := params.Other
 	content := other.setContent(params.Content)
 	otherStr := other.JSONString()
@@ -446,17 +448,6 @@ type RecordTaskBillingLogParams struct {
 }
 
 func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
-	if params.LogType == LogTypeConsume && !common.LogConsumeEnabled {
-		return
-	}
-	username, _ := GetUsernameById(params.UserId, false)
-	tokenName := ""
-	if params.TokenId > 0 {
-		if token, err := GetTokenById(params.TokenId); err == nil {
-			tokenName = token.Name
-		}
-	}
-	createdAt := common.GetTimestamp()
 	if params.Other == nil {
 		params.Other = NewLogOther()
 	}
@@ -468,6 +459,21 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 		Other:     params.Other,
 	}
 	costQuota := resolveChannelCost(consumeParams)
+	if params.LogType == LogTypeConsume {
+		// 只有调用日志产生利润分成；关闭调用日志不能中断分成。
+		settleReferralProfitShare(params.UserId, params.Quota, costQuota, params.Other)
+		if !common.LogConsumeEnabled {
+			return
+		}
+	}
+	username, _ := GetUsernameById(params.UserId, false)
+	tokenName := ""
+	if params.TokenId > 0 {
+		if token, err := GetTokenById(params.TokenId); err == nil {
+			tokenName = token.Name
+		}
+	}
+	createdAt := common.GetTimestamp()
 	log := &Log{
 		UserId:    params.UserId,
 		Username:  username,

@@ -1,4 +1,18 @@
 {
+  "A share of the profit": "Доля прибыли",
+  "Enable referral profit share": "Включить долю прибыли по рефералам",
+  "Off pays no profit share": "Если выключено, доля прибыли не выплачивается",
+  "Pays an inviter a share of the platform profit on every request the invited user makes. Requests on channels without cost settings pay nothing, because their profit is unknown.": "Выплачивает пригласившему долю прибыли платформы за каждый запрос приглашённого пользователя. Запросы через каналы без настроек стоимости не оплачиваются, так как их прибыль неизвестна.",
+  "Percentage of the platform profit paid to the inviter": "Процент прибыли платформы, выплачиваемый пригласившему",
+  "Profit share ratio (%)": "Ставка доли прибыли (%)",
+  "Profit share ratio must be at least 0": "Ставка доли прибыли должна быть не меньше 0",
+  "Profit share ratio must be at most 100": "Ставка доли прибыли должна быть не больше 100",
+  "Referral profit share": "Доля прибыли по рефералам",
+  "The exact percentage": "Точный процент",
+  "User-side display": "Отображение для пользователя",
+  "Users who sign up through your referral link earn you a share of our profit from their spending at a set rate.": "Пользователи, зарегистрировавшиеся по вашей реферальной ссылке, приносят вам долю нашей прибыли с их расходов по установленной ставке.",
+  "Users who sign up through your referral link earn you {{ratio}}% of our profit from their spending.": "Пользователи, зарегистрировавшиеся по вашей реферальной ссылке, приносят вам {{ratio}}% от нашей прибыли с их расходов.",
+  "Vague shows a share without the rate; the exact percentage shows the configured ratio": "«Доля прибыли» не показывает ставку; «Точный процент» показывает настроенную ставку",
   "translation": {
     "360": "360",
     "1000": "1000",

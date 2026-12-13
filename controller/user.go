@@ -522,7 +522,27 @@ func buildSelfUserData(user *model.User) map[string]any {
 		"stripe_customer":   user.StripeCustomer,
 		"sidebar_modules":   userSetting.SidebarModules, // 正确提取sidebar_modules字段
 		"permissions":       permissions,
+		// 分销展示配置只发给用户本人，不进公开 status 接口，
+		// 避免未登录访客拿到平台的利润率。
+		"referral_profit_share": referralProfitShareDisplay(),
 	}
+}
+
+// referralProfitShareDisplay renders the inviter-facing profit share
+// configuration, or nil when the share is off so the wallet card keeps its
+// generic wording. The rate is only published in percent mode; the vague mode
+// must not leak the number.
+func referralProfitShareDisplay() map[string]any {
+	ratio := operation_setting.ReferralProfitShareRatioPercent()
+	if ratio <= 0 {
+		return nil
+	}
+	mode := operation_setting.ReferralProfitShareDisplayMode()
+	display := map[string]any{"mode": mode}
+	if mode == operation_setting.ReferralProfitShareDisplayPercent {
+		display["ratio"] = ratio
+	}
+	return display
 }
 
 // 计算用户权限的辅助函数

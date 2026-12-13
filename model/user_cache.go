@@ -11,7 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const userCacheSchemaVersion = 2
+// Bump this whenever UserBase gains a field the request path reads: a stale
+// cached snapshot must not answer with a zero value for it.
+const userCacheSchemaVersion = 3
 
 type UserBase struct {
 	Id             int    `json:"id"`
@@ -22,6 +24,7 @@ type UserBase struct {
 	Role           int    `json:"role"`
 	Username       string `json:"username"`
 	Setting        string `json:"setting"`
+	InviterId      int    `json:"inviter_id"`
 	AuthVersion    int64  `json:"-"`
 	CacheSchema    int    `json:"-"`
 	CacheExpiresAt int64  `json:"-"`

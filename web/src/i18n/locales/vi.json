@@ -1,4 +1,18 @@
 {
+  "A share of the profit": "Một phần lợi nhuận",
+  "Enable referral profit share": "Bật chia sẻ lợi nhuận giới thiệu",
+  "Off pays no profit share": "Tắt thì không trả phần lợi nhuận nào",
+  "Pays an inviter a share of the platform profit on every request the invited user makes. Requests on channels without cost settings pay nothing, because their profit is unknown.": "Trả cho người giới thiệu một phần lợi nhuận của nền tảng cho mỗi yêu cầu của người dùng được giới thiệu. Các yêu cầu qua kênh chưa cấu hình chi phí sẽ không được chia, vì không xác định được lợi nhuận.",
+  "Percentage of the platform profit paid to the inviter": "Phần trăm lợi nhuận của nền tảng trả cho người giới thiệu",
+  "Profit share ratio (%)": "Tỷ lệ chia sẻ lợi nhuận (%)",
+  "Profit share ratio must be at least 0": "Tỷ lệ chia sẻ lợi nhuận phải ít nhất là 0",
+  "Profit share ratio must be at most 100": "Tỷ lệ chia sẻ lợi nhuận phải tối đa là 100",
+  "Referral profit share": "Chia sẻ lợi nhuận giới thiệu",
+  "The exact percentage": "Tỷ lệ phần trăm cụ thể",
+  "User-side display": "Hiển thị phía người dùng",
+  "Users who sign up through your referral link earn you a share of our profit from their spending at a set rate.": "Người dùng đăng ký qua liên kết giới thiệu của bạn mang lại cho bạn một phần lợi nhuận của chúng tôi từ chi tiêu của họ theo tỷ lệ nhất định.",
+  "Users who sign up through your referral link earn you {{ratio}}% of our profit from their spending.": "Người dùng đăng ký qua liên kết giới thiệu của bạn mang lại cho bạn {{ratio}}% lợi nhuận của chúng tôi từ chi tiêu của họ.",
+  "Vague shows a share without the rate; the exact percentage shows the configured ratio": "«Một phần lợi nhuận» không hiển thị tỷ lệ; «Tỷ lệ phần trăm cụ thể» hiển thị tỷ lệ đã cấu hình",
   "translation": {
     "360": "360",
     "1000": "1000",

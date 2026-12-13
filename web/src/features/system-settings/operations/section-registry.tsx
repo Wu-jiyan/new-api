@@ -27,6 +27,7 @@ import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
 import { ConversationArchiveSection } from './conversation-archive-section'
 import { RankingDisplaySection } from './ranking-display-section'
+import { ReferralProfitShareSection } from './referral-profit-share-section'
 
 const OPERATIONS_SECTIONS = [
   {
@@ -52,6 +53,22 @@ const OPERATIONS_SECTIONS = [
             settings['ranking_display_setting.multiplier_enabled'] ?? false,
           'ranking_display_setting.multiplier':
             settings['ranking_display_setting.multiplier'] ?? 1,
+        }}
+      />
+    ),
+  },
+  {
+    id: 'referral',
+    titleKey: 'Referral profit share',
+    build: (settings: OperationsSettings) => (
+      <ReferralProfitShareSection
+        defaultValues={{
+          'referral_profit_share_setting.enabled':
+            settings['referral_profit_share_setting.enabled'] ?? false,
+          'referral_profit_share_setting.ratio':
+            settings['referral_profit_share_setting.ratio'] ?? 0,
+          'referral_profit_share_setting.display_mode':
+            settings['referral_profit_share_setting.display_mode'] ?? 'vague',
         }}
       />
     ),
