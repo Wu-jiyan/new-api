@@ -286,12 +286,16 @@ export function formatTokens(tokens: number): string {
 
 /**
  * Format use time in seconds with appropriate unit
+ *
+ * The seconds are rounded before they are split into minutes, so a value such
+ * as 239.86s reads `4m 0s` instead of the impossible `3m 60s`.
  */
 export function formatUseTime(seconds: number): string {
-  if (seconds < 60) return `${seconds.toFixed(1)}s`
-  const minutes = Math.floor(seconds / 60)
-  const remainingSeconds = seconds % 60
-  return `${minutes}m ${remainingSeconds.toFixed(0)}s`
+  // Rounding 59.95+ to whole seconds would reach a full minute; keep it in the
+  // sub-minute branch only while its one-decimal label stays under a minute.
+  if (seconds < 59.95) return `${seconds.toFixed(1)}s`
+  const roundedSeconds = Math.round(seconds)
+  return `${Math.floor(roundedSeconds / 60)}m ${roundedSeconds % 60}s`
 }
 
 /**
