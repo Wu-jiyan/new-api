@@ -138,4 +138,10 @@ describe('rankings model icon wiring', () => {
     expect(iconKeys()).toEqual([])
     expect(screen.getByText('Z')).toBeInTheDocument()
   })
+
+  test('the vendor line uses the translated author label instead of hardcoded English', () => {
+    render(<ModelLeaderboard rows={[modelRow({ vendor: 'Qwen' })]} />)
+
+    expect(screen.getByText('by')).toBeInTheDocument()
+  })
 })

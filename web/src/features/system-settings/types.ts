@@ -307,6 +307,9 @@ export type BillingSettings = {
   QuotaForInviter: number
   QuotaForInvitee: number
   TopUpLink: string
+  'referral_profit_share_setting.enabled': boolean
+  'referral_profit_share_setting.ratio': number
+  'referral_profit_share_setting.display_mode': string
   'quota_setting.enable_free_model_pre_consume': boolean
   'quota_setting.trust_quota_usd': number
   'quota_setting.pre_consume_multiplier': number
@@ -431,9 +434,6 @@ export type OperationsSettings = {
   'response_model_setting.rewrite_enabled': boolean
   'ranking_display_setting.multiplier_enabled': boolean
   'ranking_display_setting.multiplier': number
-  'referral_profit_share_setting.enabled': boolean
-  'referral_profit_share_setting.ratio': number
-  'referral_profit_share_setting.display_mode': string
   'performance_setting.disk_cache_enabled': boolean
   'performance_setting.disk_cache_threshold_mb': number
   'performance_setting.disk_cache_max_size_mb': number

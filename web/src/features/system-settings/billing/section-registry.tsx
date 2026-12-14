@@ -67,6 +67,15 @@ const BILLING_SECTIONS = [
           QuotaForInviter: settings.QuotaForInviter,
           QuotaForInvitee: settings.QuotaForInvitee,
           TopUpLink: settings.TopUpLink,
+          referral_profit_share_setting: {
+            enabled: settings['referral_profit_share_setting.enabled'] ?? false,
+            ratio: settings['referral_profit_share_setting.ratio'] ?? 0,
+            display_mode:
+              settings['referral_profit_share_setting.display_mode'] ===
+              'percent'
+                ? 'percent'
+                : 'vague',
+          },
           quota_setting: {
             trust_quota_usd: settings['quota_setting.trust_quota_usd'],
             pre_consume_multiplier:

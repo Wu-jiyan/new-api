@@ -98,4 +98,12 @@ describe('AffiliateRewardsCard profit share wording', () => {
     expect(screen.getByText(VAGUE_DESCRIPTION)).toBeVisible()
     expect(screen.queryByText(/%/)).not.toBeInTheDocument()
   })
+
+  test('renders the explanation in a dedicated wrapping container instead of a clamped line', () => {
+    renderCard(makeUser({ referral_profit_share: { mode: 'vague' } }))
+
+    const explanation = screen.getByText(VAGUE_DESCRIPTION)
+    expect(explanation.className).not.toContain('line-clamp')
+    expect(explanation.className).toContain('leading-relaxed')
+  })
 })

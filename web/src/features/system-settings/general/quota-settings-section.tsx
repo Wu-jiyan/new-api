@@ -34,6 +34,14 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { formatQuota } from '@/lib/format'
 
@@ -50,12 +58,25 @@ import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
 import { useUpdateOption } from '../hooks/use-update-option'
+import { safeNumberFieldProps } from '../utils/numeric-field'
 
 const quotaSchema = z.object({
   QuotaForNewUser: z.coerce.number().min(0),
   QuotaForInviter: z.coerce.number().min(0),
   QuotaForInvitee: z.coerce.number().min(0),
   TopUpLink: z.string(),
+  referral_profit_share_setting: z.object({
+    enabled: z.boolean(),
+    ratio: z.coerce
+      .number({ error: () => i18next.t('Please enter a valid number') })
+      .min(0, {
+        error: () => i18next.t('Profit share ratio must be at least 0'),
+      })
+      .max(100, {
+        error: () => i18next.t('Profit share ratio must be at most 100'),
+      }),
+    display_mode: z.enum(['vague', 'percent']),
+  }),
   quota_setting: z.object({
     enable_free_model_pre_consume: z.boolean(),
     trust_quota_usd: z.preprocess(
@@ -114,6 +135,9 @@ export function QuotaSettingsSection({
         }
       },
     })
+  const referralShareEnabled = form.watch(
+    'referral_profit_share_setting.enabled'
+  )
 
   return (
     <SettingsSection title={t('Quota Settings')}>
@@ -273,6 +297,98 @@ export function QuotaSettingsSection({
                     {t('Quota given to invited users ({{formattedQuota}})', {
                       formattedQuota: formatQuotaInputValue(field.value),
                     })}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <SettingsFormGridItem span='full'>
+              <FormField
+                control={form.control}
+                name='referral_profit_share_setting.enabled'
+                render={({ field }) => (
+                  <SettingsSwitchItem>
+                    <SettingsSwitchContent>
+                      <FormLabel>{t('Enable referral profit share')}</FormLabel>
+                      <FormDescription>
+                        {t(
+                          'Pays an inviter a share of the platform profit on every request the invited user makes. Requests on channels without cost settings pay nothing, because their profit is unknown.'
+                        )}
+                      </FormDescription>
+                    </SettingsSwitchContent>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={updateOption.isPending}
+                      />
+                    </FormControl>
+                  </SettingsSwitchItem>
+                )}
+              />
+            </SettingsFormGridItem>
+
+            <FormField
+              control={form.control}
+              name='referral_profit_share_setting.ratio'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Profit share ratio (%)')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type='number'
+                      min={0}
+                      max={100}
+                      step={1}
+                      placeholder='30'
+                      {...safeNumberFieldProps(field)}
+                      disabled={!referralShareEnabled}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t('Percentage of the platform profit paid to the inviter')}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='referral_profit_share_setting.display_mode'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('User-side display')}</FormLabel>
+                  <Select
+                    items={[
+                      { value: 'vague', label: t('A share of the profit') },
+                      { value: 'percent', label: t('The exact percentage') },
+                    ]}
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    disabled={!referralShareEnabled}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        <SelectItem value='vague'>
+                          {t('A share of the profit')}
+                        </SelectItem>
+                        <SelectItem value='percent'>
+                          {t('The exact percentage')}
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    {t(
+                      'Vague shows a share without the rate; the exact percentage shows the configured ratio'
+                    )}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

@@ -33,7 +33,15 @@ import { api } from '@/lib/api'
 import { SettingsPageProvider } from '../../components/settings-page-context'
 import { QuotaSettingsSection } from '../quota-settings-section'
 
-function Fixture() {
+type ReferralDefaults = {
+  enabled: boolean
+  ratio: number
+  display_mode: 'vague' | 'percent'
+}
+
+function Fixture({
+  referral = { enabled: false, ratio: 0, display_mode: 'vague' },
+}: { referral?: ReferralDefaults } = {}) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   return (
     <>
@@ -44,6 +52,7 @@ function Fixture() {
             QuotaForNewUser: 0,
             QuotaForInviter: 0,
             QuotaForInvitee: 0,
+            referral_profit_share_setting: referral,
             TopUpLink: '',
             quota_setting: {
               enable_free_model_pre_consume: true,
@@ -57,12 +66,12 @@ function Fixture() {
   )
 }
 
-async function renderSettings() {
+async function renderSettings(props?: Parameters<typeof Fixture>[0]) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const router = createRouter({
-    routeTree: createRootRoute({ component: Fixture }),
+    routeTree: createRootRoute({ component: () => <Fixture {...props} /> }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(
@@ -77,6 +86,11 @@ async function renderSettings() {
 
 beforeEach(() => {
   vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
+  // JSDOM does not implement the pointer-capture API the select trigger uses.
+  Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+    configurable: true,
+    value: () => undefined,
+  })
 })
 
 test.each(['0.5', '1.5', '2.5', '0.0001'])(
@@ -145,3 +159,59 @@ test.each(['', '-1'])(
     expect(api.put).not.toHaveBeenCalled()
   }
 )
+
+test('keeps the profit share rate and display mode disabled while the share is off', async () => {
+  await renderSettings()
+
+  expect(
+    screen.getByRole('spinbutton', { name: 'Profit share ratio (%)' })
+  ).toBeDisabled()
+  expect(screen.getByRole('combobox')).toBeDisabled()
+})
+
+test('persists the profit share switch, rate and display mode as separate options', async () => {
+  const user = userEvent.setup()
+  await renderSettings()
+
+  await user.click(
+    screen.getByRole('switch', { name: 'Enable referral profit share' })
+  )
+  const ratio = screen.getByRole('spinbutton', { name: 'Profit share ratio (%)' })
+  fireEvent.change(ratio, { target: { value: '40' } })
+  await user.click(screen.getByRole('combobox'))
+  await user.click(
+    await screen.findByRole('option', { name: 'The exact percentage' })
+  )
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+  await waitFor(() => expect(api.put).toHaveBeenCalledTimes(3))
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'referral_profit_share_setting.enabled',
+    value: true,
+  })
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'referral_profit_share_setting.ratio',
+    value: 40,
+  })
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'referral_profit_share_setting.display_mode',
+    value: 'percent',
+  })
+})
+
+test('a profit share rate above 100 percent shows a field error and saves nothing', async () => {
+  const user = userEvent.setup()
+  await renderSettings({
+    referral: { enabled: true, ratio: 40, display_mode: 'vague' },
+  })
+
+  const ratio = screen.getByRole('spinbutton', { name: 'Profit share ratio (%)' })
+  fireEvent.change(ratio, { target: { value: '150' } })
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+  await waitFor(() => expect(ratio).toHaveAttribute('aria-invalid', 'true'))
+  expect(
+    screen.getByText('Profit share ratio must be at most 100')
+  ).toBeVisible()
+  expect(api.put).not.toHaveBeenCalled()
+})
