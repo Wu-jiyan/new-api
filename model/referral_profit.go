@@ -4,34 +4,53 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
-// referralCommissionQuota is the quota an inviter earns from one request's
-// profit. The base is the platform's margin (what the user paid minus the
-// channel cost), so a request that earned nothing pays nothing.
-//
-// One USD is QuotaPerUnit (500000) quota, so rounding to whole quota loses at
-// most half a quota per request — about one millionth of a dollar. That is far
-// below the amount worth carrying a fractional remainder for.
-func referralCommissionQuota(profitQuota float64, ratioPercent float64) int {
-	if profitQuota <= 0 || ratioPercent <= 0 {
+// referralCommissionMicroPerQuota is the unit the commission is carried in:
+// one millionth of a quota. A quota is 1/500000 USD, so one micro quota is
+// 2e-12 USD — far below any amount worth losing. Each request adds its exact
+// share in this unit and only whole quotas are credited; the leftover stays in
+// users.aff_share_remainder, so many small requests cannot drift away from the
+// true total.
+const referralCommissionMicroPerQuota int64 = 1_000_000
+
+// referralCommissionMicro converts a base amount (quota) into the commission
+// owed, in millionths of a quota.
+func referralCommissionMicro(baseQuota float64, ratioPercent float64) int64 {
+	if baseQuota <= 0 || ratioPercent <= 0 {
 		return 0
 	}
-	commission := common.QuotaRound(profitQuota * ratioPercent / 100)
-	if commission <= 0 {
+	// The base arrives as a float product (quota minus channel cost), so it
+	// carries sub-micro noise such as 0.3999999999999 for 0.4. Round it to whole
+	// micro quota first, otherwise every request would silently lose a micro to
+	// truncation and the remainder would creep.
+	baseMicro := decimal.NewFromFloat(baseQuota).
+		Mul(decimal.NewFromInt(referralCommissionMicroPerQuota)).
+		Round(0)
+	micro := baseMicro.
+		Mul(decimal.NewFromFloat(ratioPercent)).
+		Div(decimal.NewFromInt(100)).
+		Round(0).
+		IntPart()
+	if micro <= 0 {
 		return 0
 	}
-	return commission
+	return micro
 }
 
 // settleReferralProfitShare credits the inviter's referral balance with the
 // configured share of this request's profit.
 //
-// It settles only when the channel actually attached a cost snapshot: without
-// cost settings the cost is 0, which would make the whole charge look like
-// profit and hand the inviter a share of revenue instead of margin.
+// It settles only in profit mode, and only when the channel actually attached a
+// cost snapshot: without cost settings the cost is 0, which would make the whole
+// charge look like profit and hand the inviter a share of revenue instead of
+// margin.
 func settleReferralProfitShare(consumerUserId int, quota int, costQuota float64, other *LogOther) {
+	if operation_setting.ReferralProfitShareBaseMode() != operation_setting.ReferralProfitShareBaseProfit {
+		return
+	}
 	ratio := operation_setting.ReferralProfitShareRatioPercent()
 	if ratio <= 0 || !other.HasChannelCost() {
 		return
@@ -46,8 +65,27 @@ func settleReferralProfitShare(consumerUserId int, quota int, costQuota float64,
 	if violationFee, _ := other.public["violation_fee"].(bool); violationFee {
 		return
 	}
-	commission := referralCommissionQuota(float64(quota)-costQuota, ratio)
-	if commission <= 0 {
+	settleReferralCommission(consumerUserId, referralCommissionMicro(float64(quota)-costQuota, ratio))
+}
+
+// settleReferralTopupShare credits a share of the money an invited user tops up.
+// Only new money counts: a subscription bought from the existing balance is
+// excluded, because that money was already shared when it was topped up.
+func settleReferralTopupShare(consumerUserId int, money float64, paymentMethod string) {
+	if operation_setting.ReferralProfitShareBaseMode() != operation_setting.ReferralProfitShareBaseTopup {
+		return
+	}
+	ratio := operation_setting.ReferralProfitShareRatioPercent()
+	if ratio <= 0 || money <= 0 || paymentMethod == PaymentMethodBalance {
+		return
+	}
+	quotaBase := money * common.QuotaPerUnit
+	settleReferralCommission(consumerUserId, referralCommissionMicro(quotaBase, ratio))
+}
+
+// settleReferralCommission resolves the inviter and books the commission.
+func settleReferralCommission(consumerUserId int, commissionMicro int64) {
+	if commissionMicro <= 0 {
 		return
 	}
 	inviterId, err := referralInviterId(consumerUserId)
@@ -60,8 +98,8 @@ func settleReferralProfitShare(consumerUserId int, quota int, costQuota float64,
 	if inviterId <= 0 || inviterId == consumerUserId {
 		return
 	}
-	if err := creditReferralCommission(inviterId, commission); err != nil {
-		common.SysError(common.LogText("failed to credit the referral profit share of user %d: %s", inviterId, err.Error()))
+	if err := creditReferralCommission(inviterId, consumerUserId, commissionMicro); err != nil {
+		common.SysError(common.LogText("failed to credit the referral share of user %d: %s", inviterId, err.Error()))
 	}
 }
 
@@ -75,21 +113,74 @@ func referralInviterId(consumerUserId int) (int, error) {
 	return user.InviterId, nil
 }
 
-// creditReferralCommission adds to both the pending and the lifetime referral
-// balance in one statement, so the two can never disagree.
-func creditReferralCommission(inviterId int, commission int) error {
-	if inviterId <= 0 || commission <= 0 {
+// creditReferralCommission books a commission carried in millionths of a quota.
+// It runs in one transaction: the inviter's pending remainder decides how many
+// whole quotas to credit, so the read and the write must not interleave with
+// another settlement for the same inviter.
+func creditReferralCommission(inviterId int, inviteeId int, commissionMicro int64) error {
+	if inviterId <= 0 || commissionMicro <= 0 {
 		return nil
 	}
-	result := DB.Model(&User{}).Where("id = ?", inviterId).Updates(map[string]any{
-		"aff_quota":   gorm.Expr("aff_quota + ?", commission),
-		"aff_history": gorm.Expr("aff_history + ?", commission),
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var inviter User
+		if err := lockForUpdate(tx).Select("id", "aff_share_remainder").First(&inviter, inviterId).Error; err != nil {
+			return err
+		}
+		total := int64(inviter.AffShareRemainder) + commissionMicro
+		credit := total / referralCommissionMicroPerQuota
+		remainder := total % referralCommissionMicroPerQuota
+		if credit > 0 {
+			if err := tx.Model(&User{}).Where("id = ?", inviterId).Updates(map[string]any{
+				"aff_quota":           gorm.Expr("aff_quota + ?", credit),
+				"aff_history":         gorm.Expr("aff_history + ?", credit),
+				"aff_share_remainder": remainder,
+			}).Error; err != nil {
+				return err
+			}
+			// The invitee carries what it contributed, so the inviter's
+			// downstream list can show a per-user amount without replaying logs.
+			if inviteeId > 0 {
+				if err := tx.Model(&User{}).Where("id = ?", inviteeId).
+					Update("aff_contributed", gorm.Expr("aff_contributed + ?", credit)).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		// Nothing whole yet: still persist the remainder, or the fraction is lost.
+		return tx.Model(&User{}).Where("id = ?", inviterId).
+			Update("aff_share_remainder", remainder).Error
 	})
-	if result.Error != nil {
-		return result.Error
+}
+
+// InviteeSummary is one row of the inviter's downstream list.
+type InviteeSummary struct {
+	Id          int    `json:"id"`
+	Username    string `json:"username"`
+	CreatedAt   int64  `json:"created_at"`
+	Contributed int    `json:"contributed"`
+}
+
+// GetInviteeSummaries lists the users who registered with inviterId's code,
+// newest first, with the commission each of them has earned the inviter.
+func GetInviteeSummaries(inviterId int, offset int, limit int) ([]InviteeSummary, int64, error) {
+	if inviterId <= 0 {
+		return nil, 0, nil
 	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+	var total int64
+	if err := DB.Model(&User{}).Where("inviter_id = ?", inviterId).Count(&total).Error; err != nil {
+		return nil, 0, err
 	}
-	return nil
+	rows := make([]InviteeSummary, 0, limit)
+	err := DB.Model(&User{}).
+		Select("id, username, created_at, aff_contributed AS contributed").
+		Where("inviter_id = ?", inviterId).
+		Order("created_at DESC, id DESC").
+		Limit(limit).
+		Offset(offset).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	return rows, total, nil
 }

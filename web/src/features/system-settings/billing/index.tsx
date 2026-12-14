@@ -31,6 +31,7 @@ const defaultBillingSettings: BillingSettings = {
   'referral_profit_share_setting.enabled': false,
   'referral_profit_share_setting.ratio': 0,
   'referral_profit_share_setting.display_mode': 'vague',
+  'referral_profit_share_setting.base_mode': 'profit',
   TopUpLink: '',
   'quota_setting.enable_free_model_pre_consume': true,
   'quota_setting.trust_quota_usd': 10,

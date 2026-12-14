@@ -75,6 +75,10 @@ const BILLING_SECTIONS = [
               'percent'
                 ? 'percent'
                 : 'vague',
+            base_mode:
+              settings['referral_profit_share_setting.base_mode'] === 'topup'
+                ? 'topup'
+                : 'profit',
           },
           quota_setting: {
             trust_quota_usd: settings['quota_setting.trust_quota_usd'],

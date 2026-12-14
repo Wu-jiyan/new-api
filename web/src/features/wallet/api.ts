@@ -31,6 +31,7 @@ import type {
   StripePaymentResponse,
   AffiliateCodeResponse,
   AffiliateTransferResponse,
+  ReferralInviteePage,
   BillingHistoryResponse,
   CompleteOrderRequest,
   CreemPaymentRequest,
@@ -186,6 +187,19 @@ export async function requestWaffoPancakePayment(
  */
 export async function getAffiliateCode(): Promise<AffiliateCodeResponse> {
   const res = await api.get('/api/user/aff')
+  return res.data
+}
+
+/**
+ * List the current user's downstream referrals, newest registration first
+ */
+export async function getReferralInvitees(
+  page: number,
+  pageSize: number
+): Promise<ApiResponse<ReferralInviteePage>> {
+  const res = await api.get('/api/user/referrals', {
+    params: { p: page, page_size: pageSize },
+  })
   return res.data
 }
 

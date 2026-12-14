@@ -37,10 +37,16 @@ type ReferralDefaults = {
   enabled: boolean
   ratio: number
   display_mode: 'vague' | 'percent'
+  base_mode: 'profit' | 'topup'
 }
 
 function Fixture({
-  referral = { enabled: false, ratio: 0, display_mode: 'vague' },
+  referral = {
+    enabled: false,
+    ratio: 0,
+    display_mode: 'vague',
+    base_mode: 'profit',
+  },
 }: { referral?: ReferralDefaults } = {}) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   return (
@@ -166,7 +172,12 @@ test('keeps the profit share rate and display mode disabled while the share is o
   expect(
     screen.getByRole('spinbutton', { name: 'Profit share ratio (%)' })
   ).toBeDisabled()
-  expect(screen.getByRole('combobox')).toBeDisabled()
+  expect(
+    screen.getByRole('combobox', { name: 'User-side display' })
+  ).toBeDisabled()
+  expect(
+    screen.getByRole('combobox', { name: 'Profit share base' })
+  ).toBeDisabled()
 })
 
 test('persists the profit share switch, rate and display mode as separate options', async () => {
@@ -176,9 +187,11 @@ test('persists the profit share switch, rate and display mode as separate option
   await user.click(
     screen.getByRole('switch', { name: 'Enable referral profit share' })
   )
-  const ratio = screen.getByRole('spinbutton', { name: 'Profit share ratio (%)' })
+  const ratio = screen.getByRole('spinbutton', {
+    name: 'Profit share ratio (%)',
+  })
   fireEvent.change(ratio, { target: { value: '40' } })
-  await user.click(screen.getByRole('combobox'))
+  await user.click(screen.getByRole('combobox', { name: 'User-side display' }))
   await user.click(
     await screen.findByRole('option', { name: 'The exact percentage' })
   )
@@ -202,10 +215,17 @@ test('persists the profit share switch, rate and display mode as separate option
 test('a profit share rate above 100 percent shows a field error and saves nothing', async () => {
   const user = userEvent.setup()
   await renderSettings({
-    referral: { enabled: true, ratio: 40, display_mode: 'vague' },
+    referral: {
+      enabled: true,
+      ratio: 40,
+      display_mode: 'vague',
+      base_mode: 'profit',
+    },
   })
 
-  const ratio = screen.getByRole('spinbutton', { name: 'Profit share ratio (%)' })
+  const ratio = screen.getByRole('spinbutton', {
+    name: 'Profit share ratio (%)',
+  })
   fireEvent.change(ratio, { target: { value: '150' } })
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
@@ -214,4 +234,28 @@ test('a profit share rate above 100 percent shows a field error and saves nothin
     screen.getByText('Profit share ratio must be at most 100')
   ).toBeVisible()
   expect(api.put).not.toHaveBeenCalled()
+})
+
+test('persists the profit share base when it is switched to the top-up amount', async () => {
+  const user = userEvent.setup()
+  await renderSettings({
+    referral: {
+      enabled: true,
+      ratio: 40,
+      display_mode: 'vague',
+      base_mode: 'profit',
+    },
+  })
+
+  await user.click(screen.getByRole('combobox', { name: 'Profit share base' }))
+  await user.click(
+    await screen.findByRole('option', { name: 'Share of the top-up amount' })
+  )
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+  await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1))
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'referral_profit_share_setting.base_mode',
+    value: 'topup',
+  })
 })

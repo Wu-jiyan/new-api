@@ -538,11 +538,45 @@ func referralProfitShareDisplay() map[string]any {
 		return nil
 	}
 	mode := operation_setting.ReferralProfitShareDisplayMode()
-	display := map[string]any{"mode": mode}
+	display := map[string]any{
+		"mode": mode,
+		"base": operation_setting.ReferralProfitShareBaseMode(),
+	}
 	if mode == operation_setting.ReferralProfitShareDisplayPercent {
 		display["ratio"] = ratio
 	}
 	return display
+}
+
+// GetReferralInvitees lists the users this account invited, with their
+// registration time and the commission each has earned. Only the inviter sees
+// its own list.
+func GetReferralInvitees(c *gin.Context) {
+	userId := c.GetInt("id")
+	page, _ := strconv.Atoi(c.DefaultQuery("p", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if pageSize <= 0 || pageSize > 100 {
+		pageSize = 20
+	}
+
+	invitees, total, err := model.GetInviteeSummaries(userId, (page-1)*pageSize, pageSize)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "",
+		"data": gin.H{
+			"items":     invitees,
+			"total":     total,
+			"page":      page,
+			"page_size": pageSize,
+		},
+	})
 }
 
 // 计算用户权限的辅助函数

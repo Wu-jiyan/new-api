@@ -28,6 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatQuota } from '@/lib/format'
 
 import type { UserWalletData } from '../types'
+import { ReferralInviteeList } from './referral-invitee-list'
 
 interface AffiliateRewardsCardProps {
   user: UserWalletData | null
@@ -65,18 +66,28 @@ export function AffiliateRewardsCard({
 
   const hasRewards = (user?.aff_quota ?? 0) > 0
   const profitShare = user?.referral_profit_share
+  const topupBase = profitShare?.base === 'topup'
   let description = t(
     'Earn rewards when users join through your referral link. Transfer accumulated rewards to your balance anytime.'
   )
   if (profitShare?.mode === 'percent' && (profitShare.ratio ?? 0) > 0) {
-    description = t(
-      'Users who sign up through your referral link earn you {{ratio}}% of our profit from their spending.',
-      { ratio: profitShare.ratio }
-    )
+    description = topupBase
+      ? t(
+          'Users who sign up through your referral link earn you {{ratio}}% of the amount they top up.',
+          { ratio: profitShare.ratio }
+        )
+      : t(
+          'Users who sign up through your referral link earn you {{ratio}}% of our profit from their spending.',
+          { ratio: profitShare.ratio }
+        )
   } else if (profitShare) {
-    description = t(
-      'Users who sign up through your referral link earn you a share of our profit from their spending at a set rate.'
-    )
+    description = topupBase
+      ? t(
+          'Users who sign up through your referral link earn you a share of the amount they top up at a set rate.'
+        )
+      : t(
+          'Users who sign up through your referral link earn you a share of our profit from their spending at a set rate.'
+        )
   }
 
   return (
@@ -141,6 +152,7 @@ export function AffiliateRewardsCard({
             {description}
           </p>
         </div>
+        <ReferralInviteeList />
         {!complianceConfirmed ? (
           <p className='text-muted-foreground text-xs'>
             {t(

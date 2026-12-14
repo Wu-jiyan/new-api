@@ -76,6 +76,7 @@ const quotaSchema = z.object({
         error: () => i18next.t('Profit share ratio must be at most 100'),
       }),
     display_mode: z.enum(['vague', 'percent']),
+    base_mode: z.enum(['profit', 'topup']),
   }),
   quota_setting: z.object({
     enable_free_model_pre_consume: z.boolean(),
@@ -331,6 +332,53 @@ export function QuotaSettingsSection({
 
             <FormField
               control={form.control}
+              name='referral_profit_share_setting.base_mode'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Profit share base')}</FormLabel>
+                  <Select
+                    items={[
+                      {
+                        value: 'profit',
+                        label: t('Share of the request profit'),
+                      },
+                      {
+                        value: 'topup',
+                        label: t('Share of the top-up amount'),
+                      },
+                    ]}
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    disabled={!referralShareEnabled}
+                  >
+                    <FormControl>
+                      <SelectTrigger aria-label={t('Profit share base')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        <SelectItem value='profit'>
+                          {t('Share of the request profit')}
+                        </SelectItem>
+                        <SelectItem value='topup'>
+                          {t('Share of the top-up amount')}
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    {t(
+                      'Request profit pays from each request margin; the top-up amount pays from the money an invited user actually pays in'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
               name='referral_profit_share_setting.ratio'
               render={({ field }) => (
                 <FormItem>
@@ -370,7 +418,7 @@ export function QuotaSettingsSection({
                     disabled={!referralShareEnabled}
                   >
                     <FormControl>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label={t('User-side display')}>
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>

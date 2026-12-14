@@ -315,6 +315,9 @@ func validateOptionValue(key string, value string) error {
 	if key == operation_setting.ReferralProfitShareDisplayModeOptionKey {
 		return operation_setting.ValidateReferralProfitShareDisplayMode(value)
 	}
+	if key == operation_setting.ReferralProfitShareBaseModeOptionKey {
+		return operation_setting.ValidateReferralProfitShareBaseMode(value)
+	}
 	if key == "MaxTokenAutoGroups" {
 		return setting.ValidateMaxTokenAutoGroups(value)
 	}

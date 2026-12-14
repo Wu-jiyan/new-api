@@ -268,6 +268,8 @@ func RecordTopupLog(userId int, content *common.Message, callerIp string, paymen
 	// 充值本身不产生营收（Quota 恒 0）；折扣让利（CostQuota）计入成本，
 	// 由用户后续调用时通过渠道成本差价赚回，从而得到真实净利润。
 	concession := CalculateTopupConcession(money, operation_setting.Price, common.QuotaPerUnit, creditedQuota)
+	// 充值分成先结算：充值日志是否保留与分成无关。
+	settleReferralTopupShare(userId, money, paymentMethod)
 	log := &Log{
 		UserId:    userId,
 		Username:  username,

@@ -11,6 +11,7 @@ import (
 const (
 	ReferralProfitShareRatioOptionKey       = "referral_profit_share_setting.ratio"
 	ReferralProfitShareDisplayModeOptionKey = "referral_profit_share_setting.display_mode"
+	ReferralProfitShareBaseModeOptionKey    = "referral_profit_share_setting.base_mode"
 
 	// ReferralProfitShareDisplayVague tells the inviter only that a share of
 	// the platform's profit is paid out, without publishing the rate.
@@ -21,6 +22,13 @@ const (
 	// maxReferralProfitShareRatio keeps the payout inside the profit: sharing
 	// more than 100% would pay the inviter more than the platform earned.
 	maxReferralProfitShareRatio = 100
+
+	// ReferralProfitShareBaseProfit pays from the platform margin of each
+	// request (what the user paid minus the channel cost).
+	ReferralProfitShareBaseProfit = "profit"
+	// ReferralProfitShareBaseTopup pays a share of the money an invited user
+	// actually tops up.
+	ReferralProfitShareBaseTopup = "topup"
 )
 
 // ReferralProfitShareSetting pays an inviter a share of the platform's profit
@@ -33,10 +41,14 @@ type ReferralProfitShareSetting struct {
 	Ratio float64 `json:"ratio"`
 	// DisplayMode decides what the inviter sees: the wording only, or the rate.
 	DisplayMode string `json:"display_mode"`
+	// BaseMode decides what the share is computed from: request profit, or the
+	// amount an invited user tops up.
+	BaseMode string `json:"base_mode"`
 }
 
 var referralProfitShareSetting = ReferralProfitShareSetting{
 	DisplayMode: ReferralProfitShareDisplayVague,
+	BaseMode:    ReferralProfitShareBaseProfit,
 }
 
 func init() {
@@ -71,6 +83,15 @@ func ReferralProfitShareDisplayMode() string {
 	return ReferralProfitShareDisplayVague
 }
 
+// ReferralProfitShareBaseMode returns the configured base, falling back to the
+// request-profit base for any value the admin form did not write.
+func ReferralProfitShareBaseMode() string {
+	if referralProfitShareSetting.BaseMode == ReferralProfitShareBaseTopup {
+		return ReferralProfitShareBaseTopup
+	}
+	return ReferralProfitShareBaseProfit
+}
+
 // ValidateReferralProfitShareRatio rejects a rate that is not a number or that
 // would pay out more than the platform earned.
 func ValidateReferralProfitShareRatio(value string) error {
@@ -92,5 +113,15 @@ func ValidateReferralProfitShareDisplayMode(value string) error {
 		return nil
 	default:
 		return common.NewMessage("Profit share display mode must be vague or percent")
+	}
+}
+
+// ValidateReferralProfitShareBaseMode rejects a base the settlement cannot pay.
+func ValidateReferralProfitShareBaseMode(value string) error {
+	switch value {
+	case ReferralProfitShareBaseProfit, ReferralProfitShareBaseTopup:
+		return nil
+	default:
+		return common.NewMessage("Profit share base must be profit or topup")
 	}
 }

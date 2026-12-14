@@ -229,9 +229,28 @@ export interface AffiliateTransferRequest {
  * out; `percent` publishes the configured rate.
  */
 export type ReferralProfitShareDisplay = {
+  /** What the commission is computed from. */
+  base: 'profit' | 'topup'
   mode: 'vague' | 'percent'
   /** Only present in `percent` mode. */
   ratio?: number
+}
+
+/** One row of the inviter's downstream list. */
+export type ReferralInvitee = {
+  id: number
+  username: string
+  /** Unix seconds the downstream user registered. */
+  created_at: number
+  /** Quota the downstream user has earned the inviter. */
+  contributed: number
+}
+
+export type ReferralInviteePage = {
+  items: ReferralInvitee[]
+  total: number
+  page: number
+  page_size: number
 }
 
 /**

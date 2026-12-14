@@ -310,6 +310,7 @@ export type BillingSettings = {
   'referral_profit_share_setting.enabled': boolean
   'referral_profit_share_setting.ratio': number
   'referral_profit_share_setting.display_mode': string
+  'referral_profit_share_setting.base_mode': string
   'quota_setting.enable_free_model_pre_consume': boolean
   'quota_setting.trust_quota_usd': number
   'quota_setting.pre_consume_multiplier': number

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -26,6 +27,7 @@ import { AffiliateRewardsCard } from '../affiliate-rewards-card'
 // itself belongs to the locale files. Interpolate here so an assertion can see
 // the ratio the operator configured.
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => undefined },
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) =>
       options?.ratio === undefined
@@ -56,11 +58,13 @@ function makeUser(overrides?: Partial<UserWalletData>): UserWalletData {
 
 function renderCard(user: UserWalletData) {
   render(
-    <AffiliateRewardsCard
-      user={user}
-      affiliateLink='https://example.com/register?aff=inviter'
-      onTransfer={() => {}}
-    />
+    <QueryClientProvider client={new QueryClient()}>
+      <AffiliateRewardsCard
+        user={user}
+        affiliateLink='https://example.com/register?aff=inviter'
+        onTransfer={() => {}}
+      />
+    </QueryClientProvider>
   )
 }
 
@@ -72,7 +76,9 @@ describe('AffiliateRewardsCard profit share wording', () => {
   })
 
   test('describes a share without publishing the rate in vague mode', () => {
-    renderCard(makeUser({ referral_profit_share: { mode: 'vague' } }))
+    renderCard(
+      makeUser({ referral_profit_share: { base: 'profit', mode: 'vague' } })
+    )
 
     expect(screen.getByText(VAGUE_DESCRIPTION)).toBeVisible()
     expect(screen.queryByText(GENERIC_DESCRIPTION)).not.toBeInTheDocument()
@@ -80,7 +86,9 @@ describe('AffiliateRewardsCard profit share wording', () => {
 
   test('publishes the configured rate in percent mode', () => {
     renderCard(
-      makeUser({ referral_profit_share: { mode: 'percent', ratio: 30 } })
+      makeUser({
+        referral_profit_share: { base: 'profit', mode: 'percent', ratio: 30 },
+      })
     )
 
     expect(
@@ -92,7 +100,9 @@ describe('AffiliateRewardsCard profit share wording', () => {
 
   test('keeps the rate away from a percent payload without a usable ratio', () => {
     renderCard(
-      makeUser({ referral_profit_share: { mode: 'percent', ratio: 0 } })
+      makeUser({
+        referral_profit_share: { base: 'profit', mode: 'percent', ratio: 0 },
+      })
     )
 
     expect(screen.getByText(VAGUE_DESCRIPTION)).toBeVisible()
@@ -100,10 +110,26 @@ describe('AffiliateRewardsCard profit share wording', () => {
   })
 
   test('renders the explanation in a dedicated wrapping container instead of a clamped line', () => {
-    renderCard(makeUser({ referral_profit_share: { mode: 'vague' } }))
+    renderCard(
+      makeUser({ referral_profit_share: { base: 'profit', mode: 'vague' } })
+    )
 
     const explanation = screen.getByText(VAGUE_DESCRIPTION)
     expect(explanation.className).not.toContain('line-clamp')
     expect(explanation.className).toContain('leading-relaxed')
+  })
+
+  test('switches to the top-up wording when the base is the top-up amount', () => {
+    renderCard(
+      makeUser({
+        referral_profit_share: { base: 'topup', mode: 'percent', ratio: 40 },
+      })
+    )
+
+    expect(
+      screen.getByText(
+        'Users who sign up through your referral link earn you 40% of the amount they top up.'
+      )
+    ).toBeVisible()
   })
 })
