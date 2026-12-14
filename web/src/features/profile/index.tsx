@@ -21,6 +21,7 @@ import {
   CardStaggerContainer,
   CardStaggerItem,
 } from '@/components/page-transition'
+import { ReferralUpgradeCard } from '@/features/wallet/components/referral-upgrade-card'
 import { useStatus } from '@/hooks/use-status'
 import type { CaptchaProvider } from '@/lib/captcha'
 import { useAuthStore } from '@/stores/auth-store'
@@ -103,6 +104,7 @@ export function Profile() {
                   profile={profile}
                   onProfileUpdate={refreshProfile}
                 />
+                <ReferralUpgradeCard />
               </div>
 
               {hasRightColumn && (

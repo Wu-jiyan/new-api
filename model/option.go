@@ -318,6 +318,18 @@ func validateOptionValue(key string, value string) error {
 	if key == operation_setting.ReferralProfitShareBaseModeOptionKey {
 		return operation_setting.ValidateReferralProfitShareBaseMode(value)
 	}
+	if key == operation_setting.ReferralProfitShareMultipliersOptionKey {
+		if err := operation_setting.ValidateReferralProfitShareMultipliers(value); err != nil {
+			return err
+		}
+		return validateReferralGroupNames(value)
+	}
+	if key == operation_setting.ReferralUpgradeRulesOptionKey {
+		if err := operation_setting.ValidateReferralUpgradeRules(value); err != nil {
+			return err
+		}
+		return validateReferralGroupNames(value)
+	}
 	if key == "MaxTokenAutoGroups" {
 		return setting.ValidateMaxTokenAutoGroups(value)
 	}

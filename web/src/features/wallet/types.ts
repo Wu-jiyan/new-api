@@ -253,6 +253,29 @@ export type ReferralInviteePage = {
   page_size: number
 }
 
+/** One referral tier milestone with the user's current value. */
+export type ReferralUpgradeRuleProgress = {
+  metric: 'topup' | 'referral_earned'
+  /** Target user group, in USD. */
+  threshold: number
+  group: string
+  /** The user's current total for the metric, in USD. */
+  current: number
+  reached: boolean
+}
+
+/** Where the user stands against the referral tiers. */
+export type ReferralUpgradeProgress = {
+  enabled: boolean
+  current_group: string
+  /** Lifetime paid-in top-ups, USD. */
+  topup_total: number
+  /** Lifetime referral commission earned, USD. */
+  earned_total: number
+  rules: ReferralUpgradeRuleProgress[]
+  next: ReferralUpgradeRuleProgress | null
+}
+
 /**
  * User wallet data
  */

@@ -270,6 +270,8 @@ func RecordTopupLog(userId int, content *common.Message, callerIp string, paymen
 	concession := CalculateTopupConcession(money, operation_setting.Price, common.QuotaPerUnit, creditedQuota)
 	// 充值分成先结算：充值日志是否保留与分成无关。
 	settleReferralTopupShare(userId, money, paymentMethod)
+	// 累计充值达到阶梯时升级用户组；充值订单是唯一会改变累计充值的来源。
+	evaluateReferralUpgrade(userId)
 	log := &Log{
 		UserId:    userId,
 		Username:  username,

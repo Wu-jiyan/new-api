@@ -43,6 +43,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { formatQuota } from '@/lib/format'
 
 import { FormDirtyIndicator } from '../components/form-dirty-indicator'
@@ -77,6 +78,15 @@ const quotaSchema = z.object({
       }),
     display_mode: z.enum(['vague', 'percent']),
     base_mode: z.enum(['profit', 'topup']),
+    group_multipliers: z.string().refine(parsesAsJsonObject, {
+      message: 'Must be a JSON object of group names to multipliers',
+    }),
+  }),
+  referral_upgrade_setting: z.object({
+    enabled: z.boolean(),
+    rules: z.string().refine(parsesAsJsonArray, {
+      message: 'Must be a JSON array of upgrade rules',
+    }),
   }),
   quota_setting: z.object({
     enable_free_model_pre_consume: z.boolean(),
@@ -96,6 +106,26 @@ const quotaSchema = z.object({
 
 type QuotaFormValues = z.infer<typeof quotaSchema>
 type QuotaInputValue = number | ''
+
+// 组倍率与升级规则以 JSON 文本编辑，提交前在浏览器侧解析校验一次。
+function parsesAsJsonObject(value: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(value || '{}')
+    return (
+      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+    )
+  } catch {
+    return false
+  }
+}
+
+function parsesAsJsonArray(value: string): boolean {
+  try {
+    return Array.isArray(JSON.parse(value || '[]'))
+  } catch {
+    return false
+  }
+}
 
 function formatQuotaInputValue(value: QuotaInputValue): string {
   return formatQuota(value === '' ? 0 : value)
@@ -303,6 +333,97 @@ export function QuotaSettingsSection({
                 </FormItem>
               )}
             />
+
+            <SettingsFormGridItem span='full'>
+              <FormField
+                control={form.control}
+                name='referral_profit_share_setting.group_multipliers'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>
+                      {t('Referral group multipliers (JSON)')}
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea
+                        rows={3}
+                        spellCheck={false}
+                        placeholder='{"vip": 1.5, "svip": 2}'
+                        className='border-muted bg-background/70 font-mono text-xs'
+                        {...field}
+                        disabled={updateOption.isPending}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Scales the referral rate for the inviter user group, for example {"vip": 1.5}; a group left out keeps the base rate, 0 pays that group nothing'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </SettingsFormGridItem>
+
+            <SettingsFormGridItem span='full'>
+              <FormField
+                control={form.control}
+                name='referral_upgrade_setting.enabled'
+                render={({ field }) => (
+                  <SettingsSwitchItem>
+                    <SettingsSwitchContent>
+                      <FormLabel>
+                        {t(
+                          'Promote users by top-up total and referral earnings'
+                        )}
+                      </FormLabel>
+                      <FormDescription>
+                        {t(
+                          'Reaching a milestone moves the user into the target group; a promotion never moves a user back down'
+                        )}
+                      </FormDescription>
+                    </SettingsSwitchContent>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={updateOption.isPending}
+                      />
+                    </FormControl>
+                  </SettingsSwitchItem>
+                )}
+              />
+            </SettingsFormGridItem>
+
+            <SettingsFormGridItem span='full'>
+              <FormField
+                control={form.control}
+                name='referral_upgrade_setting.rules'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Referral upgrade rules (JSON)')}</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        rows={4}
+                        spellCheck={false}
+                        placeholder='[{"metric": "topup", "threshold": 100, "group": "vip"}, {"metric": "referral_earned", "threshold": 5, "group": "svip"}]'
+                        className='border-muted bg-background/70 font-mono text-xs'
+                        {...field}
+                        disabled={
+                          updateOption.isPending ||
+                          !form.watch('referral_upgrade_setting.enabled')
+                        }
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'metric is topup (lifetime money paid in) or referral_earned (lifetime commission earned), threshold is USD, group is the target user group; rules are ordered from the lowest tier to the highest'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </SettingsFormGridItem>
 
             <SettingsFormGridItem span='full'>
               <FormField

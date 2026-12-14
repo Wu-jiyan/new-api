@@ -579,6 +579,22 @@ func GetReferralInvitees(c *gin.Context) {
 	})
 }
 
+// GetReferralUpgrade reports the inviter's tier progress: the configured
+// milestones, the totals they measure, and the next milestone to reach.
+func GetReferralUpgrade(c *gin.Context) {
+	userId := c.GetInt("id")
+	progress, err := model.GetReferralUpgradeProgress(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "",
+		"data":    progress,
+	})
+}
+
 // 计算用户权限的辅助函数
 func calculateUserPermissions(userRole int) map[string]any {
 	permissions := map[string]any{}

@@ -38,6 +38,7 @@ type ReferralDefaults = {
   ratio: number
   display_mode: 'vague' | 'percent'
   base_mode: 'profit' | 'topup'
+  group_multipliers: string
 }
 
 function Fixture({
@@ -46,6 +47,7 @@ function Fixture({
     ratio: 0,
     display_mode: 'vague',
     base_mode: 'profit',
+    group_multipliers: '{}',
   },
 }: { referral?: ReferralDefaults } = {}) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
@@ -59,6 +61,10 @@ function Fixture({
             QuotaForInviter: 0,
             QuotaForInvitee: 0,
             referral_profit_share_setting: referral,
+            referral_upgrade_setting: {
+              enabled: false,
+              rules: '[]',
+            },
             TopUpLink: '',
             quota_setting: {
               enable_free_model_pre_consume: true,
@@ -220,6 +226,7 @@ test('a profit share rate above 100 percent shows a field error and saves nothin
       ratio: 40,
       display_mode: 'vague',
       base_mode: 'profit',
+      group_multipliers: '{}',
     },
   })
 
@@ -244,6 +251,7 @@ test('persists the profit share base when it is switched to the top-up amount', 
       ratio: 40,
       display_mode: 'vague',
       base_mode: 'profit',
+      group_multipliers: '{}',
     },
   })
 
@@ -257,5 +265,44 @@ test('persists the profit share base when it is switched to the top-up amount', 
   expect(api.put).toHaveBeenCalledWith('/api/option/', {
     key: 'referral_profit_share_setting.base_mode',
     value: 'topup',
+  })
+})
+
+test('persists the group multipliers and upgrade rules as separate options', async () => {
+  const user = userEvent.setup()
+  await renderSettings()
+
+  const multipliers = screen.getByRole('textbox', {
+    name: /Referral group multipliers/,
+  })
+  fireEvent.change(multipliers, { target: { value: '{"vip": 1.5}' } })
+
+  await user.click(
+    screen.getByRole('switch', {
+      name: 'Promote users by top-up total and referral earnings',
+    })
+  )
+  const rules = screen.getByRole('textbox', {
+    name: /Referral upgrade rules/,
+  })
+  fireEvent.change(rules, {
+    target: {
+      value: '[{"metric": "topup", "threshold": 100, "group": "vip"}]',
+    },
+  })
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+  await waitFor(() => expect(api.put).toHaveBeenCalledTimes(3))
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'referral_profit_share_setting.group_multipliers',
+    value: '{"vip": 1.5}',
+  })
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'referral_upgrade_setting.enabled',
+    value: true,
+  })
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'referral_upgrade_setting.rules',
+    value: '[{"metric": "topup", "threshold": 100, "group": "vip"}]',
   })
 })

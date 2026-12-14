@@ -109,9 +109,28 @@ func settleReferralCommission(consumerUserId int, commissionMicro int64) {
 	if inviterId <= 0 || inviterId == consumerUserId {
 		return
 	}
+	// The inviter's user group scales the rate: a higher tier earns a multiple
+	// of the configured share on the same referral.
+	multiplier := referralGroupMultiplierFor(inviterId)
+	if multiplier <= 0 {
+		return
+	}
+	if multiplier != 1 {
+		commissionMicro = decimal.NewFromInt(commissionMicro).
+			Mul(decimal.NewFromFloat(multiplier)).
+			Round(0).
+			IntPart()
+		if commissionMicro <= 0 {
+			return
+		}
+	}
 	if err := creditReferralCommission(inviterId, consumerUserId, commissionMicro); err != nil {
 		common.SysError(common.LogText("failed to credit the referral share of user %d: %s", inviterId, err.Error()))
+		return
 	}
+	// Earning commission moves the inviter's own earned total, which can reach a
+	// promotion tier.
+	evaluateReferralUpgrade(inviterId)
 }
 
 // referralInviterId reads the inviter from the user cache so a share on every

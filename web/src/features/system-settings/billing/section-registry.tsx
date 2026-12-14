@@ -79,6 +79,13 @@ const BILLING_SECTIONS = [
               settings['referral_profit_share_setting.base_mode'] === 'topup'
                 ? 'topup'
                 : 'profit',
+            group_multipliers:
+              settings['referral_profit_share_setting.group_multipliers'] ??
+              '{}',
+          },
+          referral_upgrade_setting: {
+            enabled: settings['referral_upgrade_setting.enabled'] ?? false,
+            rules: settings['referral_upgrade_setting.rules'] ?? '[]',
           },
           quota_setting: {
             trust_quota_usd: settings['quota_setting.trust_quota_usd'],

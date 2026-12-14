@@ -32,6 +32,7 @@ import type {
   AffiliateCodeResponse,
   AffiliateTransferResponse,
   ReferralInviteePage,
+  ReferralUpgradeProgress,
   BillingHistoryResponse,
   CompleteOrderRequest,
   CreemPaymentRequest,
@@ -200,6 +201,16 @@ export async function getReferralInvitees(
   const res = await api.get('/api/user/referrals', {
     params: { p: page, page_size: pageSize },
   })
+  return res.data
+}
+
+/**
+ * Get the current user's referral tier progress
+ */
+export async function getReferralUpgrade(): Promise<
+  ApiResponse<ReferralUpgradeProgress>
+> {
+  const res = await api.get('/api/user/referral-upgrade')
   return res.data
 }
 
