@@ -16,6 +16,10 @@ import (
 // true total.
 const referralCommissionMicroPerQuota int64 = 1_000_000
 
+// referralBillingSourceSubscription is the log marker service.appendBillingInfo
+// writes for a request paid from a subscription plan.
+const referralBillingSourceSubscription = "subscription"
+
 // referralCommissionMicro converts a base amount (quota) into the commission
 // owed, in millionths of a quota.
 func referralCommissionMicro(baseQuota float64, ratioPercent float64) int64 {
@@ -63,6 +67,13 @@ func settleReferralProfitShare(consumerUserId int, quota int, costQuota float64,
 	// 违规扣费是罚没额度，不是本次调用赚到的毛利；按毛利比例分成会让邀请人
 	// 从被邀请人被处罚中获利。
 	if violationFee, _ := other.public["violation_fee"].(bool); violationFee {
+		return
+	}
+	// 订阅调用的标价不是真实收入：用户已按套餐预付，日志里的 quota 只是套
+	// 餐额度的计价口径，而成本按渠道实际成本记录。把它当毛利分成，等于拿预
+	// 付款重复付一次提成，订阅定价偏薄时会直接亏损。订阅调用只贡献订阅收入
+	// 本身（记录在充值日志里），不参与按调用利润的分成。
+	if billingSource, _ := other.public["billing_source"].(string); billingSource == referralBillingSourceSubscription {
 		return
 	}
 	settleReferralCommission(consumerUserId, referralCommissionMicro(float64(quota)-costQuota, ratio))

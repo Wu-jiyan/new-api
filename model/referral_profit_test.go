@@ -148,6 +148,10 @@ func TestSettleReferralProfitShareGuards(t *testing.T) {
 	gacha.SetPublic("gacha_source", true)
 	violation := costTrackedOther()
 	violation.SetPublic("violation_fee", true)
+	subscription := costTrackedOther()
+	subscription.SetPublic("billing_source", referralBillingSourceSubscription)
+	wallet := costTrackedOther()
+	wallet.SetPublic("billing_source", "wallet")
 
 	t.Run("disabled setting pays nothing", func(t *testing.T) {
 		setReferralProfitShare(t, false, 30, operation_setting.ReferralProfitShareDisplayVague)
@@ -179,6 +183,25 @@ func TestSettleReferralProfitShareGuards(t *testing.T) {
 		balances := referralAffBalances(t, inviter.Id)
 		assert.Zero(t, balances.Pending)
 		assert.Zero(t, balances.Lifetime)
+	})
+
+	t.Run("a subscription call bills a prepaid plan, not new revenue", func(t *testing.T) {
+		setReferralProfitShare(t, true, 30, operation_setting.ReferralProfitShareDisplayVague)
+		settleReferralProfitShare(consumer.Id, 2509, 2007.2, subscription)
+		balances := referralAffBalances(t, inviter.Id)
+		assert.Zero(t, balances.Pending)
+		assert.Zero(t, balances.Lifetime)
+	})
+
+	t.Run("a wallet call still settles", func(t *testing.T) {
+		setReferralProfitShare(t, true, 30, operation_setting.ReferralProfitShareDisplayVague)
+		settleReferralProfitShare(consumer.Id, 2509, 2007.2, wallet)
+		balances := referralAffBalances(t, inviter.Id)
+		assert.Equal(t, 150, balances.Pending)
+		assert.Equal(t, 150, balances.Lifetime)
+		// Reset so later subtests start from a clean balance.
+		require.NoError(t, DB.Model(&User{}).Where("id = ?", inviter.Id).
+			Updates(map[string]any{"aff_quota": 0, "aff_history": 0, "aff_share_remainder": 0}).Error)
 	})
 
 	t.Run("a loss pays nothing", func(t *testing.T) {
@@ -287,6 +310,38 @@ func TestGetInviteeSummaries(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, total)
 	assert.Empty(t, none)
+}
+
+// Moving invited rewards into the balance must stay a pure balance transfer.
+// It books no top-up log, so neither commission base (profit or top-up amount)
+// can count it a second time.
+func TestTransferAffQuotaDoesNotPayCommission(t *testing.T) {
+	setupReferralTestState(t)
+	setReferralBaseMode(t, operation_setting.ReferralProfitShareBaseTopup)
+	inviter, consumer := createReferralUsers(t)
+
+	granted := int(common.QuotaPerUnit) * 100
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", inviter.Id).
+		Update("aff_quota", granted).Error)
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", inviter.Id).
+		Update("aff_history", granted).Error)
+
+	var before User
+	require.NoError(t, DB.First(&before, inviter.Id).Error)
+	require.NoError(t, before.TransferAffQuotaToQuota(granted))
+
+	var after User
+	require.NoError(t, DB.First(&after, inviter.Id).Error)
+	assert.Zero(t, after.AffQuota, "the pending reward moved out")
+	assert.Equal(t, granted+int(common.QuotaPerUnit)*0, after.Quota, "the balance received it")
+
+	var topupLogs int64
+	require.NoError(t, DB.Model(&Log{}).Where("type = ?", LogTypeTopup).Count(&topupLogs).Error)
+	assert.Zero(t, topupLogs, "a transfer writes no top-up log")
+
+	var receiver User
+	require.NoError(t, DB.First(&receiver, consumer.Id).Error)
+	assert.Zero(t, receiver.AffContributed)
 }
 
 func TestReferralProfitShareOptionValidation(t *testing.T) {
