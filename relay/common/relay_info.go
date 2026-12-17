@@ -374,7 +374,12 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 		info.ReasoningEffort = ""
 		info.ReasoningConversion = nil
 	} else {
-		info.ReasoningEffort = reasoningEffortFromRequest(info.Request)
+		// GPT-6.3 persistent mode reaches us as reasoning.effort "disabled"
+		// (Codex CLI wire value); show the mode the user chose in logs.
+		info.ReasoningEffort = kitreasoning.NormalizePersistentEffortLabel(
+			info.OriginModelName,
+			reasoningEffortFromRequest(info.Request),
+		)
 		info.ReasoningConversion = nil
 	}
 

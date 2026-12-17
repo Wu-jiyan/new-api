@@ -694,7 +694,7 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 			if request.Reasoning != nil {
 				rawEffort = request.Reasoning.Effort
 			}
-			info.SetReasoningEffort(rawEffort)
+			info.SetReasoningEffort(kitreasoning.NormalizePersistentEffortLabel(info.OriginModelName, rawEffort))
 		}
 		return request, nil
 	}

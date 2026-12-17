@@ -1064,8 +1064,11 @@ type OpenAIResponsesRequest struct {
 	Model   string          `json:"model"`
 	Input   json.RawMessage `json:"input,omitempty"`
 	Include json.RawMessage `json:"include,omitempty"`
-	// 在后台运行推理，暂时还不支持依赖的接口
-	// Background         json.RawMessage `json:"background,omitempty"`
+	// Background runs the reasoning in the background upstream and needs the
+	// companion retrieve endpoint to fetch the result and its usage. This relay
+	// does not forward it: a background create returns no usage, so accepting it
+	// would bill nothing while upstream keeps working for hours.
+	Background        json.RawMessage `json:"background,omitempty"`
 	Conversation      json.RawMessage `json:"conversation,omitempty"`
 	ContextManagement json.RawMessage `json:"context_management,omitempty"`
 	Instructions      json.RawMessage `json:"instructions,omitempty"`
@@ -1220,6 +1223,11 @@ type Reasoning struct {
 	Summary string          `json:"summary,omitempty"`
 	Mode    json.RawMessage `json:"mode,omitempty"`
 	Context json.RawMessage `json:"context,omitempty"`
+	// Experimental carries the beta reasoning controls, notably
+	// reasoning.experimental.persistent for GPT-6.3 persistent mode on the
+	// public Responses API. The relay rewrites it to the Codex wire value
+	// (effort "disabled") because background mode is not relayed here.
+	Experimental json.RawMessage `json:"experimental,omitempty"`
 }
 
 type Input struct {
