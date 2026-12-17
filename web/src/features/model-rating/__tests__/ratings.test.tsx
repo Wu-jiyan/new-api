@@ -28,13 +28,13 @@ import ModelRatingPage from '../index'
 import type { ModelRatingItem, RatingThresholds } from '../types'
 
 const deepsweThresholds: RatingThresholds = {
-  ex: 3,
-  sss: 10,
-  ss: 25,
-  s: 45,
-  a: 70,
-  b: 90,
-  c: 97,
+  ex: 1,
+  sss: 5,
+  ss: 12,
+  s: 22,
+  a: 35,
+  b: 52,
+  c: 74,
 }
 const aaThresholds: RatingThresholds = {
   ex: 5,

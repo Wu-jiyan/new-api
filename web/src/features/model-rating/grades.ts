@@ -72,7 +72,8 @@ export const MODEL_GRADE_STYLES: Record<ModelGrade, ModelGradeStyle> = {
     text: 'text-violet-600 dark:text-violet-400',
   },
   SSS: {
-    badge: 'bg-amber-500 text-amber-950',
+    // 金色底用过白字更好认；底色压到 amber-700 才够白字对比度（约 4.9:1）。
+    badge: 'bg-amber-700 text-white ring-1 ring-amber-400/70',
     text: 'text-amber-700 dark:text-amber-400',
   },
   EX: {

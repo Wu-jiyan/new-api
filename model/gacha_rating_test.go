@@ -7,7 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 档位按名次给出：默认比例下 100 个模型的分布必须是 3/7/15/20/25/20/7/3。
+// 档位按名次给出：默认比例下 100 个互不相同分数的分布必须是越往上越窄
+// （EX 1 / SSS 4 / SS 7 / S 10 / A 13 / B 17 / C 22 / D 26）。
 func TestMapScoreToRatingWithPercentileCohort(t *testing.T) {
 	scores := make(map[string]float64, 100)
 	for i := range 100 {
@@ -18,14 +19,22 @@ func TestMapScoreToRatingWithPercentileCohort(t *testing.T) {
 	for _, grade := range grades {
 		counts[grade]++
 	}
-	require.Equal(t, 3, counts["EX"])
-	require.Equal(t, 7, counts["SSS"])
-	require.Equal(t, 15, counts["SS"])
-	require.Equal(t, 20, counts["S"])
-	require.Equal(t, 25, counts["A"])
-	require.Equal(t, 20, counts["B"])
-	require.Equal(t, 7, counts["C"])
-	require.Equal(t, 3, counts["D"])
+	require.Equal(t, 1, counts["EX"])
+	require.Equal(t, 4, counts["SSS"])
+	require.Equal(t, 7, counts["SS"])
+	require.Equal(t, 10, counts["S"])
+	require.Equal(t, 13, counts["A"])
+	require.Equal(t, 17, counts["B"])
+	require.Equal(t, 22, counts["C"])
+	require.Equal(t, 26, counts["D"])
+	// 越往上越窄：D 必须是最宽的一档，任何高档都不能比低档人多。
+	require.Greater(t, counts["D"], counts["C"])
+	require.Greater(t, counts["C"], counts["B"])
+	require.Greater(t, counts["B"], counts["A"])
+	require.Greater(t, counts["A"], counts["S"])
+	require.Greater(t, counts["S"], counts["SS"])
+	require.Greater(t, counts["SS"], counts["SSS"])
+	require.Greater(t, counts["SSS"], counts["EX"])
 	require.Equal(t, "EX", grades["m00"], "全榜第一必须是最高档")
 	require.Equal(t, "D", grades["m99"])
 }

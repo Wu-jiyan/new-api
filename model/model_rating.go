@@ -86,12 +86,16 @@ func (p RatingPercentiles) Valid() bool {
 	return true
 }
 
-// ratingPercentilesDefault 各维度默认分档比例。目标分布：EX 前 3%、
-// SSS 3-10%、SS 10-25%、S 25-45%、A 45-70%、B 70-90%、C 90-97%、D 末尾 3%。
+// ratingPercentilesDefault 各维度默认分档比例（累计百分比，从上往下）。
+// 目标分布是一条严格越往上越窄的曲线：EX 前 1%、SSS 1-5%、SS 5-12%、
+// S 12-22%、A 22-35%、B 35-52%、C 52-74%，其余 26% 为 D。档位越高模型越少，
+// D 是最宽的一档，避免出现「SS 比 C、D 还多」这种中间胖、两头瘦的分布。
+// 同分模型共享名次，因此相邻档位在分数并列处可能人数相同（例如榜首两个
+// 同名次），这是并列本身决定的，不是比例写错。
 // 两个维度都是名次口径，因此共用一套比例。
 var ratingPercentilesDefault = map[RatingDimension]RatingPercentiles{
-	RatingDimensionDeepSwe:        {EX: 3, SSS: 10, SS: 25, S: 45, A: 70, B: 90, C: 97},
-	RatingDimensionAAIntelligence: {EX: 3, SSS: 10, SS: 25, S: 45, A: 70, B: 90, C: 97},
+	RatingDimensionDeepSwe:        {EX: 1, SSS: 5, SS: 12, S: 22, A: 35, B: 52, C: 74},
+	RatingDimensionAAIntelligence: {EX: 1, SSS: 5, SS: 12, S: 22, A: 35, B: 52, C: 74},
 }
 
 // modelRatingPercentiles 当前各维度分档比例，由 ReloadModelRatingPercentiles 加载。

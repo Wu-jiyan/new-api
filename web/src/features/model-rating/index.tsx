@@ -17,13 +17,13 @@ import type {
 
 /** 与后端 ratingPercentilesDefault 一致，只在对接口返回前占位。 */
 const EMPTY_THRESHOLDS: RatingThresholds = {
-  ex: 3,
-  sss: 10,
-  ss: 25,
-  s: 45,
-  a: 70,
-  b: 90,
-  c: 97,
+  ex: 1,
+  sss: 5,
+  ss: 12,
+  s: 22,
+  a: 35,
+  b: 52,
+  c: 74,
 }
 
 export default function ModelRatingPage() {
