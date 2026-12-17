@@ -382,7 +382,7 @@ func InitResources() error {
 	model.InitOptionMap()
 
 	// 加载模型分级阈值（依赖 OptionMap）
-	model.ReloadModelRatingThresholds()
+	model.ReloadModelRatingPercentiles()
 
 	// 加载模型广场默认排序与默认评分维度（依赖 OptionMap）
 	model.ReloadModelSquareDefaults()

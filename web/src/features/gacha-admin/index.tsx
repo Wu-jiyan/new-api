@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { RarityBadge } from '@/features/gacha/components/rarity-badge'
 // 模型分级已独立成页，卡池条目仍需要读取 DeepSWE 档位用于模型选择提示与展示。
 import { listModelRatings } from '@/features/model-rating/api'
 import type { ModelRatingItem } from '@/features/model-rating/types'
@@ -823,7 +824,7 @@ function GenerateEntriesDialog(props: {
                       <span className='truncate font-mono'>
                         {v.entry.models}
                       </span>
-                      <RatingBadge rating={v.rating} />
+                      <RarityBadge rarity={v.rating} />
                     </span>
                     <span className='text-muted-foreground shrink-0'>
                       {(v.probability * 100).toFixed(1)}% · 权重{' '}

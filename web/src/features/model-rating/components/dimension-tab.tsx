@@ -27,14 +27,23 @@ import type {
   SyncSummary,
 } from '../types'
 
-/** 档位由分数与该维度阈值推导，与后端 MapScoreToRatingWith 保持一致。 */
-function ratingForScore(score: number, thresholds: RatingThresholds): string {
-  if (score <= 0) return ''
-  if (score >= thresholds.ur) return 'UR'
-  if (score >= thresholds.ssr) return 'SSR'
-  if (score >= thresholds.sr) return 'SR'
-  if (score >= thresholds.r) return 'R'
-  return 'N'
+/** 分档比例输入顺序，与阶梯顺序一致：从上往下累计的百分比。 */
+const CUTOFF_FIELDS = ['ex', 'sss', 'ss', 's', 'a', 'b', 'c'] as const
+
+/**
+ * 与后端 RatingPercentiles.Valid 同一条规则：七个数严格递增，首个大于 0、
+ * 末个小于 100。客户端只做提交前的自查，服务端校验仍是权威。
+ */
+function cutoffsValid(thresholds: RatingThresholds): boolean {
+  let previous = 0
+  for (const field of CUTOFF_FIELDS) {
+    const value = thresholds[field]
+    if (!Number.isFinite(value) || value <= previous || value >= 100) {
+      return false
+    }
+    previous = value
+  }
+  return true
 }
 
 function ThresholdsCard(props: {
@@ -45,6 +54,7 @@ function ThresholdsCard(props: {
   const { t } = useTranslation()
   const [draft, setDraft] = useState(props.thresholds)
   const [saving, setSaving] = useState(false)
+  const valid = cutoffsValid(draft)
 
   // 服务端阈值变化时同步草稿，避免保存后界面仍显示旧值。
   useEffect(() => {
@@ -70,38 +80,46 @@ function ThresholdsCard(props: {
     }
   }
 
-  const invalid = !(
-    draft.ur > draft.ssr &&
-    draft.ssr > draft.sr &&
-    draft.sr > draft.r &&
-    draft.r >= 0
-  )
-
   return (
     <Card className='p-4'>
-      <div className='flex flex-wrap items-center gap-x-4 gap-y-2 text-xs'>
+      <div className='flex flex-wrap items-center gap-x-3 gap-y-2 text-xs'>
         <span className='font-semibold'>{t('Tier thresholds')}</span>
-        {(['ur', 'ssr', 'sr', 'r'] as const).map((key) => (
-          <label key={key} className='flex items-center gap-1'>
-            <span className='uppercase'>{key} ≥</span>
+        {CUTOFF_FIELDS.map((field) => (
+          <label key={field} className='flex items-center gap-1'>
+            <span className='uppercase'>{field} ≤</span>
             <Input
               className='h-7 w-16'
               type='number'
-              value={draft[key]}
+              min='0'
+              max='100'
+              step='0.1'
+              // 空输入保持空白（NaN），不折成 0——0 本身是非法分档起点。
+              value={Number.isFinite(draft[field]) ? draft[field] : ''}
               onChange={(e) =>
-                setDraft({ ...draft, [key]: Number(e.target.value) })
+                setDraft({
+                  ...draft,
+                  [field]: Number.parseFloat(e.target.value),
+                })
               }
             />
+            <span className='text-muted-foreground'>%</span>
           </label>
         ))}
         <Button
           size='sm'
           variant='outline'
-          disabled={saving || invalid}
+          disabled={saving || !valid}
           onClick={() => void save()}
         >
           {t('Save thresholds')}
         </Button>
+        {!valid && (
+          <span className='text-destructive'>
+            {t(
+              'Tier cutoffs must strictly increase and stay between 0 and 100'
+            )}
+          </span>
+        )}
         <span className='text-muted-foreground'>
           {props.dimension === 'deepswe'
             ? t('Saving retiers every DeepSWE model by the new thresholds')
@@ -117,7 +135,6 @@ function ThresholdsCard(props: {
 function ScoreRow(props: {
   item: ModelRatingItem
   dimension: RatingDimension
-  thresholds: RatingThresholds
   locale: string | undefined
   onSave: (id: number, value: number) => Promise<void>
 }) {
@@ -129,10 +146,9 @@ function ScoreRow(props: {
 
   const score = edited ?? stored
   const dirty = score !== stored
-  const displayRating =
-    score > 0
-      ? ratingForScore(score, props.thresholds)
-      : (props.item.rating ?? '')
+  // 档位走后端：按分数在全体已评分模型中的名次百分比分档。客户端看不到全榜，
+  // 用阈值自己算会给出错误的档位，所以只展示后端返回的档位。
+  const grade = props.item[meta.gradeField] ?? ''
   const isManual =
     meta.source === 'deepswe'
       ? props.item.rating_source === 'manual'
@@ -155,7 +171,7 @@ function ScoreRow(props: {
     <div className='flex flex-col gap-2 rounded-lg border px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between'>
       <div className='flex min-w-0 flex-wrap items-center gap-2'>
         <span className='truncate font-mono'>{props.item.model_name}</span>
-        <RatingBadge rating={displayRating} />
+        <RatingBadge rating={grade} />
         {isManual && <Badge variant='secondary'>{t('Manual')}</Badge>}
       </div>
       <div className='flex flex-wrap items-center gap-2 sm:shrink-0'>
@@ -402,7 +418,7 @@ export function DimensionTab(props: {
           </span>
           <span>
             {t(
-              'Tier cannot be edited directly; it is computed from score and thresholds'
+              'Tier cannot be edited directly; it is derived from the score ranking'
             )}
           </span>
         </div>
@@ -411,7 +427,6 @@ export function DimensionTab(props: {
             key={item.id}
             item={item}
             dimension={props.dimension}
-            thresholds={props.thresholds}
             locale={locale}
             onSave={saveScore}
           />

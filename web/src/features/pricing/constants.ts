@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
+import { MODEL_GRADES } from '@/features/model-rating/grades'
 import {
   CATALOG_MODALITIES,
   MODALITY_DIRECTIONS,
@@ -88,8 +89,8 @@ export function getScoreDimensionLabels(
   }
 }
 
-/** Rarity tiers from DeepSWE rating */
-export const RATING_TIERS = ['N', 'R', 'SR', 'SSR', 'UR'] as const
+/** 模型档位（D → EX），模型广场「档位」筛选按当前评分维度取值 */
+export const RATING_TIERS = MODEL_GRADES
 
 export type RatingTier = (typeof RATING_TIERS)[number]
 

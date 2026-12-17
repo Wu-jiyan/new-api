@@ -477,6 +477,16 @@ func updatePricing() {
 		}
 	}
 
+	// AA 档位不入库，按该维度当前分档比例实时推导：先取全体已评分模型的名次，
+	// 再按名次给档，因此改了分档比例或榜单漂移都会即时反映。
+	aaScores := make(map[string]float64, len(metaMap))
+	for name, meta := range metaMap {
+		if meta.AAIntelligenceScore > 0 {
+			aaScores[name] = meta.AAIntelligenceScore
+		}
+	}
+	aaGrades := MapScoreToRatingWith(aaScores, RatingPercentilesFor(RatingDimensionAAIntelligence))
+
 	pricingMap = make([]Pricing, 0)
 	for model, groups := range modelGroupsMap {
 		pricing := Pricing{
@@ -505,9 +515,8 @@ func updatePricing() {
 			pricing.InputModalities = ParseModelModalities(meta.InputModalities)
 			pricing.OutputModalities = ParseModelModalities(meta.OutputModalities)
 			pricing.OriginalPrice = buildPricingOriginalPrice(meta)
-			// AA 档位不入库，按该维度当前阈值实时推导，阈值改动即时生效。
-			if meta.AAIntelligenceScore > 0 {
-				pricing.AAIntelligenceRating = MapScoreToRatingWith(meta.AAIntelligenceScore, RatingThresholdsFor(RatingDimensionAAIntelligence))
+			if grade, ok := aaGrades[model]; ok {
+				pricing.AAIntelligenceRating = grade
 			}
 		}
 		modelPrice, findPrice := ratio_setting.GetModelPrice(model, false)

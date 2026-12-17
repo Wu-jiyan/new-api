@@ -1,24 +1,43 @@
 package model
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestMapScoreToRating(t *testing.T) {
-	cases := []struct {
-		score float64
-		want  string
-	}{
-		{70, "UR"}, {65, "UR"}, {64.9, "SSR"}, {55, "SSR"}, {54.9, "SR"},
-		{45, "SR"}, {44.9, "R"}, {30, "R"}, {29.9, "N"}, {0, "N"},
+// 档位按名次给出：默认比例下 100 个模型的分布必须是 3/7/15/20/25/20/7/3。
+func TestMapScoreToRatingWithPercentileCohort(t *testing.T) {
+	scores := make(map[string]float64, 100)
+	for i := range 100 {
+		scores[fmt.Sprintf("m%02d", i)] = float64(100 - i)
 	}
-	for _, c := range cases {
-		if got := MapScoreToRating(c.score); got != c.want {
-			t.Fatalf("MapScoreToRating(%v) = %q, want %q", c.score, got, c.want)
-		}
+	grades := MapScoreToRatingWith(scores, ratingPercentilesDefault[RatingDimensionDeepSwe])
+	counts := map[string]int{}
+	for _, grade := range grades {
+		counts[grade]++
 	}
+	require.Equal(t, 3, counts["EX"])
+	require.Equal(t, 7, counts["SSS"])
+	require.Equal(t, 15, counts["SS"])
+	require.Equal(t, 20, counts["S"])
+	require.Equal(t, 25, counts["A"])
+	require.Equal(t, 20, counts["B"])
+	require.Equal(t, 7, counts["C"])
+	require.Equal(t, 3, counts["D"])
+	require.Equal(t, "EX", grades["m00"], "全榜第一必须是最高档")
+	require.Equal(t, "D", grades["m99"])
+}
+
+// 同分模型名次相同，不会被并列拆成两个档位。
+func TestPercentileRanksTieScoresShareGrade(t *testing.T) {
+	scores := map[string]float64{"a": 90, "b": 80, "c": 80, "d": 80, "e": 10}
+	ranks := PercentileRanks(scores)
+	require.Equal(t, 0.0, ranks["a"])
+	require.Equal(t, ranks["b"], ranks["c"])
+	require.Equal(t, ranks["b"], ranks["d"])
+	require.Equal(t, 20.0, ranks["b"], "并列分值取第一次出现的名次")
 }
 
 // 与真实 leaderboard-live.json 结构一致的样本：顶层为 rows 数组。
@@ -84,55 +103,44 @@ func TestMatchDeepSweScorePreferLongestPrefix(t *testing.T) {
 	}
 }
 
-// 阈值变化后按分数重算档位：只有记录过分数的模型参与，评分来源保持不变。
-func TestRetierGachaRatingsByScore(t *testing.T) {
+// 分档比例变化后按名次重算档位：只有记录过分数的模型参与，评分来源保持不变。
+func TestRetierModelRatingsByPercentile(t *testing.T) {
 	require.NoError(t, DB.AutoMigrate(&Model{}))
-	original := modelRatingThresholds
-	t.Cleanup(func() { modelRatingThresholds = original })
+	original := modelRatingPercentiles
+	t.Cleanup(func() { modelRatingPercentiles = original })
 
 	names := []string{"retier-a", "retier-b", "retier-none"}
 	for _, name := range names {
 		require.NoError(t, DB.Where("model_name = ?", name).Unscoped().Delete(&Model{}).Error)
 		t.Cleanup(func() { require.NoError(t, DB.Where("model_name = ?", name).Unscoped().Delete(&Model{}).Error) })
 	}
-	a := &Model{ModelName: "retier-a", Status: 1, Rating: "SR", RatingScore: 60, RatingSource: "manual"}
-	b := &Model{ModelName: "retier-b", Status: 1, Rating: "UR", RatingScore: 30, RatingSource: "deepswe"}
-	unscored := &Model{ModelName: "retier-none", Status: 1, Rating: "UR"}
+	a := &Model{ModelName: "retier-a", Status: 1, Rating: "C", RatingScore: 60, RatingSource: "manual"}
+	b := &Model{ModelName: "retier-b", Status: 1, Rating: "EX", RatingScore: 30, RatingSource: "deepswe"}
+	unscored := &Model{ModelName: "retier-none", Status: 1, Rating: "S"}
 	require.NoError(t, DB.Create(a).Error)
 	require.NoError(t, DB.Create(b).Error)
 	require.NoError(t, DB.Create(unscored).Error)
 
-	// 默认阈值（UR65/SSR55/SR45/R30）：60 -> SSR，30 -> R
-	modelRatingThresholds = cloneRatingThresholds(ratingThresholdsDefault)
-	changed, err := RetierGachaRatingsByScore()
+	modelRatingPercentiles = cloneRatingPercentiles(ratingPercentilesDefault)
+	changed, err := RetierModelRatingsByPercentile()
 	require.NoError(t, err)
-	require.EqualValues(t, 2, changed)
+	require.Greater(t, changed, int64(0))
 
 	require.NoError(t, DB.First(a, a.Id).Error)
-	require.Equal(t, "SSR", a.Rating)
 	require.Equal(t, "manual", a.RatingSource)
 	require.Equal(t, 60.0, a.RatingScore)
 	require.NoError(t, DB.First(b, b.Id).Error)
-	require.Equal(t, "R", b.Rating)
 	require.Equal(t, "deepswe", b.RatingSource)
+	// 分数更高的模型档位必须不低于分数更低的那个（并列名次的边界除外）。
+	require.GreaterOrEqual(t, RatingGradeRank[a.Rating], RatingGradeRank[b.Rating])
 	// 没有分数的模型不参与重算
 	require.NoError(t, DB.First(unscored, unscored.Id).Error)
-	require.Equal(t, "UR", unscored.Rating)
+	require.Equal(t, "S", unscored.Rating)
 
 	// 幂等：档位已与分数一致时不再写入
-	changed, err = RetierGachaRatingsByScore()
+	changed, err = RetierModelRatingsByPercentile()
 	require.NoError(t, err)
 	require.EqualValues(t, 0, changed)
-
-	// 提高阈值后同一分数降档
-	modelRatingThresholds[RatingDimensionDeepSwe] = RatingThresholds{UR: 70, SSR: 65, SR: 50, R: 40}
-	changed, err = RetierGachaRatingsByScore()
-	require.NoError(t, err)
-	require.EqualValues(t, 2, changed)
-	require.NoError(t, DB.First(a, a.Id).Error)
-	require.Equal(t, "SR", a.Rating)
-	require.NoError(t, DB.First(b, b.Id).Error)
-	require.Equal(t, "N", b.Rating)
 }
 
 // 端到端：真实榜单结构 + 归一化匹配 -> ApplyDeepSweScores 写入模型分级。
@@ -151,7 +159,7 @@ func TestApplyDeepSweScoresRealistic(t *testing.T) {
 
 	var got Model
 	require.NoError(t, DB.First(&got, m.Id).Error)
-	require.Equal(t, "UR", got.Rating)
+	require.Equal(t, "EX", got.Rating)
 	require.Equal(t, 73.6, got.RatingScore)
 	require.Equal(t, "deepswe", got.RatingSource)
 

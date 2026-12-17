@@ -18,11 +18,15 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
 
+import {
+  isModelGrade,
+  MODEL_GRADE_STYLES,
+} from '@/features/model-rating/grades'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { getScoreDimensionLabels, type RATING_TIERS } from '../constants'
+import { getScoreDimensionLabels } from '../constants'
 import {
   SCORE_DIMENSIONS,
   scoreForDimension,
@@ -36,20 +40,6 @@ const AA_SOURCE_URL = 'https://artificialanalysis.ai/'
 
 /** 未评分维度的占位符，与页面上其它缺失数值保持一致 */
 const NO_SCORE_MARKER = '—'
-
-/**
- * 档位在纯文本（分数）场景下的配色。键取自 RATING_TIERS，与 RATING_STYLES 共用
- * 同一批档位键：角标用底色，纯文本用文字色，不另建档位表。
- */
-const RATING_TEXT_STYLES: Record<(typeof RATING_TIERS)[number], string> = {
-  N: 'text-slate-600 dark:text-slate-400',
-  R: 'text-blue-600 dark:text-blue-400',
-  SR: 'text-purple-600 dark:text-purple-400',
-  SSR: 'text-amber-700 dark:text-amber-400',
-  UR: 'text-pink-600 dark:text-pink-400',
-}
-
-type RatingTier = (typeof RATING_TIERS)[number]
 
 /**
  * 模型的全部评分维度，两个维度并排成一行文字。
@@ -82,9 +72,16 @@ export function ModelScores(props: {
     >
       {SCORE_DIMENSIONS.map((dim) => {
         const score = scoreForDimension(props.model, dim)
-        const tier = tierForDimension(props.model, dim) as RatingTier
+        const tier = tierForDimension(props.model, dim)
         const scored = score > 0
         const active = dim === props.dimension
+        // 未评分的维度只做占位，不参与档位配色；档位未知时回落到正文色。
+        let scoreClass = 'text-muted-foreground'
+        if (scored) {
+          scoreClass = isModelGrade(tier)
+            ? MODEL_GRADE_STYLES[tier].text
+            : 'text-foreground'
+        }
         return (
           <div key={dim} className='flex items-baseline gap-1'>
             <dt
@@ -97,12 +94,7 @@ export function ModelScores(props: {
             </dt>
             <dd className='flex items-baseline gap-1'>
               <span
-                className={cn(
-                  'font-mono text-[11px] tabular-nums',
-                  scored
-                    ? (RATING_TEXT_STYLES[tier] ?? 'text-foreground')
-                    : 'text-muted-foreground'
-                )}
+                className={cn('font-mono text-[11px] tabular-nums', scoreClass)}
               >
                 {scored ? formatNumber(score, locale) : NO_SCORE_MARKER}
               </span>

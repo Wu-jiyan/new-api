@@ -132,7 +132,8 @@ func ListGachaCards(c *gin.Context) {
 		var ms []model.Model
 		if err := model.DB.Where("model_name IN ?", names).Find(&ms).Error; err == nil {
 			for _, m := range ms {
-				ratings[m.ModelName] = m.Rating
+				// 抽卡卡面沿用游戏那套稀有度，模型档位（D..EX）在这里折算。
+				ratings[m.ModelName] = model.GachaRarityForGrade(m.Rating)
 			}
 		}
 	}

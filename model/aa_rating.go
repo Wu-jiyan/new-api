@@ -25,6 +25,27 @@ const (
 	aaMaxPages = 20
 )
 
+// aaModelAliases 把不跟随 AA 命名习惯的模型名映射到 AA 上的条目。
+// deepseek-flash 是官方"始终最新"的裸名，AA 那边则按快照命名
+// （deepseek-v4-1-flash-1214），两者字面不匹配，靠别名让它跟随最新快照。
+var aaModelAliases = map[string][]string{
+	"deepseek-flash": {"deepseek-v4-1-flash"},
+}
+
+// aaAliasScores 先按别名取分：别名命中就不再走字面前缀匹配，避免拿到
+// 语义不对的邻近条目。
+func aaAliasScores(modelName string, scores map[string]float64) (float64, bool) {
+	for _, alias := range aaModelAliases[normalizeDeepSweName(modelName)] {
+		if score, ok := scores[alias]; ok {
+			return score, true
+		}
+		if score, ok := matchDeepSweScore(alias, scores); ok {
+			return score, true
+		}
+	}
+	return 0, false
+}
+
 // AAModelRow AA 免费端点的单行模型数据（只取匹配与评分需要的字段）。
 type AAModelRow struct {
 	Name        string `json:"name"`
@@ -177,7 +198,10 @@ func ApplyAAScores(scores *AAScores) (*AASyncResult, error) {
 			res.SkippedManual++
 			continue
 		}
-		score, ok := matchDeepSweScore(m.ModelName, scores.Intelligence)
+		score, ok := aaAliasScores(m.ModelName, scores.Intelligence)
+		if !ok {
+			score, ok = matchDeepSweScore(m.ModelName, scores.Intelligence)
+		}
 		if !ok {
 			res.Unmatched++
 			continue

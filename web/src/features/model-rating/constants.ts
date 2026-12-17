@@ -1,3 +1,4 @@
+import { MODEL_GRADES } from './grades'
 import type { RatingDimension } from './types'
 
 export const RATING_DIMENSIONS: RatingDimension[] = [
@@ -5,7 +6,8 @@ export const RATING_DIMENSIONS: RatingDimension[] = [
   'aa_intelligence',
 ]
 
-export const RARITIES = ['N', 'R', 'SR', 'SSR', 'UR'] as const
+/** 模型档位（D → EX）。管理页的档位筛选与角标共用这一份顺序。 */
+export const RARITIES = MODEL_GRADES
 
 export const RATINGS_PAGE_SIZE = 20
 
@@ -18,17 +20,20 @@ export const DIMENSION_META: Record<
   {
     label: string
     scoreField: 'rating_score' | 'aa_intelligence_score'
+    gradeField: 'rating' | 'aa_intelligence_rating'
     source: 'deepswe' | 'aa'
   }
 > = {
   deepswe: {
     label: 'DeepSWE',
     scoreField: 'rating_score',
+    gradeField: 'rating',
     source: 'deepswe',
   },
   aa_intelligence: {
     label: 'AA Intelligence',
     scoreField: 'aa_intelligence_score',
+    gradeField: 'aa_intelligence_rating',
     source: 'aa',
   },
 }

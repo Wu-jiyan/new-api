@@ -158,13 +158,13 @@ export type PricingModel = {
   billing_usage_examples?: BillingUsageExample[]
   /** Pricing version returned by backend, useful for cache busting */
   pricing_version?: string
-  /** Rarity tier N / R / SR / SSR / UR (from DeepSWE rating) */
+  /** Model grade D / C / B / A / S / SS / SSS / EX (from the DeepSWE ranking) */
   rating?: string
   /** DeepSWE pass@1 score */
   rating_score?: number
   /** Artificial Analysis Intelligence Index */
   aa_intelligence_score?: number
-  /** Per-dimension tiers, derived server-side from each dimension's thresholds */
+  /** Grade for the AA dimension, derived server-side from that dimension's cutoffs */
   aa_intelligence_rating?: string
   /** Score origin: artificialanalysis / manual */
   aa_source?: string

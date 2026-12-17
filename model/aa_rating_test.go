@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -77,88 +78,83 @@ func TestAAPagesMatchCheckpointDate(t *testing.T) {
 	require.NotContains(t, scores.Intelligence, "deepseek-v4-1-flash-non")
 }
 
-// 各维度量纲不同（DeepSWE 是 pass@1 百分比，AA 是指数），阈值必须相互独立：
-// 同一个分数在不同维度落到的档位应该不同，否则说明阈值被错误地共用了。
-func TestMapScoreToRatingPerDimension(t *testing.T) {
-	// 30 分：DeepSWE -> R，AA 综合 -> SR
-	require.Equal(t, "R", MapScoreToRatingWith(30, ratingThresholdsDefault[RatingDimensionDeepSwe]))
-	require.Equal(t, "SR", MapScoreToRatingWith(30, ratingThresholdsDefault[RatingDimensionAAIntelligence]))
-	// 50 分：DeepSWE -> SR，AA 综合 -> UR
-	require.Equal(t, "SR", MapScoreToRatingWith(50, ratingThresholdsDefault[RatingDimensionDeepSwe]))
-	require.Equal(t, "UR", MapScoreToRatingWith(50, ratingThresholdsDefault[RatingDimensionAAIntelligence]))
-}
-
-// 默认阈值必须落在 AA 榜单的真实取值范围内，否则最强者永远拿不到 UR、
-// 或半数模型挤进 UR。这组数字由榜单抽样标定，改动前应重新核对分布。
-func TestDefaultThresholdsCoverMeasuredAARange(t *testing.T) {
-	// 2026-10 实测 Artificial Analysis 免费档全榜最高分
-	measuredMax := map[RatingDimension]float64{
-		RatingDimensionAAIntelligence: 57.6,
+// 分档按名次给出，因此同一份分数在两个维度落到同一档；量纲差异不再影响档位。
+func TestRatingGradeIsRankBasedPerDimension(t *testing.T) {
+	scores := map[string]float64{}
+	for i := range 100 {
+		scores[fmt.Sprintf("m%02d", i)] = float64(100 - i)
 	}
-	for dim, max := range measuredMax {
-		th := ratingThresholdsDefault[dim]
-		require.Less(t, th.UR, max, "%s: UR 阈值必须低于榜单最高分，否则没有模型能到 UR", dim)
-		require.Greater(t, th.UR, th.SSR, "%s: 阈值必须 UR>SSR>SR>R>=0", dim)
-		require.Greater(t, th.SSR, th.SR, "%s: 阈值必须 UR>SSR>SR>R>=0", dim)
-		require.Greater(t, th.SR, th.R, "%s: 阈值必须 UR>SSR>SR>R>=0", dim)
-		require.GreaterOrEqual(t, th.R, 0.0, "%s: R 阈值不能为负", dim)
+	for _, dim := range RatingDimensions {
+		grades := MapScoreToRatingWith(scores, ratingPercentilesDefault[dim])
+		require.Equal(t, "EX", grades["m00"])
+		require.Equal(t, "D", grades["m99"])
 	}
 }
 
-// 阈值写入后按维度生效，且非法阈值被拒绝。
-func TestSetModelRatingThresholds(t *testing.T) {
+// 默认比例必须严格递增，且最低档留在榜尾，否则会有模型永远拿不到 D。
+func TestDefaultPercentilesAreStrictlyIncreasing(t *testing.T) {
+	for _, dim := range RatingDimensions {
+		p := ratingPercentilesDefault[dim]
+		require.True(t, p.Valid(), "%s: 默认分档比例非法", dim)
+		require.Less(t, p.EX, p.SSS)
+		require.Less(t, p.C, 100.0, "%s: 最高累计比例必须小于 100，D 才有人", dim)
+	}
+}
+
+// 分档比例写入后按维度生效，且非法比例被拒绝。
+func TestSetModelRatingPercentiles(t *testing.T) {
 	require.NoError(t, DB.AutoMigrate(&Option{}))
-	original := modelRatingThresholds
-	t.Cleanup(func() { modelRatingThresholds = original })
+	original := modelRatingPercentiles
+	t.Cleanup(func() { modelRatingPercentiles = original })
 
 	prev := common.OptionMap
 	common.OptionMap = map[string]string{}
 	t.Cleanup(func() { common.OptionMap = prev })
 
-	next := RatingThresholds{UR: 90, SSR: 80, SR: 70, R: 60}
-	require.NoError(t, SetModelRatingThresholds(map[RatingDimension]RatingThresholds{
+	next := RatingPercentiles{EX: 1, SSS: 5, SS: 15, S: 35, A: 60, B: 85, C: 95}
+	require.NoError(t, SetModelRatingPercentiles(map[RatingDimension]RatingPercentiles{
 		RatingDimensionAAIntelligence: next,
 	}))
-	require.Equal(t, next, RatingThresholdsFor(RatingDimensionAAIntelligence))
+	require.Equal(t, next, RatingPercentilesFor(RatingDimensionAAIntelligence))
 	// 未指定维度保持原值
-	require.Equal(t, ratingThresholdsDefault[RatingDimensionDeepSwe], RatingThresholdsFor(RatingDimensionDeepSwe))
+	require.Equal(t, ratingPercentilesDefault[RatingDimensionDeepSwe], RatingPercentilesFor(RatingDimensionDeepSwe))
 
-	// UR<=SSR 非法，应被忽略而不是写入
-	invalid := RatingThresholds{UR: 10, SSR: 80, SR: 70, R: 60}
-	require.NoError(t, SetModelRatingThresholds(map[RatingDimension]RatingThresholds{
+	// 非递增非法，应被忽略而不是写入
+	invalid := RatingPercentiles{EX: 10, SSS: 5, SS: 15, S: 35, A: 60, B: 85, C: 95}
+	require.NoError(t, SetModelRatingPercentiles(map[RatingDimension]RatingPercentiles{
 		RatingDimensionAAIntelligence: invalid,
 	}))
-	require.Equal(t, next, RatingThresholdsFor(RatingDimensionAAIntelligence))
+	require.Equal(t, next, RatingPercentilesFor(RatingDimensionAAIntelligence))
 
 	// 重新加载后能读回已保存的维度
-	ReloadModelRatingThresholds()
-	require.Equal(t, next, RatingThresholdsFor(RatingDimensionAAIntelligence))
+	ReloadModelRatingPercentiles()
+	require.Equal(t, next, RatingPercentilesFor(RatingDimensionAAIntelligence))
 }
 
-// 新键缺失时，旧 GachaRatingThresholds 作为 DeepSWE 维度初值读取一次。
-func TestReloadModelRatingThresholdsLegacyFallback(t *testing.T) {
+// 旧版本存的是绝对分数阈值，语义已变：必须被忽略并回落到默认比例，
+// 否则会把「分数 70」当成「前 70%」读进来，把全部分档压到 D。
+func TestReloadIgnoresLegacyAbsoluteThresholds(t *testing.T) {
 	require.NoError(t, DB.AutoMigrate(&Option{}))
-	original := modelRatingThresholds
-	t.Cleanup(func() { modelRatingThresholds = original })
+	original := modelRatingPercentiles
+	t.Cleanup(func() { modelRatingPercentiles = original })
 
 	prev := common.OptionMap
 	common.OptionMap = map[string]string{
+		common.OptionKeyModelRatingThresholds: `{"deepswe":{"ur":65,"ssr":55,"sr":45,"r":30}}`,
 		common.OptionKeyGachaRatingThresholds: `{"ur":70,"ssr":60,"sr":50,"r":40}`,
 	}
 	t.Cleanup(func() { common.OptionMap = prev })
 
-	ReloadModelRatingThresholds()
-	require.Equal(t, RatingThresholds{UR: 70, SSR: 60, SR: 50, R: 40},
-		RatingThresholdsFor(RatingDimensionDeepSwe))
-	// AA 维度不受旧键影响
-	require.Equal(t, ratingThresholdsDefault[RatingDimensionAAIntelligence], RatingThresholdsFor(RatingDimensionAAIntelligence))
+	ReloadModelRatingPercentiles()
+	require.Equal(t, ratingPercentilesDefault[RatingDimensionDeepSwe], RatingPercentilesFor(RatingDimensionDeepSwe))
+	require.Equal(t, ratingPercentilesDefault[RatingDimensionAAIntelligence], RatingPercentilesFor(RatingDimensionAAIntelligence))
 }
 
 // AA 同步写入综合指数；手动填写过的模型整体跳过；重复同步幂等。
 func TestApplyAAScores(t *testing.T) {
 	require.NoError(t, DB.AutoMigrate(&Model{}, &Option{}))
 	// 后缀模型名靠最长前缀匹配命中榜单基础名；unknown-model 没有任何前缀可命中。
-	names := []string{"gpt-5.6-sol-aa", "deepseek-v4-pro-aa", "claude-opus-4-6-aa", "unknown-model-aa"}
+	names := []string{"gpt-5.6-sol-aa", "deepseek-v4-pro-aa", "claude-opus-4-6-aa", "unknown-model-aa", "deepseek-flash"}
 	for _, name := range names {
 		require.NoError(t, DB.Where("model_name = ?", name).Unscoped().Delete(&Model{}).Error)
 		require.NoError(t, DB.Create(&Model{ModelName: name, Status: 1}).Error)
@@ -169,20 +165,30 @@ func TestApplyAAScores(t *testing.T) {
 		Updates(map[string]any{"aa_intelligence_score": 12.0, "aa_source": "manual"}).Error)
 
 	scores := &AAScores{
-		Intelligence: map[string]float64{"gpt-5-6-sol": 55.1, "deepseek-v4-pro": 48.0, "claude-opus-4-6": 61.0},
+		Intelligence: map[string]float64{
+			"gpt-5-6-sol": 55.1, "deepseek-v4-pro": 48.0, "claude-opus-4-6": 61.0,
+			// AA 按快照命名，deepseek-flash 靠别名跟随最新快照
+			"deepseek-v4-1-flash": 41,
+		},
 	}
 	res, err := ApplyAAScores(scores)
 	require.NoError(t, err)
-	require.Equal(t, 2, res.Updated)
+	require.Equal(t, 3, res.Updated)
 	require.Equal(t, 1, res.SkippedManual)
 	require.Equal(t, 1, res.Unmatched)
 	// 手动模型在匹配前就被跳过，因此不计入命中数
-	require.Equal(t, 2, res.MatchedCount[string(RatingDimensionAAIntelligence)])
+	require.Equal(t, 3, res.MatchedCount[string(RatingDimensionAAIntelligence)])
 
 	var got Model
 	require.NoError(t, DB.Where("model_name = ?", "gpt-5.6-sol-aa").First(&got).Error)
 	require.Equal(t, 55.1, got.AAIntelligenceScore)
 	require.Equal(t, aaSourceRating, got.AASource)
+
+	// 裸名别名：deepseek-flash 拿到 AA 最新快照的分，而不是靠字面匹配漏空
+	var flash Model
+	require.NoError(t, DB.Where("model_name = ?", "deepseek-flash").First(&flash).Error)
+	require.Equal(t, 41.0, flash.AAIntelligenceScore)
+	require.Equal(t, aaSourceRating, flash.AASource)
 
 	// DeepSWE 维度不受 AA 同步影响
 	require.Empty(t, got.Rating)
@@ -198,7 +204,7 @@ func TestApplyAAScores(t *testing.T) {
 	res, err = ApplyAAScores(scores)
 	require.NoError(t, err)
 	require.Equal(t, 0, res.Updated)
-	require.Equal(t, 2, res.Unchanged)
+	require.Equal(t, 3, res.Unchanged)
 
 	// 清空后可被同步重新覆盖
 	var ids []int

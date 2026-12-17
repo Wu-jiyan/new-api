@@ -513,7 +513,7 @@ export const PricingSidebar = memo(function PricingSidebar(
         />
         {hasAnyRating && (
           <FilterSection
-            title={t('Rarity')}
+            title={t('Grade')}
             value={props.ratingFilter}
             options={ratingOptions}
             onChange={props.onRatingChange}

@@ -23,18 +23,27 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 
+import { MODEL_GRADES } from '../grades'
 import ModelRatingPage from '../index'
 import type { ModelRatingItem, RatingThresholds } from '../types'
 
-const deepsweThresholds: RatingThresholds = { ur: 65, ssr: 55, sr: 45, r: 30 }
-const aaThresholds: RatingThresholds = { ur: 60, ssr: 50, sr: 40, r: 30 }
-
-function tierFor(score: number, thresholds: RatingThresholds): string {
-  if (score >= thresholds.ur) return 'UR'
-  if (score >= thresholds.ssr) return 'SSR'
-  if (score >= thresholds.sr) return 'SR'
-  if (score >= thresholds.r) return 'R'
-  return 'N'
+const deepsweThresholds: RatingThresholds = {
+  ex: 3,
+  sss: 10,
+  ss: 25,
+  s: 45,
+  a: 70,
+  b: 90,
+  c: 97,
+}
+const aaThresholds: RatingThresholds = {
+  ex: 5,
+  sss: 15,
+  ss: 30,
+  s: 50,
+  a: 75,
+  b: 92,
+  c: 98,
 }
 
 let ratings: ModelRatingItem[] = []
@@ -73,7 +82,7 @@ function mockGet() {
   })
 }
 
-// mockPut 模拟后端：写入分数后档位由分数按该维度阈值推导。
+// mockPut 模拟后端：保存分数后由后端按全榜名次重算档位，前端只负责展示结果。
 function mockPut() {
   return vi.spyOn(api, 'put').mockImplementation(async (url, body) => {
     if (url === '/api/admin/model-rating/thresholds') {
@@ -85,7 +94,7 @@ function mockPut() {
         ? {
             ...item,
             rating_score: score,
-            rating: score > 0 ? tierFor(score, deepsweThresholds) : '',
+            rating: score > 0 ? 'S' : '',
             rating_source: 'manual',
           }
         : item
@@ -106,12 +115,12 @@ afterEach(() => {
 })
 
 describe('model rating dimensions', () => {
-  it('derives the tier from the score instead of offering a tier editor', async () => {
+  it('shows the grade the backend returned instead of deriving one from the cutoffs', async () => {
     ratings = [
       {
         id: 1,
         model_name: 'rating-model-a',
-        rating: 'N',
+        rating: 'SS',
         rating_score: 60,
         rating_source: 'deepswe',
       },
@@ -119,22 +128,22 @@ describe('model rating dimensions', () => {
     mockGet()
     await openPage()
 
-    // 分数 60 落在默认阈值的 SSR 区间，即使库里存的是旧档位也按分数展示
-    expect(await screen.findByText('SSR')).toBeVisible()
+    // 档位是按名次分档的结果，前端看不到全榜，因此只展示后端给的 SS
+    expect(await screen.findByText('SS')).toBeVisible()
     expect(screen.getByPlaceholderText('Score')).toHaveValue(60)
     expect(
       screen.getByText(
-        'Tier cannot be edited directly; it is computed from score and thresholds'
+        'Tier cannot be edited directly; it is derived from the score ranking'
       )
     ).toBeVisible()
   })
 
-  it('saves only the score and refreshes the tier it maps to', async () => {
+  it('saves only the score and refreshes the grade the backend returns afterwards', async () => {
     ratings = [
       {
         id: 1,
         model_name: 'rating-model-a',
-        rating: 'SSR',
+        rating: 'B',
         rating_score: 60,
         rating_source: 'deepswe',
       },
@@ -154,8 +163,8 @@ describe('model rating dimensions', () => {
         rating_score: 72,
       })
     )
-    await waitFor(() => expect(screen.getByText('UR')).toBeVisible())
-    expect(screen.queryByText('SSR')).toBeNull()
+    await waitFor(() => expect(screen.getByText('S')).toBeVisible())
+    expect(screen.queryByText('B')).toBeNull()
     expect(success).toHaveBeenCalledWith('Score saved')
   })
 
@@ -164,7 +173,7 @@ describe('model rating dimensions', () => {
       {
         id: 1,
         model_name: 'rating-model-a',
-        rating: 'SSR',
+        rating: 'B',
         rating_score: 60,
         rating_source: 'deepswe',
       },
@@ -189,12 +198,12 @@ describe('model rating dimensions', () => {
     expect(ratingReads).toBe(1)
   })
 
-  it('retiers every model after the thresholds change and reloads the list', async () => {
+  it('posts the seven percentile cutoffs and reloads after the retier', async () => {
     ratings = [
       {
         id: 1,
         model_name: 'rating-model-a',
-        rating: 'SSR',
+        rating: 'SS',
         rating_score: 60,
         rating_source: 'deepswe',
       },
@@ -222,7 +231,37 @@ describe('model rating dimensions', () => {
     await waitFor(() => expect(ratingReads).toBeGreaterThanOrEqual(2))
   })
 
-  it('scores the AA dimension with its own thresholds', async () => {
+  it('refuses cutoffs that do not strictly increase, mirroring the server rule', async () => {
+    ratings = [
+      {
+        id: 1,
+        model_name: 'rating-model-a',
+        rating: 'SS',
+        rating_score: 60,
+        rating_source: 'deepswe',
+      },
+    ]
+    mockGet()
+    const put = mockPut()
+    const user = await openPage()
+
+    // EX 必须小于 SSS(10)，改成 30 就破坏了严格递增
+    const exInput = await screen.findByRole('spinbutton', { name: /^ex/i })
+    await user.clear(exInput)
+    await user.type(exInput, '30')
+
+    expect(
+      screen.getByText(
+        'Tier cutoffs must strictly increase and stay between 0 and 100'
+      )
+    ).toBeVisible()
+    const save = screen.getByRole('button', { name: 'Save thresholds' })
+    expect(save).toBeDisabled()
+    await user.click(save)
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('does not invent an AA grade when the backend returns none for it', async () => {
     ratings = [
       {
         id: 1,
@@ -238,10 +277,11 @@ describe('model rating dimensions', () => {
       await screen.findByRole('tab', { name: 'AA Intelligence' })
     )
 
-    // 55 落在 AA 综合阈值 [50,60) -> SSR；同一分数若用 DeepSWE 阈值会是 UR
-    expect(await screen.findByText('SSR')).toBeVisible()
+    // AA 维度只有分数：档位由后端按名次分档，客户端不按阈值自己凑一个
     expect(screen.getByPlaceholderText('Score')).toHaveValue(55)
-    expect(screen.getAllByPlaceholderText('Score')).toHaveLength(1)
+    for (const grade of MODEL_GRADES) {
+      expect(screen.queryByText(grade)).toBeNull()
+    }
   })
 })
 
@@ -250,7 +290,7 @@ describe('model rating dimensions', () => {
 describe('model rating page layout', () => {
   it('scrolls inside the shared page layout instead of relying on the window', async () => {
     ratings = [
-      { id: 1, model_name: 'rating-model-a', rating: 'SSR', rating_score: 60 },
+      { id: 1, model_name: 'rating-model-a', rating: 'A', rating_score: 60 },
     ]
     mockGet()
     await openPage()
@@ -265,7 +305,7 @@ describe('model rating page layout', () => {
 
   it('wraps the dimension tabs so narrow screens do not scroll sideways', async () => {
     ratings = [
-      { id: 1, model_name: 'rating-model-a', rating: 'SSR', rating_score: 60 },
+      { id: 1, model_name: 'rating-model-a', rating: 'A', rating_score: 60 },
     ]
     mockGet()
     await openPage()
@@ -277,7 +317,7 @@ describe('model rating page layout', () => {
 
   it('shows the configured default sort as a translated label, not a raw value', async () => {
     ratings = [
-      { id: 1, model_name: 'rating-model-a', rating: 'SSR', rating_score: 60 },
+      { id: 1, model_name: 'rating-model-a', rating: 'A', rating_score: 60 },
     ]
     mockGet()
     const user = await openPage()

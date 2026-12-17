@@ -22,122 +22,208 @@ var RatingDimensions = []RatingDimension{
 	RatingDimensionAAIntelligence,
 }
 
-// RatingThresholds 单个维度的档位阈值。
-// >= UR 为 UR，[SSR, UR) 为 SSR，[SR, SSR) 为 SR，[R, SR) 为 R，< R 为 N。
-type RatingThresholds struct {
-	UR  float64 `json:"ur"`
-	SSR float64 `json:"ssr"`
-	SR  float64 `json:"sr"`
-	R   float64 `json:"r"`
+// RatingGrades 模型档位，从低到高。EX 是"爆表"档，对应旧梯队的 UR。
+var RatingGrades = []string{"D", "C", "B", "A", "S", "SS", "SSS", "EX"}
+
+// RatingGradeRank 档位优先级（数字越大越强）。
+var RatingGradeRank = map[string]int{
+	"D": 0, "C": 1, "B": 2, "A": 3, "S": 4, "SS": 5, "SSS": 6, "EX": 7,
 }
 
-// Valid 阈值必须满足 UR>SSR>SR>R>=0。
-func (t RatingThresholds) Valid() bool {
-	return t.UR > t.SSR && t.SSR > t.SR && t.SR > t.R && t.R >= 0
+// gachaRarityForGrade 把模型档位折算成抽卡卡面稀有度。抽卡是游戏玩法，
+// 卡面沿用 N/R/SR/SSR/UR 那套；模型分级改名后由这里做映射，抽卡池里已存的
+// 权重、保底档位因此不需要迁移。
+var gachaRarityForGrade = map[string]string{
+	"EX":  "UR",
+	"SSS": "SSR",
+	"SS":  "SR",
+	"S":   "R",
+	"A":   "N",
+	"B":   "N",
+	"C":   "N",
+	"D":   "N",
 }
 
-// ratingThresholdsDefault 各维度默认阈值。DeepSWE 与 AA 的量纲不同
-// （前者是 pass@1 百分比，后者是 0-100 的指数），因此不能共用一套。
-//
-// AA 综合指数的阈值按 Artificial Analysis 榜单的真实分布标定（2026-10
-// 抽样，当时全榜最高分只有 57.6），目标是 UR 约占 5-9%、N 约占 43-49%。
-// 凭直觉把 UR 设在 60 时没有任何模型能达到 UR。AA 自 2026-11 起在 free 档
-// 只发布综合指数（coding / agentic 两个指数下线），因此维度收敛为两个；
-// 分布会随榜单漂移，管理端可随时调整。
-var ratingThresholdsDefault = map[RatingDimension]RatingThresholds{
-	RatingDimensionDeepSwe:        {UR: 65, SSR: 55, SR: 45, R: 30},
-	RatingDimensionAAIntelligence: {UR: 45, SSR: 37, SR: 24, R: 12},
+// GachaRarityForGrade 返回模型档位对应的抽卡卡面稀有度（未知档位按 N）。
+// 旧数据里 rating 列仍可能存着 N/R/SR/SSR/UR，这类值原样透传，避免重算
+// 之前抽卡把存量模型全部当成 N。
+func GachaRarityForGrade(grade string) string {
+	switch grade {
+	case "N", "R", "SR", "SSR", "UR":
+		return grade
+	}
+	if rarity, ok := gachaRarityForGrade[grade]; ok {
+		return rarity
+	}
+	return "N"
 }
 
-// modelRatingThresholds 当前各维度阈值，由 ReloadModelRatingThresholds 加载。
-var modelRatingThresholds = cloneRatingThresholds(ratingThresholdsDefault)
+// RatingPercentiles 单个维度的分档百分比（累计、从上往下）。
+// 例：EX=3 表示分数最高的 3% 模型为 EX，SSS=10 表示随后到 10% 为 SSS。
+// 分档按分数在全体已评分模型中的排名给出，不依赖绝对分数，所以榜单整体
+// 漂移时档位分布保持稳定。
+type RatingPercentiles struct {
+	EX  float64 `json:"ex"`
+	SSS float64 `json:"sss"`
+	SS  float64 `json:"ss"`
+	S   float64 `json:"s"`
+	A   float64 `json:"a"`
+	B   float64 `json:"b"`
+	C   float64 `json:"c"`
+}
 
-func cloneRatingThresholds(src map[RatingDimension]RatingThresholds) map[RatingDimension]RatingThresholds {
-	out := make(map[RatingDimension]RatingThresholds, len(src))
-	for dim, t := range src {
-		out[dim] = t
+// Valid 百分比必须严格递增且落在 (0,100) 内。
+func (p RatingPercentiles) Valid() bool {
+	values := []float64{p.EX, p.SSS, p.SS, p.S, p.A, p.B, p.C}
+	if values[0] <= 0 || values[len(values)-1] >= 100 {
+		return false
+	}
+	for i := 1; i < len(values); i++ {
+		if values[i] <= values[i-1] {
+			return false
+		}
+	}
+	return true
+}
+
+// ratingPercentilesDefault 各维度默认分档比例。目标分布：EX 前 3%、
+// SSS 3-10%、SS 10-25%、S 25-45%、A 45-70%、B 70-90%、C 90-97%、D 末尾 3%。
+// 两个维度都是名次口径，因此共用一套比例。
+var ratingPercentilesDefault = map[RatingDimension]RatingPercentiles{
+	RatingDimensionDeepSwe:        {EX: 3, SSS: 10, SS: 25, S: 45, A: 70, B: 90, C: 97},
+	RatingDimensionAAIntelligence: {EX: 3, SSS: 10, SS: 25, S: 45, A: 70, B: 90, C: 97},
+}
+
+// modelRatingPercentiles 当前各维度分档比例，由 ReloadModelRatingPercentiles 加载。
+var modelRatingPercentiles = cloneRatingPercentiles(ratingPercentilesDefault)
+
+func cloneRatingPercentiles(src map[RatingDimension]RatingPercentiles) map[RatingDimension]RatingPercentiles {
+	out := make(map[RatingDimension]RatingPercentiles, len(src))
+	for dim, p := range src {
+		out[dim] = p
 	}
 	return out
 }
 
-// RatingThresholdsFor 返回指定维度的当前阈值；未知维度回落到 DeepSWE 默认值。
-func RatingThresholdsFor(dim RatingDimension) RatingThresholds {
-	if t, ok := modelRatingThresholds[dim]; ok {
-		return t
+// RatingPercentilesFor 返回指定维度的分档比例；未知维度回落到 DeepSWE 默认值。
+func RatingPercentilesFor(dim RatingDimension) RatingPercentiles {
+	if p, ok := modelRatingPercentiles[dim]; ok {
+		return p
 	}
-	return ratingThresholdsDefault[RatingDimensionDeepSwe]
+	return ratingPercentilesDefault[RatingDimensionDeepSwe]
 }
 
-// MapScoreToRatingWith 按给定阈值把分数映射为稀有度档位。
-func MapScoreToRatingWith(score float64, t RatingThresholds) string {
+// RatingGradeForPercentile 把「从上往下累计的百分比」(0 为最强) 映射为档位。
+func RatingGradeForPercentile(percentile float64, p RatingPercentiles) string {
 	switch {
-	case score >= t.UR:
-		return "UR"
-	case score >= t.SSR:
-		return "SSR"
-	case score >= t.SR:
-		return "SR"
-	case score >= t.R:
-		return "R"
+	case percentile < p.EX:
+		return "EX"
+	case percentile < p.SSS:
+		return "SSS"
+	case percentile < p.SS:
+		return "SS"
+	case percentile < p.S:
+		return "S"
+	case percentile < p.A:
+		return "A"
+	case percentile < p.B:
+		return "B"
+	case percentile < p.C:
+		return "C"
 	default:
-		return "N"
+		return "D"
 	}
 }
 
-// MapScoreToRating 将 DeepSWE Pass@1 分数映射为稀有度档位（分数为百分比数值，如 70 表示 70%）。
-func MapScoreToRating(score float64) string {
-	return MapScoreToRatingWith(score, RatingThresholdsFor(RatingDimensionDeepSwe))
-}
-
-// SetModelRatingThresholds 覆盖全部维度的阈值并落库。非法阈值被忽略。
-func SetModelRatingThresholds(next map[RatingDimension]RatingThresholds) error {
-	merged := cloneRatingThresholds(modelRatingThresholds)
-	for dim, t := range next {
-		if !t.Valid() {
+// PercentileRanks 把「名字 -> 分数」换算成「名字 -> 名次百分比」。
+// 百分比是严格高于该分数的模型占比（0 表示全榜第一），同分模型名次相同，
+// 因此档位不会因为并列分数被随机拆开。
+func PercentileRanks(scores map[string]float64) map[string]float64 {
+	total := len(scores)
+	if total == 0 {
+		return map[string]float64{}
+	}
+	values := make([]float64, 0, total)
+	for _, score := range scores {
+		values = append(values, score)
+	}
+	slices.SortFunc(values, func(a, b float64) int {
+		switch {
+		case a > b:
+			return -1
+		case a < b:
+			return 1
+		default:
+			return 0
+		}
+	})
+	// 每个分值的名次 = 严格高于它的模型数。
+	rankOf := make(map[float64]float64, total)
+	for i, value := range values {
+		if _, done := rankOf[value]; done {
 			continue
 		}
-		merged[dim] = t
+		rankOf[value] = float64(i) / float64(total) * 100
 	}
-	encoded, err := common.Marshal(map[RatingDimension]RatingThresholds(merged))
+	ranks := make(map[string]float64, total)
+	for name, score := range scores {
+		ranks[name] = rankOf[score]
+	}
+	return ranks
+}
+
+// MapScoreToRatingWith 按给定分档比例把「名字 -> 分数」映射为档位。
+func MapScoreToRatingWith(scores map[string]float64, p RatingPercentiles) map[string]string {
+	ranks := PercentileRanks(scores)
+	grades := make(map[string]string, len(scores))
+	for name, percentile := range ranks {
+		grades[name] = RatingGradeForPercentile(percentile, p)
+	}
+	return grades
+}
+
+// SetModelRatingPercentiles 覆盖全部维度的分档比例并落库。非法取值被忽略。
+func SetModelRatingPercentiles(next map[RatingDimension]RatingPercentiles) error {
+	merged := cloneRatingPercentiles(modelRatingPercentiles)
+	for dim, p := range next {
+		if !p.Valid() {
+			continue
+		}
+		merged[dim] = p
+	}
+	encoded, err := common.Marshal(map[RatingDimension]RatingPercentiles(merged))
 	if err != nil {
 		return err
 	}
 	if err := UpdateOption(common.OptionKeyModelRatingThresholds, string(encoded)); err != nil {
 		return err
 	}
-	modelRatingThresholds = merged
+	modelRatingPercentiles = merged
 	return nil
 }
 
-// ReloadModelRatingThresholds 从选项表重新加载全部维度的阈值。
-// 新键缺失时回退到默认值，并把旧的 GachaRatingThresholds 作为 DeepSWE 维度的
-// 初值读取一次，之后只认新键，避免两个数据源长期并存。
-func ReloadModelRatingThresholds() {
+// ReloadModelRatingPercentiles 从选项表重新加载全部维度的分档比例。
+// 旧版本存的是绝对分数阈值（ur/ssr/sr/r），语义已变，这里一律忽略并回落到
+// 默认比例，避免把分数当成百分比读进来把全部分档压到 D。
+func ReloadModelRatingPercentiles() {
 	common.OptionMapRWMutex.RLock()
 	raw, hasNew := common.OptionMap[common.OptionKeyModelRatingThresholds]
-	legacy, hasLegacy := common.OptionMap[common.OptionKeyGachaRatingThresholds]
 	common.OptionMapRWMutex.RUnlock()
 
-	loaded := cloneRatingThresholds(ratingThresholdsDefault)
+	loaded := cloneRatingPercentiles(ratingPercentilesDefault)
 	if hasNew && raw != "" {
-		var stored map[RatingDimension]RatingThresholds
+		var stored map[RatingDimension]RatingPercentiles
 		if err := common.Unmarshal([]byte(raw), &stored); err == nil {
-			for dim, t := range stored {
-				if _, known := loaded[dim]; known && t.Valid() {
-					loaded[dim] = t
+			for dim, p := range stored {
+				if _, known := loaded[dim]; known && p.Valid() {
+					loaded[dim] = p
 				}
 			}
-			modelRatingThresholds = loaded
+			modelRatingPercentiles = loaded
 			return
 		}
 	}
-	if !hasNew && hasLegacy && legacy != "" {
-		var t RatingThresholds
-		if err := common.Unmarshal([]byte(legacy), &t); err == nil && t.Valid() {
-			loaded[RatingDimensionDeepSwe] = t
-		}
-	}
-	modelRatingThresholds = loaded
+	modelRatingPercentiles = loaded
 }
 
 // ModelSquareSortKeys 模型广场可选的排序方式，取值与前端 SORT_OPTIONS 一致。

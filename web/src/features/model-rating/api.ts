@@ -105,7 +105,16 @@ export async function updateRatingThresholds(
     success: boolean
     message?: string
     data?: { retiered: number }
-  }>('/api/admin/model-rating/thresholds', { dimension, ...thresholds })
+  }>('/api/admin/model-rating/thresholds', {
+    dimension,
+    ex: thresholds.ex,
+    sss: thresholds.sss,
+    ss: thresholds.ss,
+    s: thresholds.s,
+    a: thresholds.a,
+    b: thresholds.b,
+    c: thresholds.c,
+  })
   requireServerSuccess(res.data)
   return res.data?.data?.retiered ?? 0
 }

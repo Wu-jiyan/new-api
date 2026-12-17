@@ -46,10 +46,10 @@ function scoredModel(overrides: Partial<PricingModel> = {}): PricingModel {
     completion_ratio: 3,
     enable_groups: ['default'],
     group_ratio: { default: 1 },
-    rating: 'R',
+    rating: 'A',
     rating_score: 62,
     aa_intelligence_score: 58,
-    aa_intelligence_rating: 'N',
+    aa_intelligence_rating: 'C',
     aa_source: 'artificialanalysis',
     ...overrides,
   }
@@ -127,9 +127,9 @@ describe('model score row', () => {
   it('colours each score by its own tier and greys the inactive labels', () => {
     render(<ModelScores model={scoredModel()} dimension='aa_intelligence' />)
 
-    // 上色落在分数上：R 蓝、N 灰
+    // 上色落在分数上：A 蓝、C 锌灰
     expect(dimension('DeepSWE').score).toHaveClass('text-blue-600')
-    expect(dimension('AA Intelligence').score).toHaveClass('text-slate-600')
+    expect(dimension('AA Intelligence').score).toHaveClass('text-zinc-600')
 
     // 维度名只用正文色/弱化色区分当前维度，不参与档位配色
     expect(dimension('AA Intelligence').dt).toHaveClass('text-foreground')
@@ -157,8 +157,8 @@ describe('model score row', () => {
     // 卡片标题旁的档位角标保留；分数行本身保持纯文字，不给每格再加角标
     const scoreRow = document.querySelector('dl')
     if (!scoreRow) throw new Error('Missing score row')
-    expect(within(scoreRow).queryByText('R')).toBeNull()
-    expect(within(scoreRow).queryByText('N')).toBeNull()
+    expect(within(scoreRow).queryByText('A')).toBeNull()
+    expect(within(scoreRow).queryByText('C')).toBeNull()
     // 分数行是纯文本，没有任何可点击元素
     expect(within(scoreRow).queryAllByRole('button')).toHaveLength(0)
   })
@@ -191,13 +191,13 @@ describe('model detail header', () => {
       </QueryClientProvider>
     )
 
-    // 标题旁的角标跟随当前维度：AA 综合是 N，DeepSWE 是 R
+    // 标题旁的角标跟随当前维度：AA 综合是 C，DeepSWE 是 A
     const header = document.querySelector('header')
     if (!header) throw new Error('Missing model header')
     // 标题行是第一层 div；分数行 <dl> 是它的兄弟节点，各自的角标互不影响
     const titleRow = header.querySelector('div')
     if (!titleRow) throw new Error('Missing model title row')
-    expect(within(titleRow).getByText('N')).toBeVisible()
+    expect(within(titleRow).getByText('C')).toBeVisible()
 
     rerender(
       <QueryClientProvider client={queryClient}>
@@ -215,7 +215,7 @@ describe('model detail header', () => {
       </QueryClientProvider>
     )
 
-    expect(within(titleRow).getByText('R')).toBeVisible()
-    expect(within(titleRow).queryByText('N')).toBeNull()
+    expect(within(titleRow).getByText('A')).toBeVisible()
+    expect(within(titleRow).queryByText('C')).toBeNull()
   })
 })

@@ -333,7 +333,8 @@ const PRICE_SORTS: Partial<
 }
 
 /**
- * Filter models by rating tier (N / R / SR / SSR / UR) on the selected dimension
+ * Filter models by grade (D / C / B / A / S / SS / SSS / EX) on the selected
+ * dimension
  */
 export function filterByRating(
   models: PricingModel[],

@@ -1,21 +1,31 @@
 export type RatingDimension = 'deepswe' | 'aa_intelligence'
 
+/**
+ * 单个维度的档位分档比例，数值是「从上往下累计」的百分比：EX 前 3% 表示
+ * 名次百分比小于 3 的模型是 EX，SSS 10 表示随后的 3%–10% 是 SSS，依此类推。
+ * 必须严格递增且最后一个小于 100，与后端 RatingPercentiles.Valid 一致。
+ */
 export interface RatingThresholds {
-  ur: number
-  ssr: number
-  sr: number
-  r: number
+  ex: number
+  sss: number
+  ss: number
+  s: number
+  a: number
+  b: number
+  c: number
 }
 
 export interface ModelRatingItem {
   id: number
   model_name: string
-  /** DeepSWE 维度：档位与分数（档位入库，由分数按阈值推导） */
+  /** DeepSWE 维度：档位与分数（档位由分数在全榜的名次百分比推导后入库） */
   rating?: string
   rating_score?: number
   rating_source?: string
   /** Artificial Analysis 综合指数分数 */
   aa_intelligence_score?: number
+  /** AA 维度的档位。后端只在读取时推导，列表接口当前不返回该字段。 */
+  aa_intelligence_rating?: string
   aa_source?: string
 }
 

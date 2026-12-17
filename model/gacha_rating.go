@@ -119,21 +119,29 @@ func ApplyDeepSweScoresDetailed(scores map[string]float64) (*GachaRatingSyncResu
 			res.Unmatched++
 			continue
 		}
-		rating := MapScoreToRating(score)
-		if m.Rating == rating && m.RatingScore == score && m.RatingSource == "deepswe" {
+		if m.RatingScore == score && m.RatingSource == "deepswe" {
 			res.Unchanged++
 			continue
 		}
 		if err := DB.Model(&Model{}).Where("id = ?", m.Id).
 			Updates(map[string]interface{}{
-				"rating":        rating,
 				"rating_score":  score,
 				"rating_source": "deepswe",
 			}).Error; err != nil {
 			return res, err
 		}
 		res.Updated++
-		res.UpdatedModels = append(res.UpdatedModels, GachaRatingSyncItem{ModelName: m.ModelName, Rating: rating, Score: score})
+		res.UpdatedModels = append(res.UpdatedModels, GachaRatingSyncItem{ModelName: m.ModelName, Score: score})
+	}
+	// 档位由全体名次决定，写完分数统一重算一次，避免逐个模型按绝对阈值分级。
+	if _, err := RetierModelRatingsByPercentile(); err != nil {
+		return res, err
+	}
+	for i := range res.UpdatedModels {
+		var stored Model
+		if err := DB.Select("rating").Where("model_name = ?", res.UpdatedModels[i].ModelName).First(&stored).Error; err == nil {
+			res.UpdatedModels[i].Rating = stored.Rating
+		}
 	}
 	return res, nil
 }
@@ -213,18 +221,28 @@ func UpdateModelRating(id int, rating string, score float64, source string) erro
 		}).Error
 }
 
-// RetierGachaRatingsByScore 按当前 DeepSWE 阈值重算所有已记录分数的模型档位。
-// 档位只由分数决定，评分来源（manual/deepswe）保持不变。
-// 返回档位发生变化的模型数。
-func RetierGachaRatingsByScore() (int64, error) {
+// RetierModelRatingsByPercentile 按当前分档比例重算所有已记录 DeepSWE 分数的
+// 模型档位。档位只由分数在全体已评分模型中的名次决定，评分来源
+// （manual/deepswe）保持不变。同名模型（多分组）取最高分参与排名。
+// 返回档位发生变化的行数。
+func RetierModelRatingsByPercentile() (int64, error) {
 	var models []*Model
 	if err := DB.Where("rating_score > 0").Find(&models).Error; err != nil {
 		return 0, err
 	}
-	thresholds := RatingThresholdsFor(RatingDimensionDeepSwe)
+	best := make(map[string]float64, len(models))
+	for _, m := range models {
+		if old, ok := best[m.ModelName]; !ok || m.RatingScore > old {
+			best[m.ModelName] = m.RatingScore
+		}
+	}
+	grades := MapScoreToRatingWith(best, RatingPercentilesFor(RatingDimensionDeepSwe))
 	var changed int64
 	for _, m := range models {
-		rating := MapScoreToRatingWith(m.RatingScore, thresholds)
+		rating, ok := grades[m.ModelName]
+		if !ok {
+			continue
+		}
 		if m.Rating == rating {
 			continue
 		}

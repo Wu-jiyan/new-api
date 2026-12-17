@@ -13,11 +13,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ratingThresholdsResponse 每个评分维度各自的档位阈值。
-func ratingThresholdsResponse() map[model.RatingDimension]model.RatingThresholds {
-	out := make(map[model.RatingDimension]model.RatingThresholds, len(model.RatingDimensions))
+// ratingThresholdsResponse 每个评分维度各自的分档比例。
+func ratingThresholdsResponse() map[model.RatingDimension]model.RatingPercentiles {
+	out := make(map[model.RatingDimension]model.RatingPercentiles, len(model.RatingDimensions))
 	for _, dim := range model.RatingDimensions {
-		out[dim] = model.RatingThresholdsFor(dim)
+		out[dim] = model.RatingPercentilesFor(dim)
 	}
 	return out
 }
@@ -65,9 +65,26 @@ func AdminListModelRatings(c *gin.Context) {
 	}
 	lastSync, syncCount := service.GetGachaRatingSyncStatus()
 	aaLastSync, aaSyncCount, aaKeyConfigured, aaLastError := service.AARatingSyncStatus()
+	// AA 档位不入库，按该维度名次实时推导；管理端要看到它就必须在这里算一次。
+	// 名次的分母是全部已评 AA 分数的可见模型，与模型广场的算法一致。
+	aaScores := make(map[string]float64, len(visible))
+	for _, m := range visible {
+		if m.AAIntelligenceScore > 0 {
+			aaScores[m.ModelName] = m.AAIntelligenceScore
+		}
+	}
+	aaGrades := model.MapScoreToRatingWith(aaScores, model.RatingPercentilesFor(model.RatingDimensionAAIntelligence))
+	type ratingRow struct {
+		*model.Model
+		AAIntelligenceRating string `json:"aa_intelligence_rating,omitempty"`
+	}
+	rows := make([]ratingRow, 0, len(models))
+	for _, m := range models {
+		rows = append(rows, ratingRow{Model: m, AAIntelligenceRating: aaGrades[m.ModelName]})
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success":    true,
-		"data":       models,
+		"data":       rows,
 		"total":      total,
 		"thresholds": ratingThresholdsResponse(),
 		"deepswe": gin.H{
@@ -114,10 +131,19 @@ func AdminSetModelRating(c *gin.Context) {
 		}})
 		return
 	}
-	rating := model.MapScoreToRating(req.RatingScore)
-	if err := model.UpdateModelRating(id, rating, req.RatingScore, "manual"); err != nil {
+	// 先写分数与来源，档位由全体名次统一重算，单个模型不再按绝对分数定档。
+	if err := model.UpdateModelRating(id, "", req.RatingScore, "manual"); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return
+	}
+	if _, err := model.RetierModelRatingsByPercentile(); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	var stored model.Model
+	rating := ""
+	if err := model.DB.Select("rating").First(&stored, id).Error; err == nil {
+		rating = stored.Rating
 	}
 	model.RefreshPricing()
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
@@ -224,10 +250,13 @@ func AdminSyncAARatings(c *gin.Context) {
 func AdminUpdateModelRatingThresholds(c *gin.Context) {
 	var req struct {
 		Dimension model.RatingDimension `json:"dimension" binding:"required"`
-		UR        float64               `json:"ur"`
-		SSR       float64               `json:"ssr"`
-		SR        float64               `json:"sr"`
-		R         float64               `json:"r"`
+		EX        float64               `json:"ex"`
+		SSS       float64               `json:"sss"`
+		SS        float64               `json:"ss"`
+		S         float64               `json:"s"`
+		A         float64               `json:"a"`
+		B         float64               `json:"b"`
+		C         float64               `json:"c"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
@@ -237,18 +266,18 @@ func AdminUpdateModelRatingThresholds(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "未知评分维度"})
 		return
 	}
-	next := model.RatingThresholds{UR: req.UR, SSR: req.SSR, SR: req.SR, R: req.R}
+	next := model.RatingPercentiles{EX: req.EX, SSS: req.SSS, SS: req.SS, S: req.S, A: req.A, B: req.B, C: req.C}
 	if !next.Valid() {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "阈值必须满足 UR>SSR>SR>R>=0"})
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "分档比例必须严格递增且落在 0-100 之间"})
 		return
 	}
-	if err := model.SetModelRatingThresholds(map[model.RatingDimension]model.RatingThresholds{req.Dimension: next}); err != nil {
+	if err := model.SetModelRatingPercentiles(map[model.RatingDimension]model.RatingPercentiles{req.Dimension: next}); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return
 	}
 	var retiered int64
 	if req.Dimension == model.RatingDimensionDeepSwe {
-		n, err := model.RetierGachaRatingsByScore()
+		n, err := model.RetierModelRatingsByPercentile()
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 			return

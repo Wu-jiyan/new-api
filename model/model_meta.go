@@ -47,7 +47,7 @@ type Model struct {
 	UpdatedTime        int64          `json:"updated_time" gorm:"bigint"`
 	DeletedAt          gorm.DeletedAt `json:"-" gorm:"index;uniqueIndex:uk_model_name_delete_at,priority:2"`
 
-	Rating       string  `json:"rating,omitempty" gorm:"size:16;default:''"`        // 稀有度档位 N / R / SR / SSR / UR，空 = 未分级（DeepSWE 维度）
+	Rating       string  `json:"rating,omitempty" gorm:"size:16;default:''"`        // 档位 D / C / B / A / S / SS / SSS / EX（按名次给出），空 = 未分级（DeepSWE 维度）
 	RatingScore  float64 `json:"rating_score,omitempty" gorm:"default:0"`           // DeepSWE Pass@1 分数
 	RatingSource string  `json:"rating_source,omitempty" gorm:"size:32;default:''"` // 来源：deepswe / manual
 

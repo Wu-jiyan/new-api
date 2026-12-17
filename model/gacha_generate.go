@@ -87,7 +87,7 @@ func GenerateGachaEntries(poolId int, req *GenerateGachaEntryReq, apply bool) (*
 	}
 	ratingByName := map[string]string{}
 	for _, m := range ms {
-		ratingByName[m.ModelName] = m.Rating
+		ratingByName[m.ModelName] = GachaRarityForGrade(m.Rating)
 		if ratingByName[m.ModelName] == "" {
 			ratingByName[m.ModelName] = "N"
 		}

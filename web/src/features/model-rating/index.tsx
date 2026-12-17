@@ -9,9 +9,22 @@ import { listModelRatings } from './api'
 import { DimensionTab } from './components/dimension-tab'
 import { SettingsTab } from './components/settings-tab'
 import { DIMENSION_META, RATING_DIMENSIONS } from './constants'
-import type { ModelRatingItem, RatingDimension } from './types'
+import type {
+  ModelRatingItem,
+  RatingDimension,
+  RatingThresholds,
+} from './types'
 
-const EMPTY_THRESHOLDS = { ur: 65, ssr: 55, sr: 45, r: 30 }
+/** 与后端 ratingPercentilesDefault 一致，只在对接口返回前占位。 */
+const EMPTY_THRESHOLDS: RatingThresholds = {
+  ex: 3,
+  sss: 10,
+  ss: 25,
+  s: 45,
+  a: 70,
+  b: 90,
+  c: 97,
+}
 
 export default function ModelRatingPage() {
   const { t } = useTranslation()
@@ -21,7 +34,7 @@ export default function ModelRatingPage() {
   const [items, setItems] = useState<ModelRatingItem[]>([])
   const [total, setTotal] = useState(0)
   const [thresholds, setThresholds] = useState<
-    Partial<Record<RatingDimension, typeof EMPTY_THRESHOLDS>>
+    Partial<Record<RatingDimension, RatingThresholds>>
   >({})
   const [deepsweSync, setDeepSweSync] = useState({
     last_sync_at: 0,

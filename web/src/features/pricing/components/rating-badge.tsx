@@ -1,34 +1,32 @@
+import {
+  isModelGrade,
+  MODEL_GRADE_FALLBACK_BADGE,
+  MODEL_GRADE_STYLES,
+} from '@/features/model-rating/grades'
 import { cn } from '@/lib/utils'
 
-const RATING_STYLES: Record<string, { label: string; className: string }> = {
-  N: { label: 'N', className: 'bg-slate-400 text-white' },
-  R: { label: 'R', className: 'bg-blue-500 text-white' },
-  SR: { label: 'SR', className: 'bg-purple-500 text-white' },
-  SSR: { label: 'SSR', className: 'bg-amber-500 text-white' },
-  UR: {
-    label: 'UR',
-    className: 'bg-pink-500 text-white shadow-[0_0_12px_rgba(236,72,153,0.8)]',
-  },
-}
-
-export function RatingBadge({
-  rating,
-  className,
-}: {
-  rating?: string
-  className?: string
-}) {
-  if (!rating || !RATING_STYLES[rating]) return null
-  const style = RATING_STYLES[rating]
+/**
+ * 模型档位角标（D / C / B / A / S / SS / SSS / EX）。配色取自
+ * features/model-rating/grades，全站唯一来源。
+ *
+ * 后端返回未知档位时按中性角标显示原字母，而不是渲染成空白：空白会让读者以为
+ * 这个模型「没有档位」，实际上只是前端不认识这个值。
+ */
+export function RatingBadge(props: { rating?: string; className?: string }) {
+  const rating = props.rating?.trim()
+  if (!rating) return null
+  const badge = isModelGrade(rating)
+    ? MODEL_GRADE_STYLES[rating].badge
+    : MODEL_GRADE_FALLBACK_BADGE
   return (
     <span
       className={cn(
         'rounded px-1.5 py-0.5 text-[10px] font-bold leading-none',
-        style.className,
-        className
+        badge,
+        props.className
       )}
     >
-      {style.label}
+      {rating}
     </span>
   )
 }
