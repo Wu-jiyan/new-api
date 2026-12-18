@@ -99,6 +99,10 @@ type NewAPIError struct {
 	errorCode      ErrorCode
 	StatusCode     int
 	Metadata       json.RawMessage
+	// ClientLanguage is the language the caller stated for this request, used
+	// only when a masked client message must be localized. It never reaches a
+	// response body.
+	ClientLanguage string `json:"-"`
 }
 
 // Unwrap enables errors.Is / errors.As to work with NewAPIError by exposing the underlying error.
@@ -182,6 +186,43 @@ func (e *NewAPIError) SetMessage(message string) {
 	e.Err = errors.New(message)
 }
 
+// clientErrorMessageResolver decides what a client sees instead of the
+// upstream text. Returning ("", false) keeps the original message.
+var clientErrorMessageResolver func(e *NewAPIError) (string, bool)
+
+// SetClientErrorMessageResolver installs the policy that may replace the
+// client-visible message of an upstream error. Passing nil restores
+// pass-through.
+func SetClientErrorMessageResolver(resolver func(e *NewAPIError) (string, bool)) {
+	clientErrorMessageResolver = resolver
+}
+
+// IsUpstreamError reports whether the error originates from an upstream
+// service rather than from this gateway. Locally produced errors (invalid
+// request, insufficient quota, model not found) keep their own explanations.
+func IsUpstreamError(e *NewAPIError) bool {
+	if e == nil {
+		return false
+	}
+	if e.errorType == ErrorTypeUpstreamError {
+		return true
+	}
+	switch e.RelayError.(type) {
+	case OpenAIError, *OpenAIError, ClaudeError, *ClaudeError:
+		return true
+	}
+	return IsChannelError(e)
+}
+
+// applyClientErrorMessage returns the replacement message for an upstream
+// error, or ("", false) when the upstream text should be kept.
+func applyClientErrorMessage(e *NewAPIError) (string, bool) {
+	if e == nil || clientErrorMessageResolver == nil {
+		return "", false
+	}
+	return clientErrorMessageResolver(e)
+}
+
 // ToOpenAIError masks the upstream addresses in the message; pass those of the
 // channel that produced the error, or none when no channel did.
 func (e *NewAPIError) ToOpenAIError(upstreamURLs ...string) OpenAIError {
@@ -210,6 +251,11 @@ func (e *NewAPIError) ToOpenAIError(upstreamURLs ...string) OpenAIError {
 	}
 	if e.errorCode != ErrorCodeCountTokenFailed {
 		result.Message = kitutil.MaskSensitiveInfo(result.Message, upstreamURLs...)
+	}
+	if masked, ok := applyClientErrorMessage(e); ok {
+		// 只替换说明文字：状态码与错误类型保持原样，重试判定、成功率统计
+		// 都依赖它们。
+		result.Message = masked
 	}
 	if result.Message == "" {
 		result.Message = string(e.errorType)
@@ -240,6 +286,9 @@ func (e *NewAPIError) ToClaudeError(upstreamURLs ...string) ClaudeError {
 	}
 	if e.errorCode != ErrorCodeCountTokenFailed {
 		result.Message = kitutil.MaskSensitiveInfo(result.Message, upstreamURLs...)
+	}
+	if masked, ok := applyClientErrorMessage(e); ok {
+		result.Message = masked
 	}
 	if result.Message == "" {
 		result.Message = string(e.errorType)

@@ -390,6 +390,9 @@ func InitResources() error {
 	// 加载模型广场筛选侧栏折叠配置（依赖 OptionMap）
 	model.ReloadModelSquareFilter()
 
+	// 安装「上游报错是否透传」的响应策略（依赖 OptionMap 里的运营开关）
+	service.InstallClientErrorMessageResolver()
+
 	// 加载角色系统阶段阈值（依赖 OptionMap）
 	model.ReloadCharacterStageThresholds()
 

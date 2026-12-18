@@ -100,3 +100,9 @@ channel.upstream_update_failed_channels: "Failed channel IDs (showing {{.Shown}}
 channel.upstream_update_more_omitted: " ({{.Count}} more omitted)"
 
 channel.notify_scheduled_subject: "Channel \"{{.Name}}\" (#{{.Id}}) plugin notification"
+relay.upstream_error_bad_request: "The upstream service rejected this request (HTTP {{.Status}}). Check the request parameters and try again."
+relay.upstream_error_unauthorized: "The upstream service rejected the credentials (HTTP {{.Status}}). Please contact the site administrator."
+relay.upstream_error_not_found: "The requested model or resource is unavailable upstream (HTTP {{.Status}})."
+relay.upstream_error_rate_limited: "The upstream service is temporarily rate limited (HTTP {{.Status}}). Please retry later."
+relay.upstream_error_unavailable: "The upstream service is temporarily unavailable (HTTP {{.Status}}). Please retry later."
+relay.upstream_error_generic: "The upstream service returned an error (HTTP {{.Status}}). Please retry later."

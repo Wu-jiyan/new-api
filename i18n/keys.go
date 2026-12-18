@@ -22,6 +22,14 @@ const (
 	MsgRateLimitReached      = "rate_limit.reached"
 	MsgRateLimitTotalReached = "rate_limit.total_reached"
 
+	// 上游报错不透传时，客户端看到的固定说明（按 HTTP 状态分类）。
+	MsgUpstreamErrorBadRequest   = "relay.upstream_error_bad_request"
+	MsgUpstreamErrorUnauthorized = "relay.upstream_error_unauthorized"
+	MsgUpstreamErrorNotFound     = "relay.upstream_error_not_found"
+	MsgUpstreamErrorRateLimited  = "relay.upstream_error_rate_limited"
+	MsgUpstreamErrorUnavailable  = "relay.upstream_error_unavailable"
+	MsgUpstreamErrorGeneric      = "relay.upstream_error_generic"
+
 	MsgConcurrencyLimitReached = "rate_limit.concurrency_reached"
 
 	MsgDistributorInvalidRequest               = "distributor.invalid_request"

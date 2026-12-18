@@ -330,6 +330,9 @@ func validateOptionValue(key string, value string) error {
 		}
 		return validateReferralGroupNames(value)
 	}
+	if key == operation_setting.RelayErrorPassthroughOptionKey {
+		return operation_setting.ValidateRelayErrorPassthrough(value)
+	}
 	if key == "MaxTokenAutoGroups" {
 		return setting.ValidateMaxTokenAutoGroups(value)
 	}

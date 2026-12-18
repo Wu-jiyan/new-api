@@ -27,6 +27,7 @@ import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
 import { ConversationArchiveSection } from './conversation-archive-section'
 import { RankingDisplaySection } from './ranking-display-section'
+import { RelayErrorSection } from './relay-error-section'
 
 const OPERATIONS_SECTIONS = [
   {
@@ -177,6 +178,18 @@ const OPERATIONS_SECTIONS = [
             settings['performance_setting.monitor_memory_threshold'] ?? 90,
           'performance_setting.monitor_disk_threshold':
             settings['performance_setting.monitor_disk_threshold'] ?? 95,
+        }}
+      />
+    ),
+  },
+  {
+    id: 'relay-error',
+    titleKey: 'Upstream error pass-through',
+    build: (settings: OperationsSettings) => (
+      <RelayErrorSection
+        defaultValues={{
+          passthroughUpstreamError:
+            settings['relay_error_setting.passthrough_upstream_error'] ?? true,
         }}
       />
     ),

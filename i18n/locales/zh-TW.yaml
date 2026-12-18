@@ -101,3 +101,9 @@ channel.upstream_update_failed_channels: "失敗管道 ID（顯示 {{.Shown}}/{{
 channel.upstream_update_more_omitted: "（其餘 {{.Count}} 個已省略）"
 
 channel.notify_scheduled_subject: "渠道「{{.Name}}」(#{{.Id}}) 外掛通知"
+relay.upstream_error_bad_request: "上游服務拒絕了本次請求（HTTP {{.Status}}）。請檢查請求參數後重試。"
+relay.upstream_error_unauthorized: "上游服務拒絕了憑證（HTTP {{.Status}}）。請聯絡站點管理員。"
+relay.upstream_error_not_found: "請求的模型或資源在服務端不可用（HTTP {{.Status}}）。"
+relay.upstream_error_rate_limited: "上游服務暫時限流（HTTP {{.Status}}）。請稍後重試。"
+relay.upstream_error_unavailable: "上游服務暫時不可用（HTTP {{.Status}}）。請稍後重試。"
+relay.upstream_error_generic: "上游服務傳回錯誤（HTTP {{.Status}}）。請稍後重試。"
