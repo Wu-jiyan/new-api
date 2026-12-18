@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 
@@ -35,6 +36,11 @@ func ApplyReasoning(ctx context.Context, req *dto.ClaudeRequest, info convmeta.M
 	// accounting metadata, but do not run the capability renderer or rewrite
 	// provider-native controls.
 	if !crossProtocol && source.IsEmpty() && suffix.IsEmpty() {
+		// 上游只认标准强度档位；Claude Code 的 UltraCode 是界面标签，必须先
+		// 折算成 xhigh，否则原生通道会把标签原样发给上游并被 400 拒掉。
+		if err := rewriteClaudeEffortAlias(req); err != nil {
+			return err
+		}
 		if info != nil {
 			effort := reasoning.NormalizeClaudeEffortLabel(req.GetEfforts())
 			if effort == "" && req.Thinking != nil {
@@ -195,5 +201,60 @@ func ApplyReasoning(ctx context.Context, req *dto.ClaudeRequest, info convmeta.M
 	if info != nil && rendered.EffectiveEffort != "" {
 		info.SetReasoningEffort(string(rendered.EffectiveEffort))
 	}
+	return nil
+}
+
+// rewriteClaudeEffortAlias 把请求里 Claude Code 的界面标签（UltraCode）折算
+// 成它实际请求的强度。原生 Claude 通道原本逐字节透传请求体，但上游只接受
+// 标准档位，带标签的请求会被上游以 400 拒掉，所以这里必须落盘改写。
+// 请求体与每条消息上的 output_config 都要处理：客户端会把每轮强度写在
+// 消息级 output_config 里，历史轮次同样会被上游校验。
+func rewriteClaudeEffortAlias(req *dto.ClaudeRequest) error {
+	if req == nil {
+		return nil
+	}
+	if err := rewriteOutputConfigEffortAlias(&req.OutputConfig); err != nil {
+		return err
+	}
+	for i := range req.Messages {
+		if err := rewriteOutputConfigEffortAlias(&req.Messages[i].OutputConfig); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rewriteOutputConfigEffortAlias 只改写 effort 这一个成员，其他成员保持原样。
+func rewriteOutputConfigEffortAlias(raw *json.RawMessage) error {
+	if raw == nil || len(*raw) == 0 || kitutil.GetJsonType(*raw) != "object" {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := kitutil.Unmarshal(*raw, &fields); err != nil {
+		// 结构异常交给后续转换报错，这里不改写也不掩盖。
+		return nil
+	}
+	effortRaw, ok := fields["effort"]
+	if !ok {
+		return nil
+	}
+	var effort string
+	if err := kitutil.Unmarshal(effortRaw, &effort); err != nil {
+		return nil
+	}
+	canonical := reasoning.NormalizeClaudeEffortLabel(effort)
+	if canonical == effort {
+		return nil
+	}
+	encoded, err := kitutil.Marshal(canonical)
+	if err != nil {
+		return fmt.Errorf("failed to marshal Claude effort: %w", err)
+	}
+	fields["effort"] = encoded
+	rewritten, err := kitutil.Marshal(fields)
+	if err != nil {
+		return fmt.Errorf("failed to marshal Claude output_config: %w", err)
+	}
+	*raw = rewritten
 	return nil
 }
