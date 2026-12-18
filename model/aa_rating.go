@@ -28,8 +28,12 @@ const (
 // aaModelAliases 把不跟随 AA 命名习惯的模型名映射到 AA 上的条目。
 // deepseek-flash 是官方"始终最新"的裸名，AA 那边则按快照命名
 // （deepseek-v4-1-flash-1214），两者字面不匹配，靠别名让它跟随最新快照。
+// 另外两个是运营侧的别名模型：qwen3.8-flash 就是 AA 的 qwen3-8-flash-next，
+// space-bunny 就是 minimax-m3-1-flash，字面同样匹配不上。
 var aaModelAliases = map[string][]string{
 	"deepseek-flash": {"deepseek-v4-1-flash"},
+	"qwen3-8-flash":  {"qwen3-8-flash-next"},
+	"space-bunny":    {"minimax-m3-1-flash"},
 }
 
 // aaAliasScores 先按别名取分：别名命中就不再走字面前缀匹配，避免拿到
