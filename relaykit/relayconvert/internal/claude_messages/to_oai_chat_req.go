@@ -50,7 +50,7 @@ func ClaudeMessagesRequestToOpenAIChat(ctx context.Context, claudeRequest dto.Cl
 
 	isOpenRouter := convmeta.OptionsOf(info).OpenRouterDialect
 	if isOpenRouter {
-		if effort := claudeRequest.GetEfforts(); effort != "" {
+		if effort := reasoning.NormalizeClaudeEffortLabel(claudeRequest.GetEfforts()); effort != "" {
 			effortBytes, _ := kitutil.Marshal(effort)
 			openAIRequest.Verbosity = effortBytes
 		}

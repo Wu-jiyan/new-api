@@ -36,7 +36,7 @@ func ApplyReasoning(ctx context.Context, req *dto.ClaudeRequest, info convmeta.M
 	// provider-native controls.
 	if !crossProtocol && source.IsEmpty() && suffix.IsEmpty() {
 		if info != nil {
-			effort := req.GetEfforts()
+			effort := reasoning.NormalizeClaudeEffortLabel(req.GetEfforts())
 			if effort == "" && req.Thinking != nil {
 				switch {
 				case req.Thinking.Type == "disabled":
@@ -81,7 +81,7 @@ func ApplyReasoning(ctx context.Context, req *dto.ClaudeRequest, info convmeta.M
 			intent.Effort = reasoning.EffortHigh
 		}
 	}
-	requestEffort, err := reasoning.ParseEffort(req.GetEfforts())
+	requestEffort, err := reasoning.ParseClaudeEffort(req.GetEfforts())
 	if err != nil {
 		return err
 	}

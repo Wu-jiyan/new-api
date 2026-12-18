@@ -600,7 +600,7 @@ func reasoningEffortFromRequest(request dto.Request) string {
 		}
 	case *dto.ClaudeRequest:
 		if req != nil {
-			effort = req.GetEfforts()
+			effort = kitreasoning.NormalizeClaudeEffortLabel(req.GetEfforts())
 		}
 	case *dto.GeminiChatRequest:
 		if req != nil && req.GenerationConfig.ThinkingConfig != nil {

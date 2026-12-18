@@ -602,7 +602,7 @@ func FromClaude(req *dto.ClaudeRequest) (Intent, []types.ConversionDiagnostic, e
 			return Intent{}, nil, fmt.Errorf("invalid Claude output_config: %w", err)
 		}
 		if output.Effort != "" {
-			effort, err := ParseEffort(output.Effort)
+			effort, err := ParseClaudeEffort(output.Effort)
 			if err != nil {
 				return Intent{}, nil, err
 			}
