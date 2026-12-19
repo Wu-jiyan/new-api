@@ -2,6 +2,7 @@ package helper
 
 import (
 	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -61,7 +62,14 @@ func ResolveImageBillingRequestInput(c *gin.Context, info *relaycommon.RelayInfo
 	if err != nil {
 		return input, err
 	}
-	body := map[string]any{"model": request.Model, "n": count, "size": request.Size, "quality": request.Quality}
+	resolution := ImageBillingResolution(request.Size, request.Quality)
+	body := map[string]any{
+		"model":      request.Model,
+		"n":          count,
+		"size":       request.Size,
+		"quality":    request.Quality,
+		"resolution": resolution,
+	}
 	if request.BillingParameters != nil {
 		body["parameters"] = request.BillingParameters
 	}
@@ -72,6 +80,65 @@ func ResolveImageBillingRequestInput(c *gin.Context, info *relaycommon.RelayInfo
 	input.Body = encoded
 	input.ImageCount = &count
 	return input, nil
+}
+
+// ImageBillingResolution 把图片请求的尺寸/质量折算成计费用的分辨率档位。
+//
+// 上游图像模型按输出分辨率计价，而 OpenAI 兼容请求只有两个标量：size（像素
+// 尺寸）和 quality（low / medium / high / standard）。若不做折算，表达式只能
+// 读到 "1024x1024"，所有请求都会落进最低档，2K/4K 的输出被按 1K 收费。
+//
+// 档位采用 Gemini 图像模型的 1K / 2K / 4K（约 1024² / 2048² / 4096² 像素），
+// 取相邻档位面积的中间值切分：1024x1792 这类竖图仍算 1K，2048x1792 算 2K，
+// 4096x4096 算 4K。quality 显式写成 1K/2K/4K 的兼容客户端优先按它归类。
+func ImageBillingResolution(size string, quality string) string {
+	switch strings.ToLower(strings.TrimSpace(quality)) {
+	case "1k":
+		return "1K"
+	case "2k":
+		return "2K"
+	case "4k":
+		return "4K"
+	}
+	width, height, ok := parseImageSizePixels(size)
+	if !ok {
+		return ""
+	}
+	area := float64(width) * float64(height)
+	switch {
+	case area <= 1536*1536:
+		return "1K"
+	case area <= 3072*3072:
+		return "2K"
+	default:
+		return "4K"
+	}
+}
+
+// parseImageSizePixels 解析 "1024x1024" / "1024*1024" 形式的尺寸。取值是用户
+// 输入，超过 1e6 像素边长视为不可解析，避免乘法溢出。
+func parseImageSizePixels(size string) (int64, int64, bool) {
+	const maxEdge = 1_000_000
+	trimmed := strings.ToLower(strings.TrimSpace(size))
+	if trimmed == "" {
+		return 0, 0, false
+	}
+	left, right, ok := strings.Cut(trimmed, "x")
+	if !ok {
+		left, right, ok = strings.Cut(trimmed, "*")
+	}
+	if !ok {
+		return 0, 0, false
+	}
+	width, err := strconv.ParseInt(strings.TrimSpace(left), 10, 64)
+	if err != nil || width <= 0 || width > maxEdge {
+		return 0, 0, false
+	}
+	height, err := strconv.ParseInt(strings.TrimSpace(right), 10, 64)
+	if err != nil || height <= 0 || height > maxEdge {
+		return 0, 0, false
+	}
+	return width, height, true
 }
 
 func BuildBillingExprRequestInputFromRequest(request dto.Request, headers map[string]string) (billingexpr.RequestInput, error) {

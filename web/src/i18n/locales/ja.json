@@ -6247,6 +6247,7 @@
     "Site Key": "サイトキー",
     "Site URL": "サイト URL",
     "Size {{size}}": "サイズ {{size}}",
+    "Resolution {{resolution}}": "解像度 {{resolution}}",
     "Size:": "サイズ:",
     "sk_xxx or rk_xxx": "sk_xxx または rk_xxx",
     "Skip async task polling delay": "非同期タスクのポーリング遅延をスキップ",

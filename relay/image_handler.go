@@ -249,6 +249,9 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	if len(request.Size) > 0 {
 		logContent = append(logContent, common.NewMessage("Size {{size}}", map[string]any{"size": request.Size}))
 	}
+	if resolution := helper.ImageBillingResolution(request.Size, quality); resolution != "" {
+		logContent = append(logContent, common.NewMessage("Resolution {{resolution}}", map[string]any{"resolution": resolution}))
+	}
 	if len(quality) > 0 {
 		logContent = append(logContent, common.NewMessage("Quality {{quality}}", map[string]any{"quality": quality}))
 	}

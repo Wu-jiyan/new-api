@@ -6247,6 +6247,7 @@
     "Site Key": "Ключ сайта",
     "Site URL": "URL сайта",
     "Size {{size}}": "Размер {{size}}",
+    "Resolution {{resolution}}": "Разрешение {{resolution}}",
     "Size:": "Размер:",
     "sk_xxx or rk_xxx": "sk_xxx или rk_xxx",
     "Skip async task polling delay": "Пропускать задержку опроса асинхронных задач",

@@ -115,6 +115,32 @@ func TestGetAndValidOpenAIImageRequestMultipartStream(t *testing.T) {
 	})
 }
 
+// 图片请求只有 size/quality 两个标量，表达式必须能读到折算后的分辨率档位，
+// 否则 2K/4K 的输出会全部落进最低档。
+func TestImageBillingResolutionBucketsSizeAndQuality(t *testing.T) {
+	for _, tc := range []struct {
+		size    string
+		quality string
+		want    string
+	}{
+		{"1024x1024", "standard", "1K"},
+		{"1024x1792", "standard", "1K"},
+		{"2048x2048", "standard", "2K"},
+		{"2048x1792", "standard", "2K"},
+		{"4096x4096", "", "4K"},
+		// A compatible client may put the resolution label in quality; it wins.
+		{"1024x1024", "4K", "4K"},
+		{"1024x1024", "2k", "2K"},
+		// Unparsable sizes leave the expression on its default branch.
+		{"auto", "", ""},
+		{"", "", ""},
+		{"999999999x1", "", ""},
+		{"1024", "", ""},
+	} {
+		assert.Equal(t, tc.want, ImageBillingResolution(tc.size, tc.quality), "size=%q quality=%q", tc.size, tc.quality)
+	}
+}
+
 // Provider `parameters.n` is still bounded at ingress so a malformed multiplier
 // is a client error, but the billing quantity always follows the top-level n:
 // Ali image requests are served by the alibaba task plugin, which owns the

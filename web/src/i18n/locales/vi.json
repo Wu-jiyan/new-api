@@ -6247,6 +6247,7 @@
     "Site Key": "Khóa trang web",
     "Site URL": "URL trang web",
     "Size {{size}}": "Kích thước {{size}}",
+    "Resolution {{resolution}}": "Độ phân giải {{resolution}}",
     "Size:": "Kích thước:",
     "sk_xxx or rk_xxx": "sk_xxx hoặc rk_xxx",
     "Skip async task polling delay": "Bỏ qua độ trễ thăm dò tác vụ bất đồng bộ",

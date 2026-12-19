@@ -6247,6 +6247,7 @@
     "Site Key": "站點金鑰",
     "Site URL": "網站地址",
     "Size {{size}}": "大小 {{size}}",
+    "Resolution {{resolution}}": "解析度 {{resolution}}",
     "Size:": "大小：",
     "sk_xxx or rk_xxx": "sk_xxx 或 rk_xxx",
     "Skip async task polling delay": "跳過異步任務輪詢延遲",
