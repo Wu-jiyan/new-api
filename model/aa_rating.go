@@ -77,6 +77,12 @@ type AAScores struct {
 // 有的基础版反而占用裸名（deepseek-v4-flash），系统里的模型名通常不带日期。
 var aaCheckpointSuffix = regexp.MustCompile(`-\d{4}$|-\d{8}$`)
 
+// aaStaleClearMinFeed 是「清理陈旧分数」所需的最小抓取规模。AA 的 Intelligence
+// Index 会随版本重排（v5.0.1 升到 v5.1 后同一模型的分会变），榜单也会停止收录
+// 旧模型；这两种情况下库里残留的旧值会和当前值混在一起，出现「新模型分更低」
+// 这种假象。抓取结果过小说明本次是残缺响应，此时不做任何清理。
+const aaStaleClearMinFeed = 50
+
 // aaModelKeys 返回一行 AA 数据可用于匹配的名字，按可靠性排序：
 // slug 最干净（gpt-oss-20b），name 带厂商前缀与推理档位（gpt-oss-20B (high)）。
 // 括号里的推理档位后缀必须剥掉，否则带 (high) 的条目永远匹配不上系统模型名。
@@ -174,10 +180,13 @@ type AASyncItem struct {
 
 // AASyncResult AA 同步结果统计。
 type AASyncResult struct {
-	Updated       int            `json:"updated"`
-	Unchanged     int            `json:"unchanged"`
-	SkippedManual int            `json:"skipped_manual"`
-	Unmatched     int            `json:"unmatched"`
+	Updated       int `json:"updated"`
+	Unchanged     int `json:"unchanged"`
+	SkippedManual int `json:"skipped_manual"`
+	Unmatched     int `json:"unmatched"`
+	// Cleared 是本次清空的陈旧机器分数数量：这些模型上次的分来自 AA，但
+	// 当前榜单已经不再收录它们（或指数换版后没有新分），留着会和新分混排。
+	Cleared       int            `json:"cleared"`
 	MatchedCount  map[string]int `json:"matched_count"`
 	FetchedCount  map[string]int `json:"fetched_count"`
 	UpdatedModels []AASyncItem   `json:"updated_models"`
@@ -197,6 +206,7 @@ func ApplyAAScores(scores *AAScores) (*AASyncResult, error) {
 			string(RatingDimensionAAIntelligence): len(scores.Intelligence),
 		},
 	}
+	matchedIDs := make(map[int]struct{}, len(models))
 	for _, m := range models {
 		if m.AASource == "manual" {
 			res.SkippedManual++
@@ -210,6 +220,7 @@ func ApplyAAScores(scores *AAScores) (*AASyncResult, error) {
 			res.Unmatched++
 			continue
 		}
+		matchedIDs[m.Id] = struct{}{}
 		res.MatchedCount[string(RatingDimensionAAIntelligence)]++
 		if m.AAIntelligenceScore == score && m.AASource == aaSourceRating {
 			res.Unchanged++
@@ -223,6 +234,26 @@ func ApplyAAScores(scores *AAScores) (*AASyncResult, error) {
 		}
 		res.Updated++
 		res.UpdatedModels = append(res.UpdatedModels, AASyncItem{ModelName: m.ModelName, Intelligence: score})
+	}
+	// 榜单已不再收录、但库里还留着 AA 机器分数的模型：清空，避免旧指数版本
+	// 的分与当前分混在一起（例如 GPT-6.2 Astra 的旧 62 让 6.3 的 61 看起来更低）。
+	// 抓取规模过小时整轮跳过，防止一次残缺响应清空大量数据。
+	if len(scores.Intelligence) >= aaStaleClearMinFeed {
+		for _, m := range models {
+			if m.AASource != aaSourceRating || m.AAIntelligenceScore <= 0 {
+				continue
+			}
+			if _, ok := matchedIDs[m.Id]; ok {
+				continue
+			}
+			if err := DB.Model(&Model{}).Where("id = ?", m.Id).Updates(map[string]any{
+				aaScoreColumn: 0,
+				"aa_source":   "",
+			}).Error; err != nil {
+				return res, err
+			}
+			res.Cleared++
+		}
 	}
 	return res, nil
 }

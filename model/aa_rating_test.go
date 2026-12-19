@@ -223,6 +223,49 @@ func TestApplyAAScores(t *testing.T) {
 	require.Equal(t, 2, res.Updated)
 }
 
+// 榜单不再收录、但库里还留着旧分数的模型，必须在一次完整抓取后被清空；
+// 人工分数与残缺抓取都不受影响。
+func TestApplyAAScoresClearsStaleMachineScores(t *testing.T) {
+	require.NoError(t, DB.AutoMigrate(&Model{}, &Option{}))
+	names := []string{"stale-auto-aa", "stale-manual-aa", "fresh-auto-aa"}
+	for _, name := range names {
+		require.NoError(t, DB.Where("model_name = ?", name).Unscoped().Delete(&Model{}).Error)
+		require.NoError(t, DB.Create(&Model{ModelName: name, Status: 1}).Error)
+		t.Cleanup(func() { require.NoError(t, DB.Where("model_name = ?", name).Unscoped().Delete(&Model{}).Error) })
+	}
+	require.NoError(t, DB.Model(&Model{}).Where("model_name = ?", "stale-auto-aa").
+		Updates(map[string]any{"aa_intelligence_score": 62.0, "aa_source": aaSourceRating}).Error)
+	require.NoError(t, DB.Model(&Model{}).Where("model_name = ?", "stale-manual-aa").
+		Updates(map[string]any{"aa_intelligence_score": 55.0, "aa_source": "manual"}).Error)
+
+	// 名单里只提供 fresh-auto-aa，另外两个就是「榜单已不再收录」。
+	big := map[string]float64{"fresh-auto-aa": 61}
+	for i := range aaStaleClearMinFeed {
+		big[fmt.Sprintf("filler-%03d", i)] = 10
+	}
+	res, err := ApplyAAScores(&AAScores{Intelligence: big})
+	require.NoError(t, err)
+	require.Equal(t, 1, res.Cleared)
+
+	var stale Model
+	require.NoError(t, DB.Where("model_name = ?", "stale-auto-aa").First(&stale).Error)
+	require.Zero(t, stale.AAIntelligenceScore, "旧机器分数必须清空")
+	require.Empty(t, stale.AASource)
+
+	var manual Model
+	require.NoError(t, DB.Where("model_name = ?", "stale-manual-aa").First(&manual).Error)
+	require.Equal(t, 55.0, manual.AAIntelligenceScore, "人工分数不动")
+
+	var fresh Model
+	require.NoError(t, DB.Where("model_name = ?", "fresh-auto-aa").First(&fresh).Error)
+	require.Equal(t, 61.0, fresh.AAIntelligenceScore)
+
+	// 残缺抓取（数量低于阈值）不得清理任何东西。
+	res, err = ApplyAAScores(&AAScores{Intelligence: map[string]float64{"other-model": 20}})
+	require.NoError(t, err)
+	require.Zero(t, res.Cleared)
+}
+
 func TestModelSquareDefaultsValidation(t *testing.T) {
 	require.NoError(t, DB.AutoMigrate(&Option{}))
 	original := modelSquareDefaults
