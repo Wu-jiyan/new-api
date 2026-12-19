@@ -102,10 +102,7 @@ func getPerfMetricsSummary(c *gin.Context, groups []string) {
 
 	result, err := perfmetrics.QuerySummaryAll(requestPerfHours(c), groups, recentModels...)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
+		common.ApiErrorStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -137,10 +134,7 @@ func GetPerfMetrics(c *gin.Context) {
 		SummaryGroups: resolvePerfSummaryGroups(c.Query("group")),
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
+		common.ApiErrorStatus(c, http.StatusInternalServerError, err)
 		return
 	}
 
