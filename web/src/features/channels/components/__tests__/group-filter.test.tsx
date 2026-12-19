@@ -73,6 +73,7 @@ const imageChannel: Channel = {
     multi_key_mode: 'random',
   },
   settings: '{}',
+  cost_config: '',
 }
 
 beforeEach(() => {

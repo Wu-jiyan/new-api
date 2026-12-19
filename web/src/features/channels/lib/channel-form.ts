@@ -797,6 +797,7 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
   }
   if (formData.request_body_gzip === true) {
     settingObj.request_body_gzip = true
+  }
   if (formData.no_charge_empty_failure === true) {
     settingObj.no_charge_empty_failure = true
   }
