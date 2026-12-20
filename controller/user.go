@@ -295,6 +295,15 @@ func Register(c *gin.Context) {
 	}
 	affCode := user.AffCode // this code is the inviter's code, not the user's own code
 	inviterId, _ := model.GetUserIdByAffCode(affCode)
+	// 推广归因只能靠请求里带的 aff_code：记一行结果，便于区分「前端没带上」
+	// 和「带上了但匹配不到邀请人」这两种完全不同的故障。
+	if inviterId == 0 {
+		if affCode == "" {
+			common.SysLog(fmt.Sprintf("register: no affiliate code, username=%s", user.Username))
+		} else {
+			common.SysLog(fmt.Sprintf("register: affiliate code %q matched no inviter, username=%s", affCode, user.Username))
+		}
+	}
 	cleanUser := model.User{
 		Username:    user.Username,
 		Password:    user.Password,

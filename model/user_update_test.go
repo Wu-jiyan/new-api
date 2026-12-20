@@ -682,3 +682,30 @@ func TestValidateAuthSessionWithTxChecksAccessTokenIdentity(t *testing.T) {
 		})
 	}
 }
+
+// 邀请人数是事实，不能因为站点把奖励额度设为 0 就停止累加；否则邀请面板
+// 永远显示 0 人，用户会以为推广链接失效。
+func TestInsertCountsInviteWhenRewardAmountIsZero(t *testing.T) {
+	setupUserUpdateTestState(t)
+	oldInviter, oldInvitee, oldNewUser := common.QuotaForInviter, common.QuotaForInvitee, common.QuotaForNewUser
+	common.QuotaForInviter, common.QuotaForInvitee, common.QuotaForNewUser = 0, 0, 0
+	t.Cleanup(func() {
+		common.QuotaForInviter, common.QuotaForInvitee, common.QuotaForNewUser = oldInviter, oldInvitee, oldNewUser
+	})
+
+	inviter := User{Username: "aff-inviter", Password: "unused", AffCode: "INV1", Status: common.UserStatusEnabled}
+	require.NoError(t, DB.Create(&inviter).Error)
+
+	// 与 controller.Register 一致：邀请人 id 先写进用户行，Insert 只负责落库和结算奖励。
+	invitee := User{Username: "aff-invitee", Password: "Password123!", InviterId: inviter.Id}
+	require.NoError(t, invitee.Insert(inviter.Id))
+
+	var storedInvitee User
+	require.NoError(t, DB.Where("username = ?", "aff-invitee").First(&storedInvitee).Error)
+	require.Equal(t, inviter.Id, storedInvitee.InviterId, "归因结果要落库")
+
+	var storedInviter User
+	require.NoError(t, DB.Where("id = ?", inviter.Id).First(&storedInviter).Error)
+	require.Equal(t, 1, storedInviter.AffCount, "零奖励时邀请人数仍要 +1")
+	require.Zero(t, storedInviter.AffQuota, "没有奖励额度时不能凭空产生额度")
+}
