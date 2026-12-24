@@ -190,11 +190,14 @@ export function GroupCardStrip(props: GroupCardStripProps) {
   )
   const vendors = useMemo(() => {
     const seen = new Set<string>()
-    for (const names of Object.values(props.groupVendors ?? {})) {
-      for (const name of names) seen.add(name)
+    // Only the groups currently on the strip may contribute vendor chips:
+    // filtering the groups by model type must also hide vendors that have no
+    // models or groups left under that type.
+    for (const group of props.groups) {
+      for (const name of props.groupVendors?.[group] ?? []) seen.add(name)
     }
     return [...seen].sort((left, right) => left.localeCompare(right))
-  }, [props.groupVendors])
+  }, [props.groups, props.groupVendors])
 
   const filteredGroups = useMemo(
     () =>

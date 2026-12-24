@@ -302,8 +302,8 @@ export function filterByKind(
  *
  * A group is shown only when one of its models survives the type filter, so
  * picking 图片 hides the text-only groups instead of offering a chip that would
- * empty the list. Vendors are deliberately not filtered: a provider stays
- * visible wherever it is sold.
+ * empty the list. Callers also derive their vendor choices from this same
+ * filtered set so a vendor without models in the active type is not offered.
  */
 export function filterGroupsByKind(
   models: PricingModel[],

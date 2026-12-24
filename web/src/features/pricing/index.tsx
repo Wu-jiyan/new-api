@@ -179,20 +179,21 @@ export function Pricing() {
     return descriptions
   }, [usableGroup])
 
-  // Type tabs also narrow the group cards: a group with no model of the chosen
-  // type would be a chip that empties the list when clicked. Vendors stay as
-  // they are — a provider is offered wherever it is sold.
+  // Type tabs also narrow the group selectors: a group with no model of the
+  // chosen type would be a chip that empties the list when clicked. Vendor
+  // selectors follow the same scope, so a provider without models in this
+  // category is not offered as a dead filter.
+  const kindGroups = useMemo(
+    () => filterGroupsByKind(models || [], availableGroups, kindFilter),
+    [models, availableGroups, kindFilter]
+  )
   const orderedGroups = useMemo(
     () =>
-      sortGroups(
-        filterGroupsByKind(models || [], availableGroups, kindFilter),
-        groupSort,
-        {
-          autoGroups,
-          groupRatios: groupRatio,
-        }
-      ),
-    [models, availableGroups, groupSort, autoGroups, groupRatio, kindFilter]
+      sortGroups(kindGroups, groupSort, {
+        autoGroups,
+        groupRatios: groupRatio,
+      }),
+    [kindGroups, groupSort, autoGroups, groupRatio]
   )
 
   // 侧栏折叠配置来自后台。开关关闭或数量非正时不折叠，退回「一次显示全部」。
@@ -403,7 +404,7 @@ export function Pricing() {
               onRatingChange={setRatingFilter}
               vendors={vendors || []}
               vendorCollections={vendorCollections}
-              groups={availableGroups}
+              groups={kindGroups}
               groupRatios={groupRatio}
               groupForcedPrice={groupForcedPrice}
               autoGroups={autoGroups || []}
@@ -453,7 +454,7 @@ export function Pricing() {
                 onRatingChange={setRatingFilter}
                 vendors={vendors || []}
                 vendorCollections={vendorCollections}
-                groups={availableGroups}
+                groups={kindGroups}
                 groupRatios={groupRatio}
                 autoGroups={autoGroups || []}
                 groupSort={groupSort}

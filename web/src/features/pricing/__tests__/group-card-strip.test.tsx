@@ -190,4 +190,19 @@ describe('model square group cards', () => {
     expect(screen.getByRole('button', { name: /stable-b/ })).toBeVisible()
     expect(screen.queryByRole('button', { name: /stable-c/ })).toBeNull()
   })
+
+  it('offers only vendor chips for groups remaining after a type filter', () => {
+    renderStrip({
+      groupVendors: {
+        'stable-a': ['DeepSeek'],
+        'stable-b': ['GLM'],
+        // This group belongs to a model type that is not shown right now.
+        'hidden-image-group': ['Claude'],
+      },
+    })
+
+    expect(screen.getByRole('button', { name: 'DeepSeek' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'GLM' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Claude' })).toBeNull()
+  })
 })

@@ -39,6 +39,7 @@ import {
 } from '../lib/effort-variants'
 import {
   filterAndSortModels,
+  filterByKind,
   extractAllTags,
   parseModelKind,
   parseSearchScopes,
@@ -348,11 +349,16 @@ export function useFilters(
     return extractAllTags(models)
   }, [models])
 
-  // 折叠只作用于广场的列表与计数。开关关闭时搜索也不放宽：本来就是要
-  // 「一个模型一张卡片」，想按 `-high` 这类后缀定位具体变体，先打开开关。
+  // 折叠与类型页签只作用于广场的列表与计数。开关关闭时搜索也不放宽：
+  // 本来就是要「一个模型一张卡片」，想按 `-high` 这类后缀定位具体变体，
+  // 先打开开关。厂商、分组等计数也只反映当前分类下的模型。
   const countedModels = useMemo(
-    () => collapseEffortVariants(models ?? [], showVariants),
-    [models, showVariants]
+    () =>
+      filterByKind(
+        collapseEffortVariants(models ?? [], showVariants),
+        kindFilter
+      ),
+    [models, showVariants, kindFilter]
   )
   const variantCount = useMemo(
     () => hiddenEffortVariantNames(models ?? []).size,

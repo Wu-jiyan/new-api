@@ -66,6 +66,16 @@ function KindTabsHarness() {
       <button type='button' onClick={() => filters.setVendorFilter('Beta')}>
         only-beta
       </button>
+      <span data-testid='counted-count'>{filters.countedModels.length}</span>
+      <span data-testid='counted-vendors'>
+        {[
+          ...new Set(
+            filters.countedModels
+              .map((model) => model.vendor_name)
+              .filter(Boolean)
+          ),
+        ].join(',')}
+      </span>
       <ul>
         {filters.filteredModels.map((model) => (
           <li key={model.model_name}>{model.model_name}</li>
@@ -145,6 +155,26 @@ describe('model square type tabs', () => {
     )
     // 工具、ASR、安全这类没有类型标签的模型不再是「任何页签都找不到」。
     expect(listedModels()).toEqual(['plain-model'])
+  })
+
+  it('limits the counted vendors to those with models in the selected type', async () => {
+    const user = userEvent.setup()
+    await renderKindTabs()
+
+    expect(screen.getByTestId('counted-count')).toHaveTextContent('4')
+    expect(screen.getByTestId('counted-vendors')).toHaveTextContent('Acme,Beta')
+
+    await user.click(screen.getByRole('tab', { name: 'Image' }))
+
+    expect(screen.getByTestId('counted-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('counted-vendors')).toHaveTextContent('Acme')
+    expect(screen.getByTestId('counted-vendors')).not.toHaveTextContent('Beta')
+
+    await user.click(screen.getByRole('tab', { name: 'Video' }))
+
+    expect(screen.getByTestId('counted-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('counted-vendors')).toHaveTextContent('Beta')
+    expect(screen.getByTestId('counted-vendors')).not.toHaveTextContent('Acme')
   })
 
   it('writes the chosen type to the URL and drops it on the all tab', async () => {
