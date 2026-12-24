@@ -239,7 +239,7 @@ export function GroupCardStrip(props: GroupCardStripProps) {
 
   return (
     <div className='space-y-2'>
-      {vendors.length > 1 && (
+      {vendors.length > 0 && (
         <GroupVendorFilter
           vendors={vendors}
           collections={collections}

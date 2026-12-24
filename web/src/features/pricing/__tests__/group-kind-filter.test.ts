@@ -18,10 +18,15 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
-import { filterGroupsByKind } from '../lib/filters'
+import { filterGroupsByKind, getGroupVendorsByKind } from '../lib/filters'
 import type { PricingModel } from '../types'
 
-function model(name: string, tags: string, groups: string[]): PricingModel {
+function model(
+  name: string,
+  tags: string,
+  groups: string[],
+  vendor?: string
+): PricingModel {
   return {
     id: 1,
     model_name: name,
@@ -30,6 +35,7 @@ function model(name: string, tags: string, groups: string[]): PricingModel {
     completion_ratio: 1,
     tags,
     enable_groups: groups,
+    vendor_name: vendor,
   } as PricingModel
 }
 
@@ -64,5 +70,34 @@ describe('group cards follow the type tab', () => {
 
   it('treats the other tab as everything without a type tag', () => {
     expect(filterGroupsByKind(MODELS, GROUPS, 'other')).toEqual(['搜索API'])
+  })
+})
+
+describe('group vendor choices follow the type tab', () => {
+  const vendorModels = [
+    model('qwen-text', '文本', ['国模 官Key'], 'Qwen'),
+    model('deepseek-tool', '', ['国模 官Key'], 'DeepSeek'),
+    model('glm-text', '文本', ['国模 稳定 #1'], 'GLM'),
+    model('gpt-image', '图片', ['GPT 生图 #1'], 'GPT'),
+  ]
+  const vendorGroups = ['国模 官Key', '国模 稳定 #1', 'GPT 生图 #1', '搜索API']
+
+  it('only lists vendors that have models in the chosen type for each group', () => {
+    expect(getGroupVendorsByKind(vendorModels, vendorGroups, 'other')).toEqual({
+      '国模 官Key': ['DeepSeek'],
+    })
+    expect(getGroupVendorsByKind(vendorModels, vendorGroups, 'image')).toEqual({
+      'GPT 生图 #1': ['GPT'],
+    })
+    expect(getGroupVendorsByKind(vendorModels, vendorGroups, 'text')).toEqual({
+      '国模 官Key': ['Qwen'],
+      '国模 稳定 #1': ['GLM'],
+    })
+  })
+
+  it('keeps every vendor of a group under the all tab', () => {
+    expect(
+      getGroupVendorsByKind(vendorModels, vendorGroups, 'all')['国模 官Key']
+    ).toEqual(['DeepSeek', 'Qwen'])
   })
 })

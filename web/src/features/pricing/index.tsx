@@ -44,7 +44,7 @@ import {
   useOriginalPriceToggle,
   usePricingData,
 } from './hooks'
-import { filterGroupsByKind } from './lib/filters'
+import { filterGroupsByKind, getGroupVendorsByKind } from './lib/filters'
 import { sortGroups, type GroupSortMode } from './lib/group-sort'
 
 export function Pricing() {
@@ -62,7 +62,6 @@ export function Pricing() {
     groupForcedPrice,
     usableGroup,
     groupMeta,
-    groupVendors,
     vendorCollections,
     vendorIcons,
     endpointMap,
@@ -194,6 +193,10 @@ export function Pricing() {
         groupRatios: groupRatio,
       }),
     [kindGroups, groupSort, autoGroups, groupRatio]
+  )
+  const kindGroupVendors = useMemo(
+    () => getGroupVendorsByKind(models || [], availableGroups, kindFilter),
+    [models, availableGroups, kindFilter]
   )
 
   // 侧栏折叠配置来自后台。开关关闭或数量非正时不折叠，退回「一次显示全部」。
@@ -373,7 +376,7 @@ export function Pricing() {
               groupForcedPrice={groupForcedPrice}
               groupMeta={groupMeta}
               groupDescriptions={groupDescriptions}
-              groupVendors={groupVendors}
+              groupVendors={kindGroupVendors}
               vendorCollections={vendorCollections}
               vendorIcons={vendorIcons}
               visibleCount={filterCollapse.visibleOptions || 8}

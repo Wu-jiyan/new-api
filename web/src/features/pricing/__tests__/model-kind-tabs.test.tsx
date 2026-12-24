@@ -50,7 +50,10 @@ const models = [
   pricingModel('text-model', { tags: '文本', vendor_name: 'Acme' }),
   pricingModel('image-model', { tags: '文本,图片', vendor_name: 'Acme' }),
   pricingModel('video-model', { tags: '视频', vendor_name: 'Beta' }),
-  pricingModel('plain-model', { vendor_name: 'Beta' }),
+  pricingModel('plain-model', {
+    vendor_name: 'Beta',
+    enable_groups: ['other-group'],
+  }),
 ]
 
 /** 按广场页面同样的方式把页签接到真实筛选状态上。 */
@@ -66,6 +69,11 @@ function KindTabsHarness() {
       <button type='button' onClick={() => filters.setVendorFilter('Beta')}>
         only-beta
       </button>
+      <button type='button' onClick={() => filters.setGroupFilter('default')}>
+        only-default-group
+      </button>
+      <span data-testid='vendor-filter'>{filters.vendorFilter}</span>
+      <span data-testid='group-filter'>{filters.groupFilter}</span>
       <span data-testid='counted-count'>{filters.countedModels.length}</span>
       <span data-testid='counted-vendors'>
         {[
@@ -191,18 +199,22 @@ describe('model square type tabs', () => {
     expect(listedModels()).toHaveLength(4)
   })
 
-  it('composes with the other filters instead of replacing them', async () => {
+  it('clears the vendor and group filters when the model type changes', async () => {
     const user = userEvent.setup()
     await renderKindTabs()
 
-    await user.click(screen.getByRole('tab', { name: 'Text' }))
-    expect(listedModels()).toEqual(['image-model', 'text-model'])
-
+    await user.click(screen.getByRole('tab', { name: 'Other' }))
     await user.click(screen.getByRole('button', { name: 'only-beta' }))
+    await user.click(screen.getByRole('button', { name: 'only-default-group' }))
     expect(listedModels()).toEqual([])
+    expect(screen.getByTestId('vendor-filter')).toHaveTextContent('Beta')
+    expect(screen.getByTestId('group-filter')).toHaveTextContent('default')
 
-    await user.click(screen.getByRole('tab', { name: 'Video' }))
-    expect(listedModels()).toEqual(['video-model'])
+    await user.click(screen.getByRole('tab', { name: 'Text' }))
+
+    expect(screen.getByTestId('vendor-filter')).toHaveTextContent('all')
+    expect(screen.getByTestId('group-filter')).toHaveTextContent('all')
+    expect(listedModels()).toEqual(['image-model', 'text-model'])
   })
 
   it('reads the type from the URL so a shared link keeps the tab', async () => {

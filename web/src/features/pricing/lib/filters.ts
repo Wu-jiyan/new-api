@@ -319,6 +319,43 @@ export function filterGroupsByKind(
   return groups.filter((group) => offered.has(group))
 }
 
+/**
+ * Vendors that actually have models under the current type tab, per group.
+ *
+ * The API's group_vendors map describes every vendor a group can ever serve.
+ * Under a type tab that is too broad: for example 国模 官Key lists five vendors
+ * that are text-only even when the 其它 tab only has DeepSeek tool models.
+ * Deriving the vendor set from the visible models keeps vendor chips (and the
+ * members shown after expanding a collection) in step with the model list.
+ */
+export function getGroupVendorsByKind(
+  models: PricingModel[],
+  groups: string[],
+  kind: string | undefined
+): Record<string, string[]> {
+  const visibleGroups = new Set(filterGroupsByKind(models, groups, kind))
+  const vendorsByGroup = new Map<string, Set<string>>()
+  for (const model of filterByKind(models, kind)) {
+    if (!model.vendor_name) continue
+    for (const group of new Set(model.enable_groups ?? [])) {
+      if (!visibleGroups.has(group)) continue
+      const vendors = vendorsByGroup.get(group) ?? new Set<string>()
+      vendors.add(model.vendor_name)
+      vendorsByGroup.set(group, vendors)
+    }
+  }
+  const result: Record<string, string[]> = {}
+  for (const group of groups) {
+    const vendors = vendorsByGroup.get(group)
+    if (vendors && vendors.size > 0) {
+      result[group] = [...vendors].sort((left, right) =>
+        left.localeCompare(right)
+      )
+    }
+  }
+  return result
+}
+
 type SortPriceKind = 'input' | 'output' | 'request'
 
 const PRICE_SORTS: Partial<

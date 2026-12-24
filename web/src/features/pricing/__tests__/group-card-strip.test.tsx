@@ -205,4 +205,18 @@ describe('model square group cards', () => {
     expect(screen.getByRole('button', { name: 'GLM' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Claude' })).toBeNull()
   })
+
+  it('keeps the vendor selector visible when the active type has one vendor', () => {
+    renderStrip({
+      groupVendors: {
+        'stable-a': ['GPT'],
+        'stable-b': ['GPT'],
+      },
+    })
+
+    expect(
+      screen.getByRole('button', { name: 'All group vendors' })
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'GPT' })).toBeVisible()
+  })
 })

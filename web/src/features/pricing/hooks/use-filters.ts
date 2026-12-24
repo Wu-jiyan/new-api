@@ -301,7 +301,14 @@ export function useFilters(
   const setKindFilter = useCallback(
     (v: string) => {
       const kind = parseModelKind(v)
-      updateFilters({ kind: kind === MODEL_KINDS.ALL ? undefined : kind })
+      // Vendor and group choices belong to the previous type: carrying them
+      // across would hide every model in the new tab without the user seeing
+      // an active filter on a now-hidden chip.
+      updateFilters({
+        kind: kind === MODEL_KINDS.ALL ? undefined : kind,
+        vendor: undefined,
+        group: undefined,
+      })
     },
     [updateFilters]
   )
