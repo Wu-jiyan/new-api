@@ -8435,6 +8435,7 @@
     "{{count}} more groups": "{{count}} groupes supplémentaires",
     "Expand {{name}} vendors": "Développer les fournisseurs {{name}}",
     "Collapse {{name}} vendors": "Réduire les fournisseurs {{name}}",
-    "All group vendors": "Tous les fournisseurs de groupes"
+    "All group vendors": "Tous les fournisseurs de groupes",
+    "Fall back to the other score dimension when missing": "Revenir à l'autre dimension de score si la note manque"
   }
 }

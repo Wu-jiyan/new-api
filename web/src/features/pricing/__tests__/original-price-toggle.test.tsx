@@ -33,6 +33,8 @@ function toolbarProps(): PricingToolbarProps {
     sortBy: 'name',
     dimension: 'deepswe',
     onDimensionChange: vi.fn(),
+    scoreFallback: true,
+    onScoreFallbackChange: vi.fn(),
     groupSort: 'auto',
     onGroupSortChange: vi.fn(),
     tokenUnit: 'M',

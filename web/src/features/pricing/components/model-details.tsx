@@ -79,6 +79,7 @@ import {
   getDynamicPriceUnitLabelKey,
   getDynamicPricingSummary,
   getDynamicPricingTiers,
+  getSingleTierBillingUnit,
   getTaskUsageQuantityUnitLabelKey,
   isDynamicPricingModel,
   isUnconfiguredTaskUsageModel,
@@ -1908,8 +1909,12 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   // prices.
   const baseModel = useMemo(() => withBasePricing(props.model), [props.model])
 
+  // A single flat tier already reads as ordinary usage-based pricing in the
+  // price card above, so the tier/condition breakdown would only contradict
+  // the badge.
   const isDynamic =
-    baseModel.billing_mode === 'tiered_expr' && Boolean(baseModel.billing_expr)
+    isDynamicPricingModel(baseModel) &&
+    getSingleTierBillingUnit(baseModel) === null
 
   const simpleTaskPricing = hasSimpleTaskPricing(baseModel)
   const taskTiers = getTaskPricingDisplayTiers(

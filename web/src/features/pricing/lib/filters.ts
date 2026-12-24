@@ -50,6 +50,7 @@ import { withBasePricing } from './plugin-pricing'
 import { calculateTokenPrice } from './price'
 import {
   DEFAULT_SCORE_DIMENSION,
+  fallbackScoreDimension,
   scoreForDimension,
   tierForDimension,
   type ScoreDimension,
@@ -439,16 +440,58 @@ export function compareModelUsage(
   return a.name < b.name ? -1 : 1
 }
 
+/** 分数排序选项。 */
+export interface ScoreSortOptions {
+  /**
+   * 当前维度缺分时是否按另一维度的分数接续，默认开启。
+   * 关闭后缺分模型退回按名称排序（原有行为）。
+   */
+  allowScoreFallback?: boolean
+}
+
+/**
+ * 分数从高到低的比较键：有当前维度分的模型排最前（低分也优先于缺分），
+ * 缺分模型开启回退时按另一维度分接续，两者都没有分则维持名称顺序。
+ * 返回负数表示 a 应排在 b 前。
+ */
+function compareByScore(
+  a: PricingModel,
+  b: PricingModel,
+  dimension: ScoreDimension,
+  allowScoreFallback = true
+): number {
+  const scoreA = scoreForDimension(a, dimension)
+  const scoreB = scoreForDimension(b, dimension)
+  const hasA = scoreA > 0
+  const hasB = scoreB > 0
+  if (hasA !== hasB) return hasA ? -1 : 1
+  if (hasA) return scoreA === scoreB ? compareModelNames(a, b) : scoreB - scoreA
+  if (!allowScoreFallback) return compareModelNames(a, b)
+
+  // 当前维度都缺分：按另一维度的分数接续，另一维度也缺分的排在后面。
+  const fallback = fallbackScoreDimension(dimension)
+  const fallbackA = scoreForDimension(a, fallback)
+  const fallbackB = scoreForDimension(b, fallback)
+  const hasFallbackA = fallbackA > 0
+  const hasFallbackB = fallbackB > 0
+  if (hasFallbackA !== hasFallbackB) return hasFallbackA ? -1 : 1
+  if (hasFallbackA && fallbackA !== fallbackB) return fallbackB - fallbackA
+  return compareModelNames(a, b)
+}
+
 /**
  * Sort models by specified option. Score sorting uses the selected dimension,
- * and unrated models are placed last. Ties always fall back to the model name
- * so equal keys keep a deterministic order.
+ * and unrated models are placed last; with `allowScoreFallback` (default on)
+ * models missing the selected dimension are ordered by the other dimension's
+ * score before falling back to the model name. Ties always fall back to the
+ * model name so equal keys keep a deterministic order.
  */
 export function sortModels(
   models: PricingModel[],
   sortBy: string,
   dimension: ScoreDimension = DEFAULT_SCORE_DIMENSION,
-  modelOrder?: ModelOrder
+  modelOrder?: ModelOrder,
+  options?: ScoreSortOptions
 ): PricingModel[] {
   const sorted = [...models]
 
@@ -502,15 +545,9 @@ export function sortModels(
       break
     }
     case SORT_OPTIONS.SCORE_HIGH:
-      sorted.sort((a, b) => {
-        const scoreA = scoreForDimension(a, dimension)
-        const scoreB = scoreForDimension(b, dimension)
-        const hasA = scoreA > 0
-        const hasB = scoreB > 0
-        if (hasA !== hasB) return hasA ? -1 : 1
-        if (scoreA !== scoreB) return scoreB - scoreA
-        return compareModelNames(a, b)
-      })
+      sorted.sort((a, b) =>
+        compareByScore(a, b, dimension, options?.allowScoreFallback ?? true)
+      )
       break
   }
 
@@ -536,6 +573,8 @@ export function filterAndSortModels(
     rating: string
     sortBy: string
     dimension?: ScoreDimension
+    /** 当前维度缺分时是否按另一维度分接续；默认开启。 */
+    allowScoreFallback?: boolean
     /** Auto Group Chain; scopes what "all groups" means. */
     autoGroups?: readonly string[]
     /** Named vendor bundles; lets a collection value filter by its members */
@@ -554,7 +593,9 @@ export function filterAndSortModels(
   result = filterByKind(result, filters.kind)
   result = filterByTag(result, filters.tag)
   result = filterByRating(result, filters.rating, dimension)
-  result = sortModels(result, filters.sortBy, dimension, filters.modelOrder)
+  result = sortModels(result, filters.sortBy, dimension, filters.modelOrder, {
+    allowScoreFallback: filters.allowScoreFallback,
+  })
 
   return result
 }

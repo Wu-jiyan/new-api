@@ -89,6 +89,7 @@ export function Pricing() {
     tagFilter,
     ratingFilter,
     scoreDimension,
+    scoreFallback,
     searchScopes,
     tokenUnit,
     viewMode,
@@ -105,6 +106,7 @@ export function Pricing() {
     setTagFilter,
     setRatingFilter,
     setScoreDimension,
+    setScoreFallback,
     setSearchScopes,
     setTokenUnit,
     setViewMode,
@@ -431,6 +433,8 @@ export function Pricing() {
                 onSearchScopesChange={setSearchScopes}
                 dimension={scoreDimension}
                 onDimensionChange={setScoreDimension}
+                scoreFallback={scoreFallback}
+                onScoreFallbackChange={setScoreFallback}
                 tokenUnit={tokenUnit}
                 onTokenUnitChange={setTokenUnit}
                 showRechargePrice={showRechargePrice}

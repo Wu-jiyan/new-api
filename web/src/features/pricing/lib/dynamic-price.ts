@@ -288,6 +288,31 @@ export function hasDynamicRequestRules(model: PricingModel): boolean {
   return compiled.status === 'ready' && compiled.requestRules.length > 0
 }
 
+export type SingleTierBillingUnit = 'token' | 'request'
+
+/**
+ * Metering unit when a model's expression prices exactly one flat rate: a
+ * single unconditional tier and no request-rule multiplier.
+ *
+ * Null when the price is not one rate — several tiers (context window, time
+ * window, request field), request conditions that scale it, or an expression
+ * the display cannot read. Those are the models that stay dynamic pricing.
+ */
+export function getSingleTierBillingUnit(
+  model: PricingModel
+): SingleTierBillingUnit | null {
+  if (!isDynamicPricingModel(model)) return null
+  // Plugin variants price the model per provider, never as one flat rate.
+  if (model.billing_plugin_variants?.length) return null
+  const tiers = getDynamicPricingTiers(model)
+  if (tiers.length !== 1) return null
+  const tier = tiers[0]
+  // A tier that only applies under a condition is not a flat rate either.
+  if (isTaskPricingTier(tier) || tier.conditionText) return null
+  if (hasDynamicRequestRules(model)) return null
+  return tier.billingUnit === 'request' ? 'request' : 'token'
+}
+
 export function getDynamicPriceEntries(
   tier: DynamicPricingTier | null,
   options: DynamicPriceOptions

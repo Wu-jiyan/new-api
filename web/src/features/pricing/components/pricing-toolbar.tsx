@@ -78,6 +78,9 @@ export interface PricingToolbarProps {
   /** Score dimension driving score sorting, tier badges and the tier filter */
   dimension: ScoreDimension
   onDimensionChange: (value: ScoreDimension) => void
+  /** 分数排序时，当前维度缺分的模型是否按另一维度分接续 */
+  scoreFallback: boolean
+  onScoreFallbackChange: (value: boolean) => void
   tokenUnit: TokenUnit
   onTokenUnitChange: (value: TokenUnit) => void
   showRechargePrice: boolean
@@ -300,7 +303,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
               <Gauge className='size-3.5' />
               <span>{dimensionLabels[props.dimension]}</span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align='end' className='w-52'>
+            <DropdownMenuContent align='end' className='w-60'>
               <DropdownMenuGroup>
                 {Object.entries(dimensionLabels).map(([value, label]) => (
                   <DropdownMenuItem
@@ -320,6 +323,28 @@ export function PricingToolbar(props: PricingToolbarProps) {
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              {/* 菜单内的开关属于排序偏好：点击只切换状态，不关闭菜单。 */}
+              <div className='flex items-start gap-2 px-1.5 py-1.5'>
+                <Switch
+                  id='pricing-score-fallback'
+                  size='sm'
+                  checked={props.scoreFallback}
+                  onCheckedChange={(checked) =>
+                    props.onScoreFallbackChange(checked)
+                  }
+                  aria-label={t(
+                    'Fall back to the other score dimension when missing'
+                  )}
+                  className='mt-0.5'
+                />
+                <Label
+                  htmlFor='pricing-score-fallback'
+                  className='text-muted-foreground text-xs leading-snug font-normal'
+                >
+                  {t('Fall back to the other score dimension when missing')}
+                </Label>
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
 

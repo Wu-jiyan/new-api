@@ -51,6 +51,8 @@ function toolbarProps(): PricingToolbarProps {
     sortBy: 'name',
     dimension: 'deepswe',
     onDimensionChange: vi.fn(),
+    scoreFallback: true,
+    onScoreFallbackChange: vi.fn(),
     groupSort: 'auto',
     onGroupSortChange: vi.fn(),
     tokenUnit: 'M',
@@ -863,5 +865,142 @@ describe('effort variant visibility', () => {
 
     expect(screen.getByText('gpt-5.4')).toBeTruthy()
     expect(screen.queryByText('gpt-5.4-tiered')).toBeNull()
+  })
+})
+
+const SCORE_FALLBACK_LABEL =
+  'Fall back to the other score dimension when missing'
+
+/** Renders the toolbar and the names the model grid would show, in order. */
+function PricingScoreFallbackOrder(props: { models: PricingModel[] }) {
+  const filters = useFilters(props.models, {})
+
+  return (
+    <div>
+      <PricingToolbar
+        {...toolbarProps()}
+        sortBy={filters.sortBy}
+        onSortChange={filters.setSortBy}
+        dimension={filters.scoreDimension}
+        onDimensionChange={filters.setScoreDimension}
+        scoreFallback={filters.scoreFallback}
+        onScoreFallbackChange={filters.setScoreFallback}
+      />
+      <ul aria-label='Visible models'>
+        {filters.filteredModels.map((model) => (
+          <li key={model.model_name}>{model.model_name}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+async function renderScoreFallbackOrder(models: PricingModel[], entry: string) {
+  const root = createRootRoute()
+  const pricing = createRoute({
+    getParentRoute: () => root,
+    path: '/pricing/',
+    component: () => <PricingScoreFallbackOrder models={models} />,
+    validateSearch: (search: Record<string, unknown>) => search,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([pricing]),
+    history: createMemoryHistory({ initialEntries: [entry] }),
+  })
+  render(<RouterProvider router={router} />)
+  await screen.findByRole('list', { name: 'Visible models' })
+}
+
+/** AA 有分、只有 DeepSWE 分、两者都没有的模型各一个。 */
+const scoreFallbackCatalog: PricingModel[] = [
+  variantModel(1, 'alpha-aa'),
+  variantModel(2, 'zeta-deepswe'),
+  variantModel(3, 'beta-unscored'),
+]
+scoreFallbackCatalog[0].aa_intelligence_score = 55
+scoreFallbackCatalog[1].rating_score = 90
+
+describe('score fallback switch', () => {
+  it('sits below the score dimensions and is on by default', async () => {
+    const user = userEvent.setup()
+    render(<PricingToolbar {...toolbarProps()} />)
+
+    await user.click(screen.getByRole('button', { name: 'DeepSWE' }))
+    const menu = await screen.findByRole('menu')
+    const toggle = within(menu).getByRole('switch', {
+      name: SCORE_FALLBACK_LABEL,
+    })
+
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    const lastDimension = within(menu).getAllByRole('menuitem').at(-1)
+    if (!lastDimension) throw new Error('Missing score dimension items')
+    expect(
+      Boolean(
+        lastDimension.compareDocumentPosition(toggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true)
+  })
+
+  it('reports a fallback change without closing the dimension menu', async () => {
+    const props = toolbarProps()
+    const user = userEvent.setup()
+    const { rerender } = render(<PricingToolbar {...props} />)
+
+    await user.click(screen.getByRole('button', { name: 'DeepSWE' }))
+    const menu = await screen.findByRole('menu')
+    // 点文字同样切换：菜单里的标签与开关是同一个可点区域。
+    await user.click(
+      within(menu).getByText(SCORE_FALLBACK_LABEL, { selector: 'label' })
+    )
+
+    expect(props.onScoreFallbackChange).toHaveBeenCalledWith(false)
+    expect(screen.getByRole('menu')).toBeVisible()
+
+    rerender(<PricingToolbar {...props} scoreFallback={false} />)
+    expect(
+      screen.getByRole('switch', { name: SCORE_FALLBACK_LABEL })
+    ).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('toggles from the keyboard while the menu is open', async () => {
+    const props = toolbarProps()
+    const user = userEvent.setup()
+    render(<PricingToolbar {...props} />)
+
+    await user.click(screen.getByRole('button', { name: 'DeepSWE' }))
+    const menu = await screen.findByRole('menu')
+    within(menu).getByRole('switch', { name: SCORE_FALLBACK_LABEL }).focus()
+    await user.keyboard('{Enter}')
+
+    expect(props.onScoreFallbackChange).toHaveBeenCalledWith(false)
+  })
+
+  it('reorders the visible models as soon as the fallback is switched off', async () => {
+    const user = userEvent.setup()
+    await renderScoreFallbackOrder(
+      scoreFallbackCatalog,
+      '/pricing/?sort=score-high&dimension=aa_intelligence'
+    )
+    const visibleModels = () =>
+      within(screen.getByRole('list', { name: 'Visible models' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+
+    // AA 缺分的模型先按 DeepSWE 分接续，两者都无分的模型按名称垫底。
+    expect(visibleModels()).toEqual([
+      'alpha-aa',
+      'zeta-deepswe',
+      'beta-unscored',
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'AA Intelligence' }))
+    await user.click(screen.getByRole('switch', { name: SCORE_FALLBACK_LABEL }))
+
+    expect(visibleModels()).toEqual([
+      'alpha-aa',
+      'beta-unscored',
+      'zeta-deepswe',
+    ])
   })
 })

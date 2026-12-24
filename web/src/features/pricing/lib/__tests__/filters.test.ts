@@ -66,6 +66,90 @@ describe('sortModels', () => {
     ).toEqual(['scored', 'unrated-a', 'unrated-b'])
   })
 
+  describe('score fallback', () => {
+    // 两个榜单覆盖的模型不同：AA 有分、只有 DeepSWE 分、两者都无。
+    const models = [
+      pricingModel({ model_name: 'aa-low', aa_intelligence_score: 40 }),
+      pricingModel({ model_name: 'aa-high', aa_intelligence_score: 60 }),
+      pricingModel({ model_name: 'deepswe-high', rating_score: 90 }),
+      pricingModel({ model_name: 'deepswe-low', rating_score: 30 }),
+      pricingModel({ model_name: 'unscored-b' }),
+      pricingModel({ model_name: 'unscored-a' }),
+    ]
+    const names = (list: PricingModel[]) => list.map((m) => m.model_name)
+
+    it('continues an AA score sort with the DeepSWE scores of models AA does not cover', () => {
+      expect(
+        names(sortModels(models, SORT_OPTIONS.SCORE_HIGH, 'aa_intelligence'))
+      ).toEqual([
+        'aa-high',
+        'aa-low',
+        'deepswe-high',
+        'deepswe-low',
+        'unscored-a',
+        'unscored-b',
+      ])
+    })
+
+    it('continues a DeepSWE score sort with the AA scores of models DeepSWE does not cover', () => {
+      expect(
+        names(sortModels(models, SORT_OPTIONS.SCORE_HIGH, 'deepswe'))
+      ).toEqual([
+        'deepswe-high',
+        'deepswe-low',
+        'aa-high',
+        'aa-low',
+        'unscored-a',
+        'unscored-b',
+      ])
+    })
+
+    it('keeps a model that only has the current dimension score ahead of a higher fallback score', () => {
+      const mixed = [
+        pricingModel({ model_name: 'fallback-high', rating_score: 99 }),
+        pricingModel({ model_name: 'current-low', aa_intelligence_score: 5 }),
+      ]
+
+      expect(
+        names(sortModels(mixed, SORT_OPTIONS.SCORE_HIGH, 'aa_intelligence'))
+      ).toEqual(['current-low', 'fallback-high'])
+    })
+
+    it('orders models without any score by name after the fallback group', () => {
+      const unscored = [
+        pricingModel({ model_name: 'zeta' }),
+        pricingModel({ model_name: 'alpha' }),
+        pricingModel({ model_name: 'fallback', rating_score: 1 }),
+      ]
+
+      expect(
+        names(sortModels(unscored, SORT_OPTIONS.SCORE_HIGH, 'aa_intelligence'))
+      ).toEqual(['fallback', 'alpha', 'zeta'])
+    })
+
+    it('keeps the old name ordering for models without the current dimension score when the fallback is off', () => {
+      const mixed = [
+        pricingModel({ model_name: 'zeta-deepswe', rating_score: 90 }),
+        pricingModel({ model_name: 'alpha-deepswe', rating_score: 10 }),
+        pricingModel({ model_name: 'aa-scored', aa_intelligence_score: 1 }),
+      ]
+
+      expect(
+        names(
+          sortModels(
+            mixed,
+            SORT_OPTIONS.SCORE_HIGH,
+            'aa_intelligence',
+            undefined,
+            {
+              allowScoreFallback: false,
+            }
+          )
+        )
+      ).toEqual(['aa-scored', 'alpha-deepswe', 'zeta-deepswe'])
+    })
+  })
+
   it('orders models with equal prices by model name', () => {
     const models = [
       pricingModel({ model_name: 'b-model', model_ratio: 2 }),

@@ -8435,6 +8435,7 @@
     "{{count}} more groups": "Thêm {{count}} nhóm",
     "Expand {{name}} vendors": "Mở rộng nhà cung cấp {{name}}",
     "Collapse {{name}} vendors": "Thu gọn nhà cung cấp {{name}}",
-    "All group vendors": "Tất cả nhà cung cấp của nhóm"
+    "All group vendors": "Tất cả nhà cung cấp của nhóm",
+    "Fall back to the other score dimension when missing": "Dùng điểm của chiều khác khi thiếu điểm"
   }
 }

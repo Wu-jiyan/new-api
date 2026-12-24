@@ -571,7 +571,8 @@ describe('task dynamic pricing', () => {
       getBillingModeLabelKey(
         pricingModel({
           billing_mode: 'tiered_expr',
-          billing_expr: 'tier("base", p * 2 + c * 8)',
+          billing_expr:
+            'len <= 200000 ? tier("standard", p * 2 + c * 8) : tier("long", p * 4 + c * 12)',
         })
       ),
       'Dynamic Pricing'
@@ -580,6 +581,102 @@ describe('task dynamic pricing', () => {
     assert.equal(
       getBillingModeLabelKey(pricingModel({ quota_type: 1 })),
       'Per Request'
+    )
+  })
+
+  test('badges a single-tier expression like ratio pricing instead of dynamic', () => {
+    // One `tier("base", ...)` bills one flat rate, so the square states the
+    // metering unit exactly as it does for ratio pricing.
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("base", p * 1 + c * 2)',
+        })
+      ),
+      'Token-based'
+    )
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("standard", p * 3 + c * 15 + cr * 0.3)',
+        })
+      ),
+      'Token-based'
+    )
+    // A single all-fixed tier is per-request billing, not a token rate.
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("request", fixed(0.01))',
+        })
+      ),
+      'Per Request'
+    )
+    // Per-image prices come from the same single-fixed-tier conversion.
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("image", fixed(0.04)) * image_count',
+        })
+      ),
+      'Per Request'
+    )
+    // Several tiers vary the price, so they stay dynamic.
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr:
+            'len <= 200000 ? tier("standard", p * 3 + c * 15) : tier("long", p * 6 + c * 22.5)',
+        })
+      ),
+      'Dynamic Pricing'
+    )
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr:
+            'hour("Asia/Shanghai") < 12 ? tier("day", p * 2 + c * 8) : tier("night", p * 1 + c * 4)',
+        })
+      ),
+      'Dynamic Pricing'
+    )
+    // Ratio-to-expression conversion keeps audio and text on separate tiers.
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr:
+            '(ai > 0 || ao > 0) ? tier("audio", max(len - ai, 0) * 2 + c * 8 + ai * 1 + ao * 2) : tier("base", p * 2 + c * 8)',
+        })
+      ),
+      'Dynamic Pricing'
+    )
+    // A request-rule multiplier changes the price per request too.
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr:
+            'tier("base", p * 2 + c * 8) * (header("x-priority") == "high" ? 2 : 1)',
+        })
+      ),
+      'Dynamic Pricing'
+    )
+    // An expression the display cannot read keeps the dynamic label.
+    assert.equal(
+      getBillingModeLabelKey(
+        pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("base", p * 2 + c * 8) * 3',
+        })
+      ),
+      'Dynamic Pricing'
     )
   })
 

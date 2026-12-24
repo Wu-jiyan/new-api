@@ -66,3 +66,13 @@ export function tierForDimension(
   const tier = model[DIMENSION_FIELDS[dimension].tier]
   return typeof tier === 'string' ? tier : ''
 }
+
+/**
+ * 另一评分维度。两个榜单覆盖的模型不同，排序时用它接续当前维度缺分的模型，
+ * 比直接按名称兜底更接近「分数连续」的预期。
+ */
+export function fallbackScoreDimension(
+  dimension: ScoreDimension
+): ScoreDimension {
+  return dimension === 'deepswe' ? 'aa_intelligence' : 'deepswe'
+}

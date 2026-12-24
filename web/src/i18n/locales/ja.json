@@ -8435,6 +8435,7 @@
     "{{count}} more groups": "さらに {{count}} 件のグループ",
     "Expand {{name}} vendors": "{{name}} のベンダーを展開",
     "Collapse {{name}} vendors": "{{name}} のベンダーを折りたたむ",
-    "All group vendors": "すべてのグループベンダー"
+    "All group vendors": "すべてのグループベンダー",
+    "Fall back to the other score dimension when missing": "スコアがない場合は他の評価軸で補完"
   }
 }

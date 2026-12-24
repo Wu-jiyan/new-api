@@ -186,6 +186,9 @@ export function useFilters(
     filterState.tokenUnit === 'K' ? 'K' : DEFAULT_TOKEN_UNIT
   const viewMode = normalizeViewMode(filterState.view)
   const showRechargePrice = filterState.rechargePrice === true
+  // 分数排序缺分时是否回退到另一维度。纯展示偏好，像原价开关一样只留在页面
+  // 状态里，不写进 URL；默认开启。
+  const [scoreFallback, setScoreFallback] = useState(true)
 
   // Every filter is mirrored into the URL, so a refresh keeps the view and the
   // address bar is a shareable link to exactly this selection. `replace` keeps
@@ -391,6 +394,7 @@ export function useFilters(
       rating: ratingFilter,
       sortBy,
       dimension: scoreDimension,
+      allowScoreFallback: scoreFallback,
       autoGroups,
       modelOrder,
     })
@@ -411,6 +415,7 @@ export function useFilters(
     ratingFilter,
     sortBy,
     scoreDimension,
+    scoreFallback,
     autoGroups,
     vendorCollections,
   ])
@@ -485,6 +490,7 @@ export function useFilters(
     tagFilter,
     ratingFilter,
     scoreDimension,
+    scoreFallback,
     tokenUnit,
     viewMode,
     showRechargePrice,
@@ -501,6 +507,7 @@ export function useFilters(
     setTagFilter,
     setRatingFilter,
     setScoreDimension,
+    setScoreFallback,
     setTokenUnit,
     setViewMode,
     setShowRechargePrice,
