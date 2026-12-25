@@ -20,17 +20,11 @@ For commercial licensing, please contact support@quantumnous.com
 // Pricing Types
 // ----------------------------------------------------------------------------
 
+import type { GroupMeta } from '@/lib/group-accent'
+
 import type { ScoreDimension } from './lib/scores'
 
-/** Administrator-configured presentation of a billing group */
-export type GroupMeta = {
-  /** Palette name resolved by `@/lib/group-accent` */
-  color?: string
-  /** Short label rendered next to the group name */
-  badge?: string
-  /** Lobe icon name */
-  icon?: string
-}
+export type { GroupMeta }
 
 export type PricingVendor = {
   id: number

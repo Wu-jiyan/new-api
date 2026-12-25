@@ -30,6 +30,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@/components/ui/empty'
+import type { PricingModel } from '@/features/pricing/types'
 import { cn } from '@/lib/utils'
 
 import {
@@ -49,6 +50,8 @@ type AutoGroupOrderEditorProps = Omit<ComponentProps<'div'>, 'onChange'> & {
   vendorCollections?: Record<string, string[]>
   /** Vendor name → Lobe icon name, so vendor chips carry the same brand mark */
   vendorIcons?: Record<string, string>
+  /** Pricing catalog models, used to offer model-square type filtering */
+  models?: PricingModel[]
   'data-slot'?: string
   'data-form-root'?: string
 }
@@ -139,6 +142,7 @@ export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
         disabled={atLimit || candidates.length === 0}
         vendorCollections={props.vendorCollections}
         vendorIcons={props.vendorIcons}
+        models={props.models}
       />
 
       {isInheriting && props.globalOptions.length === 0 && (

@@ -621,7 +621,17 @@ function ModelBackendProviderSection(props: { model: PricingModel }) {
   if (groups.length > 0) {
     cells.push(
       <CatalogInfoCell key='groups' label={t('Groups')}>
-        <CatalogPillList items={groups} />
+        <div className='flex min-w-0 flex-wrap gap-1.5'>
+          {groups.map((group) => (
+            <GroupBadge
+              key={group}
+              group={group}
+              type='text'
+              size='sm'
+              copyable={false}
+            />
+          ))}
+        </div>
       </CatalogInfoCell>
     )
   }
@@ -2006,6 +2016,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
             model={props.model}
             group={perfGroup}
             autoChainConfigured={props.hasAutoGroupChain}
+            groupRatio={props.groupRatio}
           />
         </TabsContent>
 

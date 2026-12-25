@@ -17,11 +17,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { GroupBadge, GroupMultiplierBadge } from '@/components/group-badge'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
 const FREE = 'Free of charge'
+
+beforeEach(() => {
+  useSystemConfigStore.setState(useSystemConfigStore.getInitialState(), true)
+})
 
 describe('GroupMultiplierBadge', () => {
   it('labels a zero ratio as free instead of showing "0x"', () => {
@@ -53,5 +58,36 @@ describe('GroupBadge', () => {
     render(<GroupBadge group='free-tier' />)
     expect(screen.getByText('free-tier')).toBeVisible()
     expect(screen.queryByText(FREE)).not.toBeInTheDocument()
+  })
+
+  it('uses the configured palette and falls back to neutral grey', () => {
+    useSystemConfigStore.getState().setConfig({
+      groupMeta: {
+        premium: { color: 'emerald' },
+        plain: {},
+        unknown: { color: 'rainbow' },
+      },
+    })
+    render(
+      <>
+        <GroupBadge group='premium' />
+        <GroupBadge group='plain' />
+        <GroupBadge group='unknown' />
+        <GroupBadge group='unconfigured' />
+      </>
+    )
+
+    const badgeFor = (label: string) => {
+      const badge = screen
+        .getByText(label)
+        .closest('[data-slot="status-badge"]')
+      if (!badge) throw new Error(`Expected status badge for ${label}`)
+      return badge
+    }
+
+    expect(badgeFor('premium')).toHaveClass('text-emerald-700')
+    expect(badgeFor('plain')).toHaveClass('text-muted-foreground')
+    expect(badgeFor('unknown')).toHaveClass('text-muted-foreground')
+    expect(badgeFor('unconfigured')).toHaveClass('text-muted-foreground')
   })
 })

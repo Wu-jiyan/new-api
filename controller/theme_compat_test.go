@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,4 +45,29 @@ func TestGetStatusAdvertisesDefaultDashboard(t *testing.T) {
 	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &payload))
 	assert.True(t, payload.Success)
 	assert.Equal(t, "default", payload.Data["theme"])
+}
+
+func TestGetStatusIncludesGroupPresentationMetadata(t *testing.T) {
+	previousMeta := setting.GroupMeta2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, setting.UpdateGroupMetaByJSONString(previousMeta))
+	})
+	require.NoError(t, setting.UpdateGroupMetaByJSONString(
+		`{"vip":{"color":"emerald","badge":"Hot"}}`,
+	))
+
+	response := httptest.NewRecorder()
+	context, _ := gin.CreateTestContext(response)
+	context.Request = httptest.NewRequest(http.MethodGet, "/api/status", nil)
+
+	GetStatus(context)
+
+	var payload struct {
+		Data struct {
+			GroupMeta map[string]setting.GroupMeta `json:"group_meta"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &payload))
+	assert.Equal(t, "emerald", payload.Data.GroupMeta["vip"].Color)
+	assert.Equal(t, "Hot", payload.Data.GroupMeta["vip"].Badge)
 }

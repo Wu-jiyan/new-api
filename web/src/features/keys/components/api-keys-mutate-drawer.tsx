@@ -62,6 +62,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { RelatedPolicyLink } from '@/features/system-settings/request-policies/related-policy-link'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
@@ -111,6 +112,11 @@ export function ApiKeysMutateDrawer({
   const currentRowId = currentRow?.id
   const { triggerRefresh } = useApiKeys()
   const { status, loading: statusLoading } = useStatus()
+  const {
+    models: catalogModels,
+    isLoading: catalogLoading,
+    error: catalogError,
+  } = usePricingData(open)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [initializedTarget, setInitializedTarget] = useState<string | null>(
@@ -162,6 +168,12 @@ export function ApiKeysMutateDrawer({
   })
 
   const models = modelsData?.data || []
+  // The type tabs read the same catalogue the model square shows. Until it is
+  // available the picker keeps its original unfiltered behaviour.
+  const kindModels =
+    catalogLoading || catalogError || catalogModels.length === 0
+      ? undefined
+      : catalogModels
   const groups = useMemo<ApiKeyGroupOption[]>(
     () =>
       Object.entries(groupsData?.data || {}).map(([key, info]) => ({
@@ -446,6 +458,7 @@ export function ApiKeysMutateDrawer({
                           groupsData?.vendor_collections ?? undefined
                         }
                         vendorIcons={groupsData?.vendor_icons ?? undefined}
+                        models={kindModels}
                       />
                     </FormControl>
                     <FormMessage />
@@ -476,6 +489,7 @@ export function ApiKeysMutateDrawer({
                             groupsData?.vendor_collections ?? undefined
                           }
                           vendorIcons={groupsData?.vendor_icons ?? undefined}
+                          models={kindModels}
                           onChange={(value) => {
                             form.setValue('auto_groups_mode', value.mode, {
                               shouldDirty: true,

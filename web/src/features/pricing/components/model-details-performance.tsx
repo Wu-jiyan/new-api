@@ -25,7 +25,7 @@ import {
   StaticDataTable,
   staticDataTableClassNames as tableStyles,
 } from '@/components/data-table'
-import { GroupBadge } from '@/components/group-badge'
+import { GroupBadge, GroupMultiplierBadge } from '@/components/group-badge'
 import { getPerfMetrics } from '@/features/performance-metrics/api'
 import {
   formatLatency,
@@ -130,6 +130,8 @@ export function ModelDetailsPerformance(props: {
   group?: string
   /** Whether an Auto Group Chain exists; without one every group counts. */
   autoChainConfigured?: boolean
+  /** User-specific group multiplier for comparing the price of each group row. */
+  groupRatio?: Record<string, number>
 }) {
   const { t } = useTranslation()
   const metricsQuery = useQuery({
@@ -257,6 +259,21 @@ export function ModelDetailsPerformance(props: {
               className: tableStyles.compactHeaderCell,
               cellClassName: tableStyles.compactCell,
               cell: (perf) => <GroupBadge group={perf.group} size='sm' />,
+            },
+            {
+              id: 'ratio',
+              header: t('Ratio'),
+              className: tableStyles.compactHeaderCellRight,
+              cellClassName: tableStyles.compactNumericCell,
+              cell: (perf) => {
+                const ratio = props.groupRatio?.[perf.group]
+                if (ratio == null) {
+                  return (
+                    <span className='text-muted-foreground font-sans'>—</span>
+                  )
+                }
+                return <GroupMultiplierBadge ratio={ratio} />
+              },
             },
             {
               id: 'tps',

@@ -49,6 +49,27 @@ const originalGet = apiClient.get
 const originalPost = apiClient.post
 let renderedDrawer: RenderedDrawer | null = null
 
+const pricingModels = [
+  {
+    id: 1,
+    model_name: 'text-model',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 1,
+    enable_groups: ['default'],
+    tags: '文本',
+  },
+  {
+    id: 2,
+    model_name: 'image-model',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 1,
+    enable_groups: ['vip'],
+    tags: '图片',
+  },
+]
+
 function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
   apiClient.get = async (url) => {
     switch (url) {
@@ -73,6 +94,10 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
             success: true,
             data: { groups: ['vip', 'default'], max_count: 3 },
           },
+        }
+      case '/api/pricing':
+        return {
+          data: { success: true, data: pricingModels, vendors: [] },
         }
       default:
         throw new Error(`Unexpected GET ${url}`)
@@ -119,6 +144,11 @@ async function renderCreateDrawer(): Promise<void> {
       success: true,
       data: { groups: ['vip', 'default'], max_count: 3 },
     },
+    { updatedAt: freshAt }
+  )
+  queryClient.setQueryData(
+    ['pricing'],
+    { success: true, data: pricingModels, vendors: [] },
     { updatedAt: freshAt }
   )
   renderedDrawer = { queryClient }
@@ -193,6 +223,12 @@ function selectComboboxOption(
     throw new Error(`Expected option containing "${optionDescription}"`)
   }
   fireEvent.click(option)
+}
+
+function commandItemTexts(): string[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+  ].map((item) => item.textContent ?? '')
 }
 
 afterEach(() => {
@@ -278,6 +314,66 @@ describe('API keys mutate drawer Auto group integration', () => {
     fireEvent.click(findButton('Save changes', true))
     await waitFor(() => expect(createdPayloads).toHaveLength(1))
     expect(createdPayloads[0]?.auto_groups).toEqual(['vip'])
+  })
+
+  test('applies the model square type tabs to both group dropdowns', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+
+    const autoOrderControl = getControlByLabel('Auto group order')
+    const autoOrderTrigger = autoOrderControl.querySelector<HTMLButtonElement>(
+      'button[role="combobox"]'
+    )
+    if (!autoOrderTrigger) {
+      throw new Error('Expected Auto group order combobox')
+    }
+    fireEvent.click(autoOrderTrigger)
+
+    expect(
+      (await screen.findAllByRole('tab')).map((tab) => tab.textContent)
+    ).toEqual(['All', 'Text', 'Image', 'Video', 'Other'])
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Image' }))
+    expect(
+      commandItemTexts().some((text) => text.includes('Priority access'))
+    ).toBe(true)
+    expect(
+      commandItemTexts().some((text) => text.includes('Standard access'))
+    ).toBe(false)
+
+    const vipOption = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+    ].find((item) => item.textContent?.includes('Priority access'))
+    if (!vipOption) {
+      throw new Error('Expected Priority access option')
+    }
+    fireEvent.click(vipOption)
+    expect(
+      document.querySelector('button[aria-label="Remove vip"]')
+    ).toBeTruthy()
+
+    const groupTrigger = getControlByLabel('Group')
+    fireEvent.click(groupTrigger)
+
+    expect(
+      (await screen.findAllByRole('tab')).map((tab) => tab.textContent)
+    ).toEqual(['All', 'Text', 'Image', 'Video', 'Other'])
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Image' }))
+    expect(
+      commandItemTexts().some((text) => text.includes('Priority access'))
+    ).toBe(true)
+    expect(
+      commandItemTexts().some((text) => text.includes('Standard access'))
+    ).toBe(false)
+    expect(
+      commandItemTexts().some((text) => text.includes('Automatic routing'))
+    ).toBe(true)
   })
 })
 

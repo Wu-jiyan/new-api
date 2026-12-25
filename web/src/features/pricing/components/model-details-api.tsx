@@ -36,6 +36,7 @@ import {
   StaticDataTable,
   staticDataTableClassNames as tableStyles,
 } from '@/components/data-table'
+import { GroupBadge } from '@/components/group-badge'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useStatus } from '@/hooks/use-status'
@@ -686,8 +687,15 @@ function RateLimitsSection(props: { model: PricingModel }) {
             id: 'group',
             header: t('Group'),
             className: 'h-9',
-            cellClassName: 'py-2 font-mono',
-            cell: (limit) => limit.group,
+            cellClassName: 'py-2',
+            cell: (limit) => (
+              <GroupBadge
+                group={limit.group}
+                type='text'
+                size='sm'
+                copyable={false}
+              />
+            ),
           },
           {
             id: 'rpm',

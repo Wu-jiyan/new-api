@@ -20,6 +20,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
+import type { GroupMeta } from '@/lib/group-accent'
 
 export type CurrencyDisplayType = 'USD' | 'CNY' | 'TOKENS' | 'CUSTOM'
 
@@ -44,6 +45,8 @@ export interface SystemConfig {
   footerHtml?: string
   demoSiteEnabled?: boolean
   displayTokenStatEnabled?: boolean
+  /** Group name → configured colour/badge/icon, shared across every group badge */
+  groupMeta?: Record<string, GroupMeta>
   currency: CurrencyConfig
 }
 
@@ -75,6 +78,7 @@ export const useSystemConfigStore = create<SystemConfigState>()(
       config: {
         systemName: DEFAULT_SYSTEM_NAME,
         logo: DEFAULT_LOGO,
+        groupMeta: {},
         currency: { ...DEFAULT_CURRENCY_CONFIG },
       },
       loading: true,

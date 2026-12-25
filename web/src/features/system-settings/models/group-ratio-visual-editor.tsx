@@ -46,6 +46,7 @@ import {
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
 import { EmptyState } from '@/components/empty-state'
+import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -1579,9 +1580,9 @@ function GroupDetailSheet(props: GroupDetailSheetProps) {
         className={sideDrawerContentClassName('sm:max-w-lg')}
       >
         <SheetHeader className={sideDrawerHeaderClassName()}>
-          <SheetTitle>
+          <SheetTitle className='flex flex-wrap items-center gap-2'>
             {t('Group details')}
-            {name ? `: ${name}` : ''}
+            {name && <GroupBadge group={name} copyable={false} />}
           </SheetTitle>
           <SheetDescription>
             {t('Everything configured for this group, in one place.')}

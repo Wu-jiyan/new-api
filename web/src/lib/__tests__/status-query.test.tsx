@@ -155,6 +155,31 @@ describe('shared status query deduplication', () => {
     expect(statusRequests).toHaveLength(1)
   })
 
+  test('maps group presentation metadata from status into the shared config', async () => {
+    const queryClient = createQueryClient()
+    apiClient.get = async (url) => {
+      if (url !== '/api/status') throw new Error(`Unexpected GET ${url}`)
+      return {
+        data: {
+          success: true,
+          data: {
+            system_name: 'styled',
+            group_meta: {
+              vip: { color: 'emerald', badge: 'Hot' },
+              broken: 'not-an-object',
+            },
+          },
+        },
+      }
+    }
+
+    await ensureStatus(queryClient)
+
+    expect(useSystemConfigStore.getState().config.groupMeta).toEqual({
+      vip: { color: 'emerald', badge: 'Hot' },
+    })
+  })
+
   test('returns a stale entry immediately and refreshes it in the background', async () => {
     stubStatusEndpoint('refreshed')
     const queryClient = createQueryClient()

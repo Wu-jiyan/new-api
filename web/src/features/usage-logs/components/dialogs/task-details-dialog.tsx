@@ -21,6 +21,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
+import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { Label } from '@/components/ui/label'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
@@ -184,7 +185,21 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
               value={`#${props.log.channel_id}`}
               mono
             />
-            <DetailRow label={t('Group')} value={props.log.group || '-'} />
+            <DetailRow
+              label={t('Group')}
+              value={
+                props.log.group ? (
+                  <GroupBadge
+                    group={props.log.group}
+                    type='text'
+                    size='sm'
+                    copyable={false}
+                  />
+                ) : (
+                  '-'
+                )
+              }
+            />
             <DetailRow
               label={t('Quota')}
               value={formatLogQuota(props.log.quota)}

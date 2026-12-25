@@ -55,6 +55,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
+import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -784,8 +785,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
           {(props.log.group || other?.group) && (
             <DetailRow
               label={t('Group')}
-              value={props.log.group || other?.group || ''}
-              mono
+              value={
+                <GroupBadge
+                  group={props.log.group || other?.group || ''}
+                  type='text'
+                  size='sm'
+                  copyable={false}
+                />
+              }
             />
           )}
 

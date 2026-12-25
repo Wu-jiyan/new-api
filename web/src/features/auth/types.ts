@@ -1,4 +1,5 @@
 import type { CaptchaPayload } from '@/lib/captcha'
+import type { GroupMeta } from '@/lib/group-accent'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -129,6 +130,7 @@ export interface SystemStatus {
     self_use_mode_enabled?: boolean
     display_in_currency?: boolean
     display_token_stat_enabled?: boolean
+    group_meta?: Record<string, GroupMeta>
     quota_per_unit?: number
     quota_display_type?: string
     usd_exchange_rate?: number
@@ -183,6 +185,7 @@ export interface SystemStatus {
   self_use_mode_enabled?: boolean
   display_in_currency?: boolean
   display_token_stat_enabled?: boolean
+  group_meta?: Record<string, GroupMeta>
   quota_per_unit?: number
   quota_display_type?: string
   usd_exchange_rate?: number

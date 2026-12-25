@@ -100,6 +100,10 @@ func GetStatus(c *gin.Context) {
 		"password_login_enabled":        common.PasswordLoginEnabled,
 		"password_register_enabled":     common.PasswordRegisterEnabled,
 		"default_use_auto_group":        setting.DefaultUseAutoGroup,
+		// Presentation metadata (colour, badge, icon) for billing groups. The
+		// status feed is shared by every page so group badges can use the same
+		// palette as the model square without fetching the full pricing list.
+		"group_meta": setting.GetGroupMetaCopy(),
 
 		"password_login_encryption_enabled": common.PasswordLoginEncryptionEnabled,
 

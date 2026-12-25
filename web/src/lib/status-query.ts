@@ -20,6 +20,7 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query'
 
 import { getStatus } from '@/lib/api'
 import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
+import type { GroupMeta } from '@/lib/group-accent'
 import {
   useSystemConfigStore,
   type CurrencyConfig,
@@ -46,6 +47,22 @@ export const STATUS_STORAGE_KEY = 'status'
 
 /** Status payload shape — loose on purpose; the backend map is open-ended. */
 export type StatusData = Record<string, unknown>
+
+/** Only strings are presentation metadata; malformed entries fall back to no colour. */
+function toGroupMetaMap(value: unknown): Record<string, GroupMeta> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const result: Record<string, GroupMeta> = {}
+  for (const [name, raw] of Object.entries(value)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const entry = raw as Record<string, unknown>
+    const meta: GroupMeta = {}
+    if (typeof entry.color === 'string') meta.color = entry.color
+    if (typeof entry.badge === 'string') meta.badge = entry.badge
+    if (typeof entry.icon === 'string') meta.icon = entry.icon
+    if (meta.color || meta.badge || meta.icon) result[name] = meta
+  }
+  return result
+}
 
 /** Coerce a status field to a number, keeping `fallback` for unusable values. */
 function toNumber(value: unknown, fallback: number): number {
@@ -99,6 +116,7 @@ export function mapStatusDataToConfig(
     displayTokenStatEnabled: data.display_token_stat_enabled as
       | boolean
       | undefined,
+    groupMeta: toGroupMetaMap(data.group_meta),
     currency,
   }
 }

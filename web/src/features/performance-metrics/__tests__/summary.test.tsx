@@ -124,6 +124,7 @@ function renderModelDetails() {
           completion_ratio: 1,
           enable_groups: ['a', 'b'],
         }}
+        groupRatio={{ a: 0.5, b: 2 }}
       />
     </QueryClientProvider>
   )
@@ -164,6 +165,13 @@ describe('server performance summaries', () => {
     expect(screen.getByText('99.01%')).toBeVisible()
     expect(screen.queryByText('50.00%')).not.toBeInTheDocument()
     expect(screen.getByText('1 incidents in the last 24 hours')).toBeVisible()
+  })
+
+  it('shows each group multiplier in the per-group performance table', () => {
+    renderModelDetails()
+    expect(screen.getByRole('columnheader', { name: 'Ratio' })).toBeVisible()
+    expect(screen.getByText('0.5x')).toBeVisible()
+    expect(screen.getByText('2x')).toBeVisible()
   })
 
   it('feeds the uptime chart from the backend series rather than group averages', async () => {

@@ -131,6 +131,12 @@ function getCommandItem(label: string): HTMLElement {
   return item
 }
 
+function hasCommandItem(label: string): boolean {
+  return [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+  ].some((candidate) => candidate.textContent?.includes(label))
+}
+
 describe('API key group combobox Auto effect', () => {
   test('uses the compact table capsules in the selected group and dropdown options', () => {
     setReducedMotion(false)
@@ -255,6 +261,164 @@ describe('API key group combobox Auto effect', () => {
     expect(autoOption.querySelector('[data-auto-group-flow-border]')).toBe(null)
     expect(within(autoOption).getByText('Auto')).toBeInTheDocument()
     setReducedMotion(false)
+  })
+})
+
+const kindOptions = [
+  {
+    value: 'auto',
+    label: 'auto',
+    desc: 'Global automatic routing',
+    ratio: '自动',
+  },
+  {
+    value: 'default',
+    label: 'default',
+    desc: 'User group',
+    ratio: 1,
+    vendors: ['OpenAI', 'Google'],
+  },
+  {
+    value: 'vip',
+    label: 'vip',
+    desc: 'Priority group',
+    ratio: 3,
+    vendors: ['OpenAI'],
+  },
+  {
+    value: 'tools',
+    label: 'tools',
+    desc: 'Tool access',
+    ratio: 2,
+    vendors: ['Anthropic'],
+  },
+]
+
+const pricingModels = [
+  {
+    id: 1,
+    model_name: 'text-model',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 1,
+    enable_groups: ['default'],
+    tags: '文本',
+    vendor_name: 'OpenAI',
+  },
+  {
+    id: 2,
+    model_name: 'image-model',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 1,
+    enable_groups: ['default'],
+    tags: '图片',
+    vendor_name: 'Google',
+  },
+  {
+    id: 3,
+    model_name: 'vision-model',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 1,
+    enable_groups: ['vip'],
+    tags: '图片',
+    vendor_name: 'OpenAI',
+  },
+  {
+    id: 4,
+    model_name: 'tool-model',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 1,
+    enable_groups: ['tools'],
+    tags: '工具',
+    vendor_name: 'Anthropic',
+  },
+]
+
+function KindHarness() {
+  const [value, setValue] = useState('default')
+
+  return (
+    <I18nextProvider i18n={i18n}>
+      <ApiKeyGroupCombobox
+        options={kindOptions}
+        value={value}
+        onValueChange={setValue}
+        models={pricingModels}
+      />
+      <output data-testid='kind-selected-group'>{value}</output>
+    </I18nextProvider>
+  )
+}
+
+describe('API key group combobox model type filter', () => {
+  test('offers the model square tabs and scopes groups to the chosen type', () => {
+    render(<KindHarness />)
+    fireEvent.click(getTrigger())
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'All',
+      'Text',
+      'Image',
+      'Video',
+      'Other',
+    ])
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(hasCommandItem('User group')).toBe(true)
+    expect(hasCommandItem('Priority group')).toBe(true)
+    expect(hasCommandItem('Tool access')).toBe(true)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Image' }))
+
+    expect(screen.getByRole('tab', { name: 'Image' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(hasCommandItem('User group')).toBe(true)
+    expect(hasCommandItem('Priority group')).toBe(true)
+    expect(hasCommandItem('Tool access')).toBe(false)
+    expect(hasCommandItem('Global automatic routing')).toBe(true)
+  })
+
+  test('collects groups whose models have no type tag into the Other tab', () => {
+    render(<KindHarness />)
+    fireEvent.click(getTrigger())
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Other' }))
+
+    expect(hasCommandItem('Tool access')).toBe(true)
+    expect(hasCommandItem('User group')).toBe(false)
+    expect(hasCommandItem('Priority group')).toBe(false)
+    expect(hasCommandItem('Global automatic routing')).toBe(true)
+  })
+
+  test('scopes vendor chips to the type and resets the vendor filter on type change', () => {
+    render(<KindHarness />)
+    fireEvent.click(getTrigger())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anthropic' }))
+    expect(hasCommandItem('Tool access')).toBe(true)
+    expect(hasCommandItem('User group')).toBe(false)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Image' }))
+
+    expect(
+      screen.getByRole('button', { name: 'All group vendors' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Google' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'OpenAI' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Anthropic' })
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'OpenAI' }))
+    expect(hasCommandItem('User group')).toBe(false)
+    expect(hasCommandItem('Priority group')).toBe(true)
   })
 })
 

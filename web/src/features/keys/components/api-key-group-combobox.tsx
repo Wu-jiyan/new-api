@@ -36,6 +36,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { ModelKindTabs } from '@/features/pricing/components/model-kind-tabs'
+import { MODEL_KINDS } from '@/features/pricing/constants'
+import {
+  filterGroupsByKind,
+  getGroupVendorsByKind,
+  parseModelKind,
+} from '@/features/pricing/lib/filters'
+import type { PricingModel } from '@/features/pricing/types'
 import { useMediaQuery } from '@/hooks'
 import { getGroupAccent } from '@/lib/group-accent'
 import {
@@ -82,6 +90,11 @@ type ApiKeyGroupComboboxProps = {
   vendorCollections?: Record<string, string[]>
   /** Vendor name → Lobe icon name, shown on the vendor chips */
   vendorIcons?: Record<string, string>
+  /**
+   * Pricing catalog models. When provided, the model-square type tabs scope
+   * both the groups and their vendor chips to the chosen model kind.
+   */
+  models?: PricingModel[]
 }
 
 export function ApiKeyGroupCombobox({
@@ -92,11 +105,13 @@ export function ApiKeyGroupCombobox({
   disabled,
   vendorCollections,
   vendorIcons,
+  models,
 }: ApiKeyGroupComboboxProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
   const [vendorFilter, setVendorFilter] = useState(GROUP_VENDOR_ALL)
+  const [modelKind, setModelKind] = useState<string>(MODEL_KINDS.ALL)
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const selectedOption = options.find((option) => option.value === value)
   const isAutoSelected = selectedOption?.value === 'auto'
@@ -106,19 +121,39 @@ export function ApiKeyGroupCombobox({
     () => vendorCollections ?? {},
     [vendorCollections]
   )
+  const scopedOptions = useMemo(() => {
+    if (!models || models.length === 0) return options
+    const groupValues = options
+      .filter((option) => option.value !== 'auto')
+      .map((option) => option.value)
+    const visibleGroups = new Set(
+      filterGroupsByKind(models, groupValues, modelKind)
+    )
+    const vendorsByGroup = getGroupVendorsByKind(models, groupValues, modelKind)
+    return options
+      .filter(
+        (option) => option.value === 'auto' || visibleGroups.has(option.value)
+      )
+      .map((option) => {
+        // Auto is a routing mode, not a model group: keep it reachable so the
+        // type filter never removes the global Auto choice itself.
+        if (option.value === 'auto') return option
+        return { ...option, vendors: vendorsByGroup[option.value] ?? [] }
+      })
+  }, [modelKind, models, options])
   const vendors = useMemo(() => {
     const seen = new Set<string>()
-    for (const option of options) {
+    for (const option of scopedOptions) {
       for (const vendor of option.vendors ?? []) seen.add(vendor)
     }
     // Same ordering rule as the model square: real providers first, the
     // catch-all bucket last, so the two pickers never disagree.
     return sortVendorNames([...seen])
-  }, [options])
+  }, [scopedOptions])
 
   const filteredOptions = useMemo(() => {
     const search = searchValue.trim().toLowerCase()
-    const byVendor = options.filter((option) =>
+    const byVendor = scopedOptions.filter((option) =>
       groupMatchesVendorFilter(option.vendors, vendorFilter, collections)
     )
     if (!search) return byVendor
@@ -137,7 +172,7 @@ export function ApiKeyGroupCombobox({
         matchesVendor
       )
     })
-  }, [collections, options, searchValue, vendorFilter])
+  }, [collections, scopedOptions, searchValue, vendorFilter])
 
   const handleSelect = (selectedValue: string) => {
     onValueChange(selectedValue)
@@ -226,6 +261,20 @@ export function ApiKeyGroupCombobox({
             onValueChange={setSearchValue}
           />
           <CommandList className='max-h-[360px]'>
+            {models && models.length > 0 && (
+              <div className='border-b px-2 py-2'>
+                <ModelKindTabs
+                  value={modelKind}
+                  onChange={(value) => {
+                    setModelKind(parseModelKind(value))
+                    // The previous vendor belongs to the old type and could
+                    // hide every group in the new one without a visible chip.
+                    setVendorFilter(GROUP_VENDOR_ALL)
+                  }}
+                  className='w-full'
+                />
+              </div>
+            )}
             {vendors.length > 1 && (
               <div className='border-b px-2 py-2'>
                 <GroupVendorFilter

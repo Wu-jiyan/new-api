@@ -19,7 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { getGroupAccent } from '@/lib/group-accent'
 import { cn } from '@/lib/utils'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { formatGroupRatioLabel } from '../lib/group-ratio'
 import { StatusBadge, type StatusBadgeProps } from './status-badge'
@@ -110,6 +112,10 @@ export function GroupBadge(props: GroupBadgeProps) {
     isEmptyGroup,
     t,
   })
+  const configuredColor = useSystemConfigStore((state) =>
+    groupName ? state.config.groupMeta?.[groupName]?.color : undefined
+  )
+  const accent = getGroupAccent(configuredColor)
 
   const badge = (
     <StatusBadge
@@ -118,8 +124,7 @@ export function GroupBadge(props: GroupBadgeProps) {
       label={label}
       showDot={showDot ?? (isSpecialGroup ? false : undefined)}
       variant={isSpecialGroup ? 'neutral' : undefined}
-      autoColor={isSpecialGroup ? undefined : groupName}
-      className={cn('min-w-0 shrink overflow-hidden', className)}
+      className={cn('min-w-0 shrink overflow-hidden', accent.text, className)}
     />
   )
 
