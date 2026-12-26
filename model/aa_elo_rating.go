@@ -103,10 +103,23 @@ func ParseAAEloResponse(body []byte) (map[string]AAEloScore, error) {
 	return scores, nil
 }
 
-// aaMediaAliases 把系统模型名映射到 AA 媒体榜上的 slug。HappyWan 在 AA 四个
-// 视频榜上都只写 happywan，而站内上架的是 happywan-480p-gl。
+// aaMediaAliases 把系统模型名映射到 AA 媒体榜上的 slug。键使用与
+// aaMediaLookupNames 一致的归一化模型名（小写、. 与 _ 转短横线）。
+// 只收录已核对与站内模型同款的显式别名，绝不按前缀推导：
+// HappyWan 在 AA 四个视频榜上都只写 happywan，站内上架的是
+// happywan-480p-gl 与 happywan-720p-ref-gl；Gemini Nano Banana 与豆包
+// Seedream 在站内带厂商前缀，AA 使用去掉前缀后的 slug；muse2.0-gl 对应
+// AA 的 muse-video-2-720p。Seedance 站内型号与 AA 的分辨率/版本不同款，
+// 不做别名。
 var aaMediaAliases = map[string][]string{
-	"happywan-480p-gl": {"happywan"},
+	"gemini-nano-banana-2-1":  {"nano-banana-2-1"},
+	"gemini-nano-banana-3":    {"nano-banana-3"},
+	"gemini-nano-banana-2":    {"nano-banana-2"},
+	"doubao-seedream-5-5":     {"seedream-5-5"},
+	"doubao-seedream-5-0-pro": {"seedream-5-0-pro"},
+	"happywan-480p-gl":        {"happywan"},
+	"happywan-720p-ref-gl":    {"happywan"},
+	"muse2-0-gl":              {"muse-video-2-720p"},
 }
 
 // aaMediaLookupNames 返回模型在媒体榜单上可精确匹配的 slug，依次为归一化后的

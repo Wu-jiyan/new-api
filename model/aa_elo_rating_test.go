@@ -153,6 +153,200 @@ func TestAAEloScoresMatchExactSlugsAndHappyWanAlias(t *testing.T) {
 	}
 }
 
+// 新增媒体模型只通过已核对的显式别名命中 AA 榜单：模型名中的点先归一化为
+// 短横线，绝不跨型号做前缀/后缀匹配；HappyWan 新旧站内名都保留，Seedance
+// 与 AA 不同款、midjourney 不在快照中，均不得拿到分数。
+func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
+	nano21 := AAEloScore{Elo: 1281, CI95: 11}
+	nano3 := AAEloScore{Elo: 1295, CI95: 10}
+	nano2 := AAEloScore{Elo: 1240, CI95: 12}
+	seedream55 := AAEloScore{Elo: 1260, CI95: 13}
+	seedream50Pro := AAEloScore{Elo: 1215, CI95: 14}
+	happyWan := AAEloScore{Elo: 1195, CI95: 16}
+	museVideo := AAEloScore{Elo: 1235, CI95: 15}
+	nanoPro := AAEloScore{Elo: 1275, CI95: 12}
+	grokImage := AAEloScore{Elo: 1250, CI95: 13}
+	imageBoard := map[string]AAEloScore{
+		"nano-banana-2":          nano2,
+		"nano-banana-2-1":        nano21,
+		"nano-banana-3":          nano3,
+		"seedream-5-0-pro":       seedream50Pro,
+		"seedream-5-5":           seedream55,
+		"gemini-nano-banana-pro": nanoPro,
+		"grok-imagine-image":     grokImage,
+	}
+	videoBoard := map[string]AAEloScore{
+		"happywan":           happyWan,
+		"muse-video-2-720p":  museVideo,
+		"seedance-2-0-1080p": {Elo: 1180, CI95: 12},
+		"seedance-2-5-1080p": {Elo: 1210, CI95: 12},
+		"seedance-2-5-flash": {Elo: 1150, CI95: 13},
+		"seedance-2-6-1080p": {Elo: 1240, CI95: 11},
+	}
+	snapshot := AAEloSnapshot{
+		AAEloDimensionImageTextToImage:       imageBoard,
+		AAEloDimensionImageEditing:           imageBoard,
+		AAEloDimensionVideoTextToVideo:       videoBoard,
+		AAEloDimensionVideoTextToVideoAudio:  videoBoard,
+		AAEloDimensionVideoImageToVideo:      videoBoard,
+		AAEloDimensionVideoImageToVideoAudio: videoBoard,
+	}
+	happyWanAll := map[string]AAEloScore{
+		AAEloDimensionVideoTextToVideo:       happyWan,
+		AAEloDimensionVideoTextToVideoAudio:  happyWan,
+		AAEloDimensionVideoImageToVideo:      happyWan,
+		AAEloDimensionVideoImageToVideoAudio: happyWan,
+	}
+	museVideoAll := map[string]AAEloScore{
+		AAEloDimensionVideoTextToVideo:       museVideo,
+		AAEloDimensionVideoTextToVideoAudio:  museVideo,
+		AAEloDimensionVideoImageToVideo:      museVideo,
+		AAEloDimensionVideoImageToVideoAudio: museVideo,
+	}
+	cases := []struct {
+		name      string
+		modelName string
+		want      map[string]AAEloScore
+	}{
+		{
+			name:      "gemini nano banana 2.1 maps to nano-banana-2-1",
+			modelName: "gemini-nano-banana-2.1",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: nano21,
+				AAEloDimensionImageEditing:     nano21,
+			},
+		},
+		{
+			name:      "gemini nano banana 3 maps to nano-banana-3",
+			modelName: "gemini-nano-banana-3",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: nano3,
+				AAEloDimensionImageEditing:     nano3,
+			},
+		},
+		{
+			name:      "gemini nano banana 2 maps to nano-banana-2",
+			modelName: "gemini-nano-banana-2",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: nano2,
+				AAEloDimensionImageEditing:     nano2,
+			},
+		},
+		{
+			name:      "doubao seedream 5.5 maps to seedream-5-5",
+			modelName: "doubao-seedream-5-5",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: seedream55,
+				AAEloDimensionImageEditing:     seedream55,
+			},
+		},
+		{
+			name:      "doubao seedream 5.0 pro maps to seedream-5-0-pro",
+			modelName: "doubao-seedream-5-0-pro",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: seedream50Pro,
+				AAEloDimensionImageEditing:     seedream50Pro,
+			},
+		},
+		{
+			name:      "happywan 720p alias gets all four video boards",
+			modelName: "happywan-720p-ref-gl",
+			want:      happyWanAll,
+		},
+		{
+			name:      "legacy happywan 480p alias still works",
+			modelName: "happywan-480p-gl",
+			want:      happyWanAll,
+		},
+		{
+			name:      "muse2.0-gl maps to muse-video-2-720p on four video boards",
+			modelName: "muse2.0-gl",
+			want:      museVideoAll,
+		},
+		{
+			name:      "existing exact slug model keeps its score",
+			modelName: "gemini-nano-banana-pro",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: nanoPro,
+				AAEloDimensionImageEditing:     nanoPro,
+			},
+		},
+		{
+			name:      "existing exact grok model keeps its score",
+			modelName: "grok-imagine-image",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: grokImage,
+				AAEloDimensionImageEditing:     grokImage,
+			},
+		},
+		{
+			name:      "AA slug itself also matches directly",
+			modelName: "nano-banana-2",
+			want: map[string]AAEloScore{
+				AAEloDimensionImageTextToImage: nano2,
+				AAEloDimensionImageEditing:     nano2,
+			},
+		},
+		{
+			name:      "gemini nano banana 2.1 pro is not a prefix match",
+			modelName: "gemini-nano-banana-2.1-pro",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "doubao seedream 5.5 pro is not a prefix match",
+			modelName: "doubao-seedream-5-5-pro",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "doubao seedream 5.0 bare name does not inherit pro",
+			modelName: "doubao-seedream-5-0",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "happywan 720p bare name is not a prefix match",
+			modelName: "happywan-720p",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "muse2.0-gl pro is not a prefix match",
+			modelName: "muse2.0-gl-pro",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "seedance 2.0 720p is not aliased to 1080p board entry",
+			modelName: "seedance2.0-720p-ref-gl",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "seedance 2.5 720p is not aliased to 1080p board entry",
+			modelName: "seedance2.5-720p-gl",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "seedance 2.6 flash is not aliased to flash board entry",
+			modelName: "seedance2.6-flash-720p-ref-call-gl",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "midjourney has no board entry",
+			modelName: "midjourney",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "midjourney niji8 has no board entry",
+			modelName: "midjourney-niji8",
+			want:      map[string]AAEloScore{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := aaEloScoresForModel(tc.modelName, snapshot)
+			require.NotNil(t, got)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 // 快照整体写入 DB option：本轮抓到的维度替换旧值并清理榜单已移除的 slug，本轮
 // 未抓到的维度保留旧值；空响应不写、不破坏旧快照。
 func TestApplyAAEloSnapshotReplacesStaleAndPreservesOldDimensions(t *testing.T) {
