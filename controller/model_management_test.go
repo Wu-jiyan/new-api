@@ -685,6 +685,132 @@ func TestAdminModelRatingListUsesVariantFamilies(t *testing.T) {
 	}, ratings)
 }
 
+// 管理端模型分级页的 AA Elo 榜单：只展示可在模型广场出现的站内模型，按每个
+// 媒体榜的 Elo 降序排列，档位按整榜名次实时计算，原榜中未匹配站内模型的
+// 条目仍然参与分档但不出现在列表里。
+func TestAdminListModelAAEloRatingsProjectsVisibleBoardScores(t *testing.T) {
+	db := modelManagementDB(t, "sqlite", "")
+	originalAA := model.RatingPercentilesFor(model.RatingDimensionAAIntelligence)
+	require.NoError(t, model.SetModelRatingPercentiles(map[model.RatingDimension]model.RatingPercentiles{
+		model.RatingDimensionAAIntelligence: {EX: 1, SSS: 5, SS: 12, S: 22, A: 35, B: 52, C: 74},
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, model.SetModelRatingPercentiles(map[model.RatingDimension]model.RatingPercentiles{
+			model.RatingDimensionAAIntelligence: originalAA,
+		}))
+	})
+
+	require.NoError(t, model.ApplyAAEloSnapshot(model.AAEloSnapshot{
+		model.AAEloDimensionImageTextToImage: {
+			"gpt-image-2-6-sunburst": {Elo: 1265, CI95: 13},
+			"rule-image-actual":      {Elo: 1240, CI95: 10},
+			"gpt-image-2-6-flare":    {Elo: 1200, CI95: 10},
+			"gpt-image-2-5-sunburst": {Elo: 1180, CI95: 11},
+			"channel-only-image":     {Elo: 1170, CI95: 11},
+			"unlisted-other":         {Elo: 1100, CI95: 12},
+			"hidden-image":           {Elo: 1300, CI95: 9},
+		},
+		model.AAEloDimensionImageEditing: {
+			"gpt-image-2-6-flare": {Elo: 1230, CI95: 12},
+			"hidden-image":        {Elo: 1300, CI95: 9},
+		},
+	}))
+	visibleNames := []string{"gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-sunburst"}
+	ruleMatchedName := "rule-image-actual"
+	channelOnlyName := "channel-only-image"
+	channelModels := append(append([]string(nil), visibleNames...), ruleMatchedName, channelOnlyName)
+	require.NoError(t, db.Create(&model.Channel{
+		Id: 1, Type: 1, Key: "sk-aa-elo-list-test", Name: "AA Elo list channel",
+		Models: strings.Join(channelModels, ","), Group: "default", Status: common.ChannelStatusEnabled,
+	}).Error)
+	for _, name := range channelModels {
+		require.NoError(t, db.Create(&model.Ability{Group: "default", Model: name, ChannelId: 1, Enabled: true}).Error)
+	}
+	for _, name := range visibleNames {
+		require.NoError(t, db.Create(&model.Model{ModelName: name, Status: 1}).Error)
+	}
+	// 规则型元信息覆盖的渠道模型和完全没有元信息的渠道模型都必须展示。
+	require.NoError(t, db.Create(&model.Model{
+		ModelName: "rule-image-", NameRule: model.NameRulePrefix, Status: 1,
+	}).Error)
+	// 有元信息但没有任何启用渠道，因此不属于模型广场可见模型；即使命中原榜也不展示。
+	require.NoError(t, db.Create(&model.Model{ModelName: "hidden-image", Status: 1}).Error)
+
+	type row struct {
+		Id        int     `json:"id"`
+		ModelName string  `json:"model_name"`
+		Elo       float64 `json:"elo"`
+		CI95      float64 `json:"ci_95"`
+		Rating    string  `json:"rating"`
+	}
+	var response struct {
+		Success bool `json:"success"`
+		Data    []struct {
+			Dimension string `json:"dimension"`
+			Rows      []row  `json:"rows"`
+		} `json:"data"`
+		Total int `json:"total"`
+	}
+	recorder := modelManagementRequest(t, AdminListModelAAEloRatings, http.MethodGet, "/api/admin/model-rating/aa-elo", nil, &response)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	require.True(t, response.Success, recorder.Body.String())
+	require.Equal(t, 5, response.Total)
+
+	byDimension := make(map[string][]row, len(response.Data))
+	for _, board := range response.Data {
+		byDimension[board.Dimension] = board.Rows
+	}
+	require.Len(t, byDimension, len(model.AAEloDimensions))
+	textToImage := append([]row(nil), byDimension[model.AAEloDimensionImageTextToImage]...)
+	for i := range textToImage {
+		textToImage[i].Id = 0
+	}
+	imageEditing := append([]row(nil), byDimension[model.AAEloDimensionImageEditing]...)
+	for i := range imageEditing {
+		imageEditing[i].Id = 0
+	}
+	assert.Equal(t, []row{
+		{ModelName: "gpt-image-2.6-sunburst", Elo: 1265, CI95: 13, Rating: "S"},
+		{ModelName: "rule-image-actual", Elo: 1240, CI95: 10, Rating: "A"},
+		{ModelName: "gpt-image-2.6-flare", Elo: 1200, CI95: 10, Rating: "B"},
+		{ModelName: "gpt-image-2.5-sunburst", Elo: 1180, CI95: 11, Rating: "C"},
+		{ModelName: "channel-only-image", Elo: 1170, CI95: 11, Rating: "C"},
+	}, textToImage)
+	assert.Equal(t, []row{
+		{ModelName: "gpt-image-2.6-flare", Elo: 1230, CI95: 12, Rating: "B"},
+	}, imageEditing)
+	for _, dimension := range model.AAEloDimensions {
+		if dimension == model.AAEloDimensionImageTextToImage || dimension == model.AAEloDimensionImageEditing {
+			continue
+		}
+		assert.Empty(t, byDimension[dimension], dimension)
+	}
+
+	// 关键词命中规则覆盖下的具体模型名时仍能出结果，而不是只匹配元信息行。
+	var filtered struct {
+		Success bool `json:"success"`
+		Total   int  `json:"total"`
+		Data    []struct {
+			Dimension string `json:"dimension"`
+			Rows      []row  `json:"rows"`
+		} `json:"data"`
+	}
+	recorder = modelManagementRequest(t, AdminListModelAAEloRatings, http.MethodGet,
+		"/api/admin/model-rating/aa-elo?keyword=rule-image-actual", nil, &filtered)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	require.True(t, filtered.Success, recorder.Body.String())
+	require.Equal(t, 1, filtered.Total)
+	for _, board := range filtered.Data {
+		if board.Dimension != model.AAEloDimensionImageTextToImage {
+			assert.Empty(t, board.Rows, board.Dimension)
+			continue
+		}
+		require.Len(t, board.Rows, 1)
+		assert.Equal(t, "rule-image-actual", board.Rows[0].ModelName)
+		assert.Equal(t, "A", board.Rows[0].Rating)
+	}
+}
+
 func TestModelManagementDatabaseMatrix(t *testing.T) {
 	_, err := jsplugin.DefaultRegistry.Register(`
 export const meta = {apiVersion: 1, key: "model-management-task", name: "Management task fixture", version: "1.0.0", author: {name: "Test"}, models: ["matrix-task"], fetchMode: "per_task", usageSchema: {seconds: {type: "number", unit: "second"}}};

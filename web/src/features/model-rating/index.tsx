@@ -6,6 +6,7 @@ import { SectionPageLayout } from '@/components/layout'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 import { listModelRatings } from './api'
+import { AAEloTab } from './components/aa-elo-tab'
 import { DimensionTab } from './components/dimension-tab'
 import { SettingsTab } from './components/settings-tab'
 import { DIMENSION_META, RATING_DIMENSIONS } from './constants'
@@ -14,6 +15,8 @@ import type {
   RatingDimension,
   RatingThresholds,
 } from './types'
+
+type RatingTab = RatingDimension | 'aa_elo' | 'settings'
 
 /** 与后端 ratingPercentilesDefault 一致，只在对接口返回前占位。 */
 const EMPTY_THRESHOLDS: RatingThresholds = {
@@ -28,7 +31,7 @@ const EMPTY_THRESHOLDS: RatingThresholds = {
 
 export default function ModelRatingPage() {
   const { t } = useTranslation()
-  const [dimension, setDimension] = useState<RatingDimension>('deepswe')
+  const [activeTab, setActiveTab] = useState<RatingTab>('deepswe')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
   const [items, setItems] = useState<ModelRatingItem[]>([])
@@ -86,7 +89,7 @@ export default function ModelRatingPage() {
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>
             {t(
-              'Score models across two independent dimensions. Each dimension syncs from its own source, keeps its own thresholds, and manual entries are never overwritten.'
+              'Score models across independent dimensions. DeepSWE and AA Intelligence keep editable scores and thresholds; AA Elo is read-only and follows the AA Intelligence thresholds. Manual entries are never overwritten.'
             )}
           </p>
           <p className='text-muted-foreground/80 text-xs'>
@@ -95,8 +98,8 @@ export default function ModelRatingPage() {
             )}
           </p>
           <Tabs
-            value={dimension}
-            onValueChange={(value) => setDimension(value as RatingDimension)}
+            value={activeTab}
+            onValueChange={(value) => setActiveTab(value as RatingTab)}
           >
             <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
               {RATING_DIMENSIONS.map((dim) => (
@@ -104,6 +107,7 @@ export default function ModelRatingPage() {
                   {DIMENSION_META[dim].label}
                 </TabsTrigger>
               ))}
+              <TabsTrigger value='aa_elo'>{t('AA Elo')}</TabsTrigger>
               <TabsTrigger value='settings'>{t('Settings')}</TabsTrigger>
             </TabsList>
             {RATING_DIMENSIONS.map((dim) => (
@@ -123,6 +127,14 @@ export default function ModelRatingPage() {
                 />
               </TabsContent>
             ))}
+            <TabsContent value='aa_elo' className='mt-4'>
+              <AAEloTab
+                keyword={keyword}
+                onKeywordChange={changeKeyword}
+                reloadToken={reloadToken}
+                onReload={reload}
+              />
+            </TabsContent>
             <TabsContent value='settings' className='mt-4'>
               <SettingsTab aa={aaStatus} onReload={reload} />
             </TabsContent>

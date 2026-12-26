@@ -2,7 +2,10 @@ import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import type {
+  AAEloBoard,
+  AAEloRatingsResult,
   AASyncResult,
+  AASyncStatus,
   DeepSweSyncResult,
   ModelRatingListResult,
   ModelSquareDefaults,
@@ -38,6 +41,27 @@ export async function listModelRatings(params: {
     total: res.data?.total ?? 0,
     thresholds: res.data?.thresholds,
     deepswe: res.data?.deepswe,
+    aa: res.data?.aa,
+  }
+}
+
+export async function listAAEloRatings(params: {
+  keyword?: string
+}): Promise<AAEloRatingsResult> {
+  const query = new URLSearchParams()
+  if (params.keyword) query.set('keyword', params.keyword)
+  const search = query.toString()
+  const res = await api.get<{
+    success: boolean
+    message?: string
+    data: AAEloBoard[]
+    total: number
+    aa: AASyncStatus
+  }>(`/api/admin/model-rating/aa-elo${search ? `?${search}` : ''}`)
+  requireServerSuccess(res.data)
+  return {
+    data: res.data?.data ?? [],
+    total: res.data?.total ?? 0,
     aa: res.data?.aa,
   }
 }

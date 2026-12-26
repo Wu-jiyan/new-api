@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +25,14 @@ import { api } from '@/lib/api'
 
 import { MODEL_GRADES } from '../grades'
 import ModelRatingPage from '../index'
-import type { ModelRatingItem, RatingThresholds } from '../types'
+import type {
+  AAEloBoard,
+  AAEloBoardRow,
+  AAEloDimension,
+  AASyncResult,
+  ModelRatingItem,
+  RatingThresholds,
+} from '../types'
 
 const deepsweThresholds: RatingThresholds = {
   ex: 1,
@@ -48,8 +55,45 @@ const aaThresholds: RatingThresholds = {
 
 let ratings: ModelRatingItem[] = []
 let ratingReads = 0
+let aaEloBoards: AAEloBoard[] = []
+let aaEloReads = 0
+let aaEloUrls: string[] = []
+let aaApiKeySet = false
 
-function mockGet() {
+const AA_ELO_DIMENSIONS: AAEloDimension[] = [
+  'aa_image_text_to_image',
+  'aa_image_editing',
+  'aa_video_text_to_video',
+  'aa_video_text_to_video_audio',
+  'aa_video_image_to_video',
+  'aa_video_image_to_video_audio',
+]
+
+/** 按后端固定顺序构造六个榜的响应，未指定的榜为空榜。 */
+function eloBoards(
+  rowsByDimension: Partial<Record<AAEloDimension, AAEloBoardRow[]>>
+): AAEloBoard[] {
+  return AA_ELO_DIMENSIONS.map((dimension) => ({
+    dimension,
+    rows: rowsByDimension[dimension] ?? [],
+  }))
+}
+
+function aaSyncResult(overrides: Partial<AASyncResult> = {}): AASyncResult {
+  return {
+    updated: 0,
+    unchanged: 0,
+    skipped_manual: 0,
+    unmatched: 0,
+    matched_count: {},
+    fetched_count: {},
+    updated_models: [],
+    aa_elo: { fetched_count: {}, saved: true },
+    ...overrides,
+  }
+}
+
+function mockGet(options?: { aaEloWait?: Promise<void>; aaEloError?: Error }) {
   return vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/admin/model-rating/square-defaults') {
       return {
@@ -57,6 +101,27 @@ function mockGet() {
           success: true,
           data: { sort: 'score-high', dimension: 'aa_intelligence' },
           sorts: ['name', 'price-low', 'price-high', 'score-high'],
+        },
+      }
+    }
+    if (url.startsWith('/api/admin/model-rating/aa-elo')) {
+      aaEloReads++
+      aaEloUrls.push(url)
+      if (options?.aaEloWait) await options.aaEloWait
+      if (options?.aaEloError) throw options.aaEloError
+      return {
+        data: {
+          success: true,
+          data: aaEloBoards,
+          total: new Set(
+            aaEloBoards.flatMap((board) => board.rows.map((row) => row.id))
+          ).size,
+          aa: {
+            last_sync_at: 0,
+            last_sync_num: 0,
+            api_key_set: aaApiKeySet,
+            last_error: '',
+          },
         },
       }
     }
@@ -112,6 +177,10 @@ async function openPage() {
 afterEach(() => {
   ratings = []
   ratingReads = 0
+  aaEloBoards = []
+  aaEloReads = 0
+  aaEloUrls = []
+  aaApiKeySet = false
 })
 
 describe('model rating dimensions', () => {
@@ -330,5 +399,281 @@ describe('model rating page layout', () => {
 
     const dimension = await screen.findByLabelText('Default score dimension')
     expect(dimension).toHaveTextContent('AA Intelligence')
+  })
+})
+
+describe('AA Elo tab', () => {
+  it('offers an AA Elo tab between AA Intelligence and Settings', async () => {
+    mockGet()
+    await openPage()
+
+    const names = screen.getAllByRole('tab').map((tab) => tab.textContent)
+    expect(names).toEqual(['DeepSWE', 'AA Intelligence', 'AA Elo', 'Settings'])
+  })
+
+  it('shows populated boards with model, Elo and backend grade while hiding empty boards and unranked models', async () => {
+    aaApiKeySet = true
+    ratings = [
+      {
+        id: 1,
+        model_name: 'text-only-model',
+        rating: 'A',
+        rating_score: 60,
+      },
+    ]
+    aaEloBoards = eloBoards({
+      aa_image_text_to_image: [
+        {
+          id: 2,
+          model_name: 'gpt-image-2.6-sunburst',
+          elo: 1265,
+          ci_95: 13,
+          rating: 'EX',
+        },
+      ],
+      aa_video_text_to_video: [
+        { id: 3, model_name: 'veo-3', elo: 1195, ci_95: 16, rating: 'SS' },
+      ],
+    })
+    mockGet()
+    const user = await openPage()
+
+    await user.click(await screen.findByRole('tab', { name: 'AA Elo' }))
+
+    expect(await screen.findByText('AA Elo · Text to image')).toBeVisible()
+    expect(screen.getByText('gpt-image-2.6-sunburst')).toBeVisible()
+    expect(screen.getByText('1,265')).toBeVisible()
+    expect(screen.getByText('EX')).toBeVisible()
+    expect(screen.getByText('AA Elo · Text to video (silent)')).toBeVisible()
+    expect(screen.getByText('veo-3')).toBeVisible()
+    expect(screen.getByText('1,195')).toBeVisible()
+    expect(screen.getByText('SS')).toBeVisible()
+    expect(screen.getAllByText('1 models')).toHaveLength(2)
+    expect(screen.queryByText('text-only-model')).toBeNull()
+    expect(screen.queryByText('No models')).toBeNull()
+    for (const emptyLabel of [
+      'AA Elo · Image editing',
+      'AA Elo · Text to video (with audio)',
+      'AA Elo · Image to video (silent)',
+      'AA Elo · Image to video (with audio)',
+    ]) {
+      expect(screen.queryByText(emptyLabel)).toBeNull()
+    }
+    expect(
+      screen.getByText(
+        'AA Elo scores are synced from the Artificial Analysis image and video Arena boards and are read-only here. Tiers follow the AA Intelligence thresholds.'
+      )
+    ).toBeVisible()
+    expect(
+      screen.queryByText(
+        'Artificial Analysis API key is not configured yet. Add it in Settings to enable sync.'
+      )
+    ).toBeNull()
+  })
+
+  it('shows Loading instead of flashing No models before the first Elo response, then No models when all boards are empty', async () => {
+    aaApiKeySet = true
+    aaEloBoards = eloBoards({})
+    let release!: () => void
+    const wait = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    mockGet({ aaEloWait: wait })
+    const user = await openPage()
+
+    await user.click(await screen.findByRole('tab', { name: 'AA Elo' }))
+
+    expect(await screen.findByText('Loading...')).toBeVisible()
+    expect(screen.queryByText('No models')).toBeNull()
+
+    await act(async () => {
+      release()
+      await wait
+    })
+
+    expect(await screen.findByText('No models')).toBeVisible()
+    expect(screen.queryByText('Loading...')).toBeNull()
+  })
+
+  it('prompts to configure the AA key without hiding existing Elo data', async () => {
+    aaApiKeySet = false
+    aaEloBoards = eloBoards({
+      aa_image_editing: [
+        {
+          id: 4,
+          model_name: 'image-editing-model',
+          elo: 1213,
+          ci_95: 12,
+          rating: 'A',
+        },
+      ],
+    })
+    mockGet()
+    const user = await openPage()
+
+    await user.click(await screen.findByRole('tab', { name: 'AA Elo' }))
+
+    expect(
+      await screen.findByText(
+        'Artificial Analysis API key is not configured yet. Add it in Settings to enable sync.'
+      )
+    ).toBeVisible()
+    expect(screen.getByText('AA Elo · Image editing')).toBeVisible()
+    expect(screen.getByText('image-editing-model')).toBeVisible()
+  })
+
+  it('reports an Elo load failure and falls back to the empty state', async () => {
+    mockGet({ aaEloError: new Error('Elo load failed') })
+    const error = vi.spyOn(toast, 'error')
+    const user = await openPage()
+
+    await user.click(await screen.findByRole('tab', { name: 'AA Elo' }))
+
+    await waitFor(() => expect(error).toHaveBeenCalledWith('Elo load failed'))
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('No models')).toBeVisible()
+    expect(screen.queryByText('Loading...')).toBeNull()
+  })
+
+  it('syncs AA Elo from the tab, keeps the button busy while pending, and reloads both lists', async () => {
+    aaApiKeySet = true
+    ratings = [
+      { id: 1, model_name: 'text-model', rating: 'A', rating_score: 60 },
+    ]
+    aaEloBoards = eloBoards({
+      aa_image_text_to_image: [
+        {
+          id: 2,
+          model_name: 'gpt-image-2.6-sunburst',
+          elo: 1265,
+          ci_95: 13,
+          rating: 'EX',
+        },
+      ],
+    })
+    mockGet()
+    let finish!: (value: {
+      data: { success: boolean; data: AASyncResult }
+    }) => void
+    const pending = new Promise<{
+      data: { success: boolean; data: AASyncResult }
+    }>((resolve) => {
+      finish = resolve
+    })
+    const post = vi.spyOn(api, 'post').mockReturnValue(pending)
+    const success = vi.spyOn(toast, 'success')
+    const warning = vi.spyOn(toast, 'warning')
+    const user = await openPage()
+    await user.click(await screen.findByRole('tab', { name: 'AA Elo' }))
+    await screen.findByText('gpt-image-2.6-sunburst')
+    const button = screen.getByRole('button', { name: 'Sync AA Elo' })
+
+    await user.click(button)
+
+    expect(post).toHaveBeenCalledWith('/api/admin/model-rating/sync/aa')
+    expect(button).toBeDisabled()
+    expect(button.querySelector('svg')).toHaveClass('animate-spin')
+
+    await act(async () => {
+      finish({ data: { success: true, data: aaSyncResult() } })
+      await pending
+    })
+
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith('AA Elo sync completed')
+    )
+    expect(warning).not.toHaveBeenCalled()
+    await waitFor(() => expect(aaEloReads).toBeGreaterThanOrEqual(2))
+    await waitFor(() => expect(ratingReads).toBeGreaterThanOrEqual(2))
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(button.querySelector('svg')).not.toHaveClass('animate-spin')
+  })
+
+  it('warns with translated board names when some Elo boards fail to sync', async () => {
+    aaApiKeySet = true
+    aaEloBoards = eloBoards({
+      aa_image_text_to_image: [
+        {
+          id: 2,
+          model_name: 'gpt-image-2.6-sunburst',
+          elo: 1265,
+          ci_95: 13,
+          rating: 'EX',
+        },
+      ],
+    })
+    mockGet()
+    vi.spyOn(api, 'post').mockResolvedValue({
+      data: {
+        success: true,
+        data: aaSyncResult({
+          aa_elo: {
+            fetched_count: {},
+            failed: {
+              aa_video_text_to_video: 'http status 500',
+              obsolete_board: 'http status 502',
+            },
+            saved: true,
+          },
+        }),
+      },
+    })
+    const success = vi.spyOn(toast, 'success')
+    const warning = vi.spyOn(toast, 'warning')
+    const error = vi.spyOn(toast, 'error')
+    const user = await openPage()
+    await user.click(await screen.findByRole('tab', { name: 'AA Elo' }))
+    await screen.findByText('gpt-image-2.6-sunburst')
+
+    await user.click(screen.getByRole('button', { name: 'Sync AA Elo' }))
+
+    await waitFor(() =>
+      expect(warning).toHaveBeenCalledWith(
+        'Some AA Elo boards failed to sync: AA Elo · Text to video (silent), obsolete_board'
+      )
+    )
+    expect(success).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+    await waitFor(() => expect(aaEloReads).toBeGreaterThanOrEqual(2))
+  })
+
+  it('re-queries the Elo boards when the shared keyword changes', async () => {
+    aaApiKeySet = true
+    aaEloBoards = eloBoards({
+      aa_image_text_to_image: [
+        {
+          id: 2,
+          model_name: 'initial-model',
+          elo: 1265,
+          ci_95: 13,
+          rating: 'EX',
+        },
+      ],
+    })
+    mockGet()
+    const user = await openPage()
+    await user.click(await screen.findByRole('tab', { name: 'AA Elo' }))
+    await screen.findByText('initial-model')
+    aaEloBoards = eloBoards({
+      aa_image_editing: [
+        {
+          id: 8,
+          model_name: 'image-match',
+          elo: 1200,
+          ci_95: 11,
+          rating: 'S',
+        },
+      ],
+    })
+
+    await user.type(screen.getByPlaceholderText('Search model name'), 'match')
+
+    await waitFor(() =>
+      expect(aaEloUrls).toContain(
+        '/api/admin/model-rating/aa-elo?keyword=match'
+      )
+    )
+    expect(await screen.findByText('image-match')).toBeVisible()
+    expect(screen.queryByText('initial-model')).toBeNull()
   })
 })

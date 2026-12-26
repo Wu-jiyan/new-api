@@ -22,6 +22,16 @@ func ratingThresholdsResponse() map[model.RatingDimension]model.RatingPercentile
 	return out
 }
 
+func aaRatingSyncResponse() gin.H {
+	lastSync, syncCount, keyConfigured, lastError := service.AARatingSyncStatus()
+	return gin.H{
+		"last_sync_at":  lastSync,
+		"last_sync_num": syncCount,
+		"api_key_set":   keyConfigured,
+		"last_error":    lastError,
+	}
+}
+
 // AdminListModelRatings 模型分级列表。只返回能在模型广场展示的模型
 // （由启用渠道提供且未被元信息禁用），keyword 可搜模型名，rating 可筛选 DeepSWE 档位。
 func AdminListModelRatings(c *gin.Context) {
@@ -64,7 +74,6 @@ func AdminListModelRatings(c *gin.Context) {
 		models = visible[start:min(start+pageSize, len(visible))]
 	}
 	lastSync, syncCount := service.GetGachaRatingSyncStatus()
-	aaLastSync, aaSyncCount, aaKeyConfigured, aaLastError := service.AARatingSyncStatus()
 	// AA 档位不入库，按该维度名次实时推导；管理端要看到它就必须在这里算一次。
 	// 名次的分母是全部已评 AA 分数的可见模型，与模型广场的算法一致。
 	aaScores := make(map[string]float64, len(visible))
@@ -95,12 +104,100 @@ func AdminListModelRatings(c *gin.Context) {
 			"last_sync_at":  lastSync,
 			"last_sync_num": syncCount,
 		},
-		"aa": gin.H{
-			"last_sync_at":  aaLastSync,
-			"last_sync_num": aaSyncCount,
-			"api_key_set":   aaKeyConfigured,
-			"last_error":    aaLastError,
-		},
+		"aa": aaRatingSyncResponse(),
+	})
+}
+
+type aaEloBoardRow struct {
+	Id        int     `json:"id"`
+	ModelName string  `json:"model_name"`
+	Elo       float64 `json:"elo"`
+	CI95      float64 `json:"ci_95"`
+	Rating    string  `json:"rating,omitempty"`
+}
+
+type aaEloBoardResponse struct {
+	Dimension string          `json:"dimension"`
+	Rows      []aaEloBoardRow `json:"rows"`
+}
+
+// AdminListModelAAEloRatings 返回 AA 图片/视频 Arena Elo 榜单在站内的投影。
+// 只包含能在模型广场展示且命中榜单的模型；每个维度单独排名，档位与
+// /api/pricing 一致，由完整原榜及 variant_of 家族关系实时计算。分数来自
+// AA 快照，不支持在管理端手工修改，同步 AA 时统一更新。
+func AdminListModelAAEloRatings(c *gin.Context) {
+	keyword := c.Query("keyword")
+	// 与模型广场一样按具体模型名枚举：规则型元信息可能覆盖多个渠道模型，
+	// 只有搜索元信息行会漏掉这些具体名；SearchModelsWithChannels 会把已配置
+	// 但没有精确元信息行的具体名补成临时行，随后再按广场可见性过滤。
+	candidates, _, err := model.SearchModelsWithChannels(keyword, "", "", "", 0, -1)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	visible, err := model.FilterSquareVisibleModels(candidates)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	names := make([]string, 0, len(visible))
+	for _, m := range visible {
+		names = append(names, m.ModelName)
+	}
+	scoresByModel, err := model.AAEloScoresForModels(names)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	rowsByDimension := make(map[string][]aaEloBoardRow, len(model.AAEloDimensions))
+	ratedModels := 0
+	for _, m := range visible {
+		hasScore := false
+		for _, dimension := range model.AAEloDimensions {
+			score, ok := scoresByModel[m.ModelName][dimension]
+			if !ok || score.Elo <= 0 {
+				continue
+			}
+			rowsByDimension[dimension] = append(rowsByDimension[dimension], aaEloBoardRow{
+				Id:        m.Id,
+				ModelName: m.ModelName,
+				Elo:       score.Elo,
+				CI95:      score.CI95,
+				Rating:    score.Rating,
+			})
+			hasScore = true
+		}
+		if hasScore {
+			ratedModels++
+		}
+	}
+	boards := make([]aaEloBoardResponse, 0, len(model.AAEloDimensions))
+	for _, dimension := range model.AAEloDimensions {
+		rows := rowsByDimension[dimension]
+		if rows == nil {
+			rows = []aaEloBoardRow{}
+		}
+		slices.SortStableFunc(rows, func(a, b aaEloBoardRow) int {
+			switch {
+			case a.Elo > b.Elo:
+				return -1
+			case a.Elo < b.Elo:
+				return 1
+			case a.ModelName < b.ModelName:
+				return -1
+			case a.ModelName > b.ModelName:
+				return 1
+			default:
+				return 0
+			}
+		})
+		boards = append(boards, aaEloBoardResponse{Dimension: dimension, Rows: rows})
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    boards,
+		"total":   ratedModels,
+		"aa":      aaRatingSyncResponse(),
 	})
 }
 

@@ -235,6 +235,7 @@ func SetApiRouter(router *gin.Engine) {
 		modelRatingAdminRoute.Use(middleware.AdminAuth())
 		{
 			modelRatingAdminRoute.GET("", controller.AdminListModelRatings)
+			modelRatingAdminRoute.GET("/aa-elo", controller.AdminListModelAAEloRatings)
 			modelRatingAdminRoute.PUT("/:id", controller.AdminSetModelRating)
 			modelRatingAdminRoute.PUT("/:id/aa", controller.AdminSetModelAAScores)
 			modelRatingAdminRoute.POST("/reset", controller.AdminBatchResetModelRatings)

@@ -64,6 +64,35 @@ export interface AASyncStatus {
   last_error: string
 }
 
+/** AA 图片/视频 Arena 的六个 Elo 榜，与定价页 AA_ELO_DIMENSIONS 的 key 保持一致。 */
+export type AAEloDimension =
+  | 'aa_image_text_to_image'
+  | 'aa_image_editing'
+  | 'aa_video_text_to_video'
+  | 'aa_video_text_to_video_audio'
+  | 'aa_video_image_to_video'
+  | 'aa_video_image_to_video_audio'
+
+export interface AAEloBoardRow {
+  id: number
+  model_name: string
+  elo: number
+  ci_95: number
+  /** 后端按整榜名次算好的档位；未分档时可能为空。 */
+  rating?: string
+}
+
+export interface AAEloBoard {
+  dimension: AAEloDimension
+  rows: AAEloBoardRow[]
+}
+
+export interface AAEloRatingsResult {
+  data: AAEloBoard[]
+  total: number
+  aa: AASyncStatus
+}
+
 export interface ModelRatingListResult {
   data: ModelRatingItem[]
   total: number

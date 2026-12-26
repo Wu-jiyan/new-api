@@ -219,6 +219,32 @@ func aaEloScoresForModel(modelName string, snapshot AAEloSnapshot) map[string]AA
 	return scores
 }
 
+// AAEloScoresForModels projects the current media Elo snapshot with live
+// grades for the requested metadata model names. Ranking and variant-family
+// deduplication use the same full-board inputs as /api/pricing. Models that
+// are not on any board get an empty map.
+func AAEloScoresForModels(modelNames []string) (map[string]map[string]AAEloScore, error) {
+	scores := make(map[string]map[string]AAEloScore, len(modelNames))
+	if len(modelNames) == 0 {
+		return scores, nil
+	}
+	var allMeta []Model
+	if err := DB.Find(&allMeta).Error; err != nil {
+		return nil, err
+	}
+	variantOf := make(map[string]string)
+	for i := range allMeta {
+		if parent := strings.TrimSpace(allMeta[i].VariantOf); parent != "" {
+			variantOf[allMeta[i].ModelName] = parent
+		}
+	}
+	rated := aaEloScoresWithRatings(GetAAEloSnapshot(), variantOf)
+	for _, name := range modelNames {
+		scores[name] = aaEloScoresForModel(name, rated)
+	}
+	return scores, nil
+}
+
 // GetAAEloSnapshot 返回当前生效的媒体 Elo 快照，直接读取 DB option 的进程内副本。
 // 重启时 InitOptionMap / LoadOptionsFromDatabase 会把它恢复；内容缺失或损坏时返回
 // nil，定价构建按「该模型没有 Elo」处理，不影响其他字段。

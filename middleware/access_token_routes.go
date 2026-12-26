@@ -365,6 +365,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 
 	// router/api-router.go — model rating admin management
 	"GET /api/admin/model-rating":                 accessTokenSessionRule,
+	"GET /api/admin/model-rating/aa-elo":          accessTokenSessionRule,
 	"PUT /api/admin/model-rating/:id":             accessTokenSessionRule,
 	"PUT /api/admin/model-rating/:id/aa":          accessTokenSessionRule,
 	"POST /api/admin/model-rating/reset":          accessTokenSessionRule,
