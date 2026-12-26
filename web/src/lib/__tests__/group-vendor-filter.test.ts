@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildVendorSections,
+  decodeCollectionFilter,
   decodeVendorFilter,
   encodeCollectionFilter,
   encodeVendorFilter,
@@ -65,6 +66,12 @@ describe('group vendor filter', () => {
     // A bundle and the unfiltered value have no single provider to scope to.
     expect(decodeVendorFilter(encodeCollectionFilter('国模'))).toBeNull()
     expect(decodeVendorFilter(GROUP_VENDOR_ALL)).toBeNull()
+  })
+
+  it('decodes a bundle name for display without treating a vendor as a bundle', () => {
+    expect(decodeCollectionFilter(encodeCollectionFilter('国模'))).toBe('国模')
+    expect(decodeCollectionFilter(encodeVendorFilter('GLM'))).toBeNull()
+    expect(decodeCollectionFilter(GROUP_VENDOR_ALL)).toBeNull()
   })
 
   it('stores a bare name in the URL instead of an internal encoding', () => {

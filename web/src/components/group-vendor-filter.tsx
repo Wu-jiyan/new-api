@@ -20,6 +20,7 @@ import { ChevronDown } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { GroupVendorMobileFilter } from '@/components/group-vendor-filter-mobile'
 import { Button } from '@/components/ui/button'
 import {
   buildVendorSections,
@@ -47,6 +48,11 @@ type GroupVendorFilterProps = {
    */
   expanded?: Record<string, boolean>
   onExpandedChange?: (expanded: Record<string, boolean>) => void
+  /**
+   * Phones get a single compact picker trigger opening a bottom sheet instead
+   * of the wrapping chip row; from sm up the original chips stay unchanged.
+   */
+  mobileSheet?: boolean
 }
 
 /**
@@ -95,109 +101,123 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
   )
 
   return (
-    <div
-      className={cn(
-        // Chips wrap on phones: a horizontally scrolling strip hides options
-        // behind a gesture nobody expects on a filter row, and the model square
-        // already exposes every chip by wrapping.
-        'flex flex-wrap items-center gap-1.5',
-        props.className
+    <>
+      {props.mobileSheet && (
+        <div className='min-w-0 flex-1 sm:hidden'>
+          <GroupVendorMobileFilter
+            vendors={props.vendors}
+            collections={props.collections}
+            value={props.value}
+            onChange={props.onChange}
+            vendorIcons={props.vendorIcons}
+          />
+        </div>
       )}
-    >
-      <Button
-        type='button'
-        variant='outline'
-        size='sm'
-        onClick={() => props.onChange(GROUP_VENDOR_ALL)}
-        aria-pressed={props.value === GROUP_VENDOR_ALL}
-        className={chipClass(props.value === GROUP_VENDOR_ALL)}
-      >
-        {t('All group vendors')}
-      </Button>
-
-      {sections.collections.map((collection) => {
-        const collectionValue = encodeCollectionFilter(collection.name)
-        const isOpen = expanded[collection.name] === true
-        return (
-          <span key={collection.name} className='flex items-center'>
-            <Button
-              type='button'
-              variant='outline'
-              size='sm'
-              onClick={() => props.onChange(collectionValue)}
-              aria-pressed={props.value === collectionValue}
-              className={cn(
-                chipClass(props.value === collectionValue),
-                'rounded-r-none'
-              )}
-            >
-              {collection.name}
-            </Button>
-            <Button
-              type='button'
-              variant='outline'
-              size='sm'
-              onClick={() => toggleCollection(collection.name, isOpen)}
-              aria-expanded={isOpen}
-              aria-label={
-                isOpen
-                  ? t('Collapse {{name}} vendors', { name: collection.name })
-                  : t('Expand {{name}} vendors', { name: collection.name })
-              }
-              className={cn(
-                chipClass(false),
-                'rounded-l-none border-l-0 px-1.5'
-              )}
-            >
-              <ChevronDown
-                aria-hidden='true'
-                className={cn(
-                  'size-3.5 transition-transform',
-                  isOpen && 'rotate-180'
-                )}
-              />
-            </Button>
-          </span>
-        )
-      })}
-
-      {sections.standalone.map((vendor) => {
-        const value = encodeVendorFilter(vendor)
-        return (
-          <Button
-            key={vendor}
-            type='button'
-            variant='outline'
-            size='sm'
-            onClick={() => props.onChange(value)}
-            aria-pressed={props.value === value}
-            className={cn(chipClass(props.value === value), 'gap-1.5')}
-          >
-            {vendorLabel(vendor)}
-          </Button>
-        )
-      })}
-
-      {sections.collections
-        .filter((collection) => expanded[collection.name] === true)
-        .map((collection) =>
-          collection.vendors.map((vendor) => {
-            const value = encodeVendorFilter(vendor)
-            return (
-              <Button
-                key={`${collection.name}-${vendor}`}
-                type='button'
-                variant='ghost'
-                size='sm'
-                onClick={() => props.onChange(value)}
-                aria-pressed={props.value === value}
-                className={cn(chipClass(props.value === value), 'gap-1.5')}
-              >
-                {vendorLabel(vendor)}
-              </Button>
-            )
-          })
+      <div
+        className={cn(
+          // Chips wrap: a horizontally scrolling strip hides options behind a
+          // gesture nobody expects on a filter row. On phones the host can opt
+          // into the compact picker above, so this row is desktop-only there.
+          props.mobileSheet ? 'hidden sm:flex' : 'flex',
+          'flex-wrap items-center gap-1.5',
+          props.className
         )}
-    </div>
+      >
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          onClick={() => props.onChange(GROUP_VENDOR_ALL)}
+          aria-pressed={props.value === GROUP_VENDOR_ALL}
+          className={chipClass(props.value === GROUP_VENDOR_ALL)}
+        >
+          {t('All group vendors')}
+        </Button>
+
+        {sections.collections.map((collection) => {
+          const collectionValue = encodeCollectionFilter(collection.name)
+          const isOpen = expanded[collection.name] === true
+          return (
+            <span key={collection.name} className='flex items-center'>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={() => props.onChange(collectionValue)}
+                aria-pressed={props.value === collectionValue}
+                className={cn(
+                  chipClass(props.value === collectionValue),
+                  'rounded-r-none'
+                )}
+              >
+                {collection.name}
+              </Button>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={() => toggleCollection(collection.name, isOpen)}
+                aria-expanded={isOpen}
+                aria-label={
+                  isOpen
+                    ? t('Collapse {{name}} vendors', { name: collection.name })
+                    : t('Expand {{name}} vendors', { name: collection.name })
+                }
+                className={cn(
+                  chipClass(false),
+                  'rounded-l-none border-l-0 px-1.5'
+                )}
+              >
+                <ChevronDown
+                  aria-hidden='true'
+                  className={cn(
+                    'size-3.5 transition-transform',
+                    isOpen && 'rotate-180'
+                  )}
+                />
+              </Button>
+            </span>
+          )
+        })}
+
+        {sections.standalone.map((vendor) => {
+          const value = encodeVendorFilter(vendor)
+          return (
+            <Button
+              key={vendor}
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={() => props.onChange(value)}
+              aria-pressed={props.value === value}
+              className={cn(chipClass(props.value === value), 'gap-1.5')}
+            >
+              {vendorLabel(vendor)}
+            </Button>
+          )
+        })}
+
+        {sections.collections
+          .filter((collection) => expanded[collection.name] === true)
+          .map((collection) =>
+            collection.vendors.map((vendor) => {
+              const value = encodeVendorFilter(vendor)
+              return (
+                <Button
+                  key={`${collection.name}-${vendor}`}
+                  type='button'
+                  variant='ghost'
+                  size='sm'
+                  onClick={() => props.onChange(value)}
+                  aria-pressed={props.value === value}
+                  className={cn(chipClass(props.value === value), 'gap-1.5')}
+                >
+                  {vendorLabel(vendor)}
+                </Button>
+              )
+            })
+          )}
+      </div>
+    </>
   )
 }

@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useMemo, useCallback, useEffect, useState } from 'react'
+import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 
 import { useDebounce } from '@/hooks/use-debounce'
 
@@ -129,6 +129,13 @@ export function useFilters(
     view: search.view,
     rechargePrice: search.rechargePrice,
   }))
+  // The URL is written from event handlers. Keeping the latest snapshot in a
+  // ref lets two filters set in one gesture (vendor + group reset) build on
+  // each other, without calling navigate from inside a state updater.
+  const filterStateRef = useRef(filterState)
+  useEffect(() => {
+    filterStateRef.current = filterState
+  }, [filterState])
 
   // Back/forward and pasted links change the URL without going through
   // updateFilters, so the local state follows the route. Only keys the route
@@ -208,62 +215,63 @@ export function useFilters(
   // pages to go back through.
   const updateFilters = useCallback(
     (updates: Record<string, unknown>) => {
-      setFilterState((prev) => {
-        const next: Record<string, unknown> = { ...prev, ...updates }
-        for (const key of Object.keys(next)) {
-          if (next[key] === undefined || next[key] === null) {
-            delete next[key]
-          }
+      const next: Record<string, unknown> = {
+        ...filterStateRef.current,
+        ...updates,
+      }
+      for (const key of Object.keys(next)) {
+        if (next[key] === undefined || next[key] === null) {
+          delete next[key]
         }
-        const normalized = next as FilterState
-        // The address bar keeps the same keys the route schema validates, with
-        // defaults omitted so a clean view stays a clean URL.
-        void navigate({
-          to: '/pricing',
-          // 筛选只是当前页面的视图状态，不是一次跳转：保持滚动位置，否则手机
-          // 上每点一次筛选都会被弹回顶部，选完还要重新滚回原来的模型。
-          resetScroll: false,
-          search: {
-            search: normalized.search,
-            searchScope: normalized.searchScope,
-            sort: normalized.sort,
-            vendor:
-              normalized.vendor === FILTER_ALL ? undefined : normalized.vendor,
-            group:
-              normalized.group === FILTER_ALL ? undefined : normalized.group,
-            quotaType:
-              normalized.quotaType === QUOTA_TYPES.ALL
-                ? undefined
-                : normalized.quotaType,
-            endpointType:
-              normalized.endpointType === ENDPOINT_TYPES.ALL
-                ? undefined
-                : normalized.endpointType,
-            modality:
-              normalized.modality === MODEL_MODALITIES.ALL
-                ? undefined
-                : normalized.modality,
-            kind: (normalized.kind === MODEL_KINDS.ALL
+      }
+      const normalized = next as FilterState
+      filterStateRef.current = normalized
+      setFilterState(normalized)
+      // The address bar keeps the same keys the route schema validates, with
+      // defaults omitted so a clean view stays a clean URL.
+      void navigate({
+        to: '/pricing',
+        // 筛选只是当前页面的视图状态，不是一次跳转：保持滚动位置，否则手机
+        // 上每点一次筛选都会被弹回顶部，选完还要重新滚回原来的模型。
+        resetScroll: false,
+        search: {
+          search: normalized.search,
+          searchScope: normalized.searchScope,
+          sort: normalized.sort,
+          vendor:
+            normalized.vendor === FILTER_ALL ? undefined : normalized.vendor,
+          group: normalized.group === FILTER_ALL ? undefined : normalized.group,
+          quotaType:
+            normalized.quotaType === QUOTA_TYPES.ALL
               ? undefined
-              : normalized.kind) as
-              | 'all'
-              | 'text'
-              | 'image'
-              | 'video'
-              | 'other'
-              | undefined,
-            variants: normalized.variants || undefined,
-            tag: normalized.tag === FILTER_ALL ? undefined : normalized.tag,
-            rating:
-              normalized.rating === FILTER_ALL ? undefined : normalized.rating,
-            dimension: normalized.dimension as ScoreDimension | undefined,
-            tokenUnit: normalized.tokenUnit,
-            view: normalized.view,
-            rechargePrice: normalized.rechargePrice || undefined,
-          },
-          replace: true,
-        })
-        return normalized
+              : normalized.quotaType,
+          endpointType:
+            normalized.endpointType === ENDPOINT_TYPES.ALL
+              ? undefined
+              : normalized.endpointType,
+          modality:
+            normalized.modality === MODEL_MODALITIES.ALL
+              ? undefined
+              : normalized.modality,
+          kind: (normalized.kind === MODEL_KINDS.ALL
+            ? undefined
+            : normalized.kind) as
+            | 'all'
+            | 'text'
+            | 'image'
+            | 'video'
+            | 'other'
+            | undefined,
+          variants: normalized.variants || undefined,
+          tag: normalized.tag === FILTER_ALL ? undefined : normalized.tag,
+          rating:
+            normalized.rating === FILTER_ALL ? undefined : normalized.rating,
+          dimension: normalized.dimension as ScoreDimension | undefined,
+          tokenUnit: normalized.tokenUnit,
+          view: normalized.view,
+          rechargePrice: normalized.rechargePrice || undefined,
+        },
+        replace: true,
       })
     },
     [navigate]

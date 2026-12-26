@@ -100,6 +100,18 @@ export function isCollectionFilter(value: GroupVendorFilterValue): boolean {
 }
 
 /**
+ * The bundle name behind a bundle filter, or null for a single vendor and for
+ * the unfiltered value. Used to show the current selection on a compact trigger.
+ */
+export function decodeCollectionFilter(
+  value: GroupVendorFilterValue
+): string | null {
+  return isCollectionFilter(value)
+    ? value.slice(COLLECTION_PREFIX.length)
+    : null
+}
+
+/**
  * Whether a group belongs to the current vendor filter. A group with no known
  * vendors stays visible only under the unfiltered value: hiding it would make
  * the group unreachable as soon as a vendor is picked.

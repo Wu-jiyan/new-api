@@ -256,6 +256,7 @@ export function GroupCardStrip(props: GroupCardStripProps) {
               onChange={handleVendorChange}
               vendorIcons={props.vendorIcons}
               className='min-w-0 flex-1'
+              mobileSheet
             />
           )}
           {props.groupSort && props.onGroupSortChange && (

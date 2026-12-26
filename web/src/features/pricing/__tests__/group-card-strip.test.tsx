@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,39 @@ import { GroupCardStrip } from '../components/group-card-strip'
 import type { GroupSortMode } from '../lib/group-sort'
 
 const GROUPS = ['stable-a', 'stable-b', 'stable-c', 'stable-d']
+const ALL_VENDORS = [
+  'Claude',
+  'XiaomiMiMo',
+  'Doubao',
+  'Qwen',
+  'Hunyuan',
+  'Seedance',
+  'GPT',
+  'Seedream',
+  'Midjourney',
+  'DeepSeek',
+  'MiniMax',
+  'Kimi',
+  'Stepfun',
+  'Muse',
+  'HappyWan',
+  'Gemini',
+  'GLM',
+  'Grok',
+]
+const VENDOR_COLLECTIONS = {
+  国模: [
+    'DeepSeek',
+    'GLM',
+    'Kimi',
+    'MiniMax',
+    'Qwen',
+    'Doubao',
+    'Hunyuan',
+    'Stepfun',
+    'XiaomiMiMo',
+  ],
+}
 
 function renderStrip(overrides: {
   selectedGroup?: string
@@ -34,8 +67,10 @@ function renderStrip(overrides: {
   vendorCollections?: Record<string, string[]>
   groupSort?: GroupSortMode
   onGroupSortChange?: (value: GroupSortMode) => void
+  onVendorScopeChange?: (value: string) => void
 }) {
   const onSelect = overrides.onSelect ?? vi.fn()
+  const onVendorScopeChange = overrides.onVendorScopeChange ?? vi.fn()
 
   // The strip is a controlled component: the page owns the vendor scope so the
   // URL stays authoritative. The harness mirrors that by holding the value in
@@ -51,7 +86,10 @@ function renderStrip(overrides: {
         groupVendors={overrides.groupVendors}
         vendorCollections={overrides.vendorCollections}
         vendorScope={vendorScope}
-        onVendorScopeChange={setVendorScope}
+        onVendorScopeChange={(value) => {
+          onVendorScopeChange(value)
+          setVendorScope(value)
+        }}
         groupSort={overrides.groupSort}
         onGroupSortChange={overrides.onGroupSortChange}
         groupRatios={{ 'stable-a': 0.05, 'stable-b': 0.12 }}
@@ -69,7 +107,7 @@ function renderStrip(overrides: {
   }
 
   render(<Harness />)
-  return { onSelect }
+  return { onSelect, onVendorScopeChange }
 }
 
 describe('model square group cards', () => {
@@ -248,5 +286,150 @@ describe('model square group cards', () => {
       screen.getByRole('button', { name: 'All group vendors' })
     ).toBeVisible()
     expect(screen.getByRole('button', { name: 'GPT' })).toBeVisible()
+  })
+
+  it('uses a compact vendor picker trigger on phones and keeps wrapping desktop chips', () => {
+    renderStrip({
+      groupVendors: {
+        'stable-a': ['DeepSeek', 'GLM'],
+        'stable-b': ['Gemini'],
+      },
+      vendorCollections: { 国模: ['DeepSeek', 'GLM'] },
+    })
+
+    const trigger = screen.getByRole('button', {
+      name: 'Vendor filter: All group vendors',
+    })
+    expect(trigger).toBeVisible()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    const desktopChips = screen.getByRole('button', {
+      name: 'All group vendors',
+    }).parentElement
+    expect(desktopChips).not.toBeNull()
+    expect(desktopChips).toHaveClass('hidden')
+    expect(desktopChips).toHaveClass('sm:flex')
+    expect(desktopChips).toHaveClass('flex-wrap')
+  })
+
+  it('lists every standalone and bundled vendor in the mobile vendor sheet', async () => {
+    const user = userEvent.setup()
+    renderStrip({
+      groupVendors: Object.fromEntries(
+        GROUPS.map((group) => [group, ALL_VENDORS])
+      ),
+      vendorCollections: VENDOR_COLLECTIONS,
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: 'Vendor filter: All group vendors' })
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Vendor filter',
+    })
+
+    for (const vendor of ALL_VENDORS) {
+      expect(within(dialog).getByRole('button', { name: vendor })).toBeVisible()
+    }
+    expect(within(dialog).getByRole('button', { name: /^国模/ })).toBeVisible()
+  })
+
+  it('selects a bundle or a single vendor from the mobile sheet and reports the same scope', async () => {
+    const user = userEvent.setup()
+    const onVendorScopeChange = vi.fn()
+    renderStrip({
+      groupVendors: {
+        'stable-a': ['DeepSeek', 'GLM'],
+        'stable-b': ['GLM'],
+        'stable-c': ['Gemini'],
+        'stable-d': ['DeepSeek', 'GPT'],
+      },
+      vendorCollections: { 国模: ['DeepSeek', 'GLM'] },
+      onVendorScopeChange,
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: 'Vendor filter: All group vendors' })
+    )
+    let dialog = await screen.findByRole('dialog', { name: 'Vendor filter' })
+    await user.click(within(dialog).getByRole('button', { name: /^国模/ }))
+
+    expect(onVendorScopeChange).toHaveBeenLastCalledWith('collection:国模')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(
+      screen.getByRole('button', { name: 'Vendor filter: 国模' })
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: /stable-a/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /stable-b/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /stable-c/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /stable-d/ })).toBeNull()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Vendor filter: 国模' })
+    )
+    dialog = await screen.findByRole('dialog', { name: 'Vendor filter' })
+    await user.click(within(dialog).getByRole('button', { name: 'GLM' }))
+
+    expect(onVendorScopeChange).toHaveBeenLastCalledWith('vendor:GLM')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(
+      screen.getByRole('button', { name: 'Vendor filter: GLM' })
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: /stable-d/ })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Vendor filter: GLM' }))
+    dialog = await screen.findByRole('dialog', { name: 'Vendor filter' })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'All group vendors' })
+    )
+
+    expect(onVendorScopeChange).toHaveBeenLastCalledWith('')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('button', { name: /stable-d/ })).toBeVisible()
+  })
+
+  it('collapses bundle members, filters vendors by search, and closes on demand', async () => {
+    const user = userEvent.setup()
+    renderStrip({
+      groupVendors: Object.fromEntries(
+        GROUPS.map((group) => [group, ALL_VENDORS])
+      ),
+      vendorCollections: VENDOR_COLLECTIONS,
+    })
+
+    const trigger = screen.getByRole('button', {
+      name: 'Vendor filter: All group vendors',
+    })
+    await user.click(trigger)
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Vendor filter',
+    })
+
+    const collapse = within(dialog).getByRole('button', {
+      name: 'Collapse 国模 vendors',
+    })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    await user.click(collapse)
+    expect(collapse).toHaveAttribute('aria-expanded', 'false')
+    expect(within(dialog).queryByRole('button', { name: 'GLM' })).toBeNull()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Expand 国模 vendors' })
+    )
+    expect(within(dialog).getByRole('button', { name: 'GLM' })).toBeVisible()
+
+    const search = within(dialog).getByRole('searchbox', {
+      name: 'Search vendors...',
+    })
+    await user.type(search, 'GLM')
+    expect(within(dialog).getByRole('button', { name: 'GLM' })).toBeVisible()
+    expect(within(dialog).queryByRole('button', { name: 'Gemini' })).toBeNull()
+
+    await user.clear(search)
+    await user.type(search, 'not-a-vendor')
+    expect(within(dialog).getByText('No vendors found')).toBeVisible()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(trigger).toHaveFocus()
   })
 })
