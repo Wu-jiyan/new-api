@@ -131,6 +131,11 @@ func CreateModelMeta(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	// 新模型可能带着评分或变体关系进来；按当前全体模型名次重算已存 DeepSWE 档位。
+	if _, err := model.RetierModelRatingsByPercentile(); err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	model.RefreshPricing()
 	m.HasMetadata = m.Id > 0
 	common.ApiSuccess(c, &m)
@@ -180,6 +185,12 @@ func UpdateModelMeta(c *gin.Context) {
 		}
 
 		if err := m.Update(); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		// 改 variant_of 会改变家族名额分配，必须立即重算已存储的 DeepSWE 档位；
+		// AA Intelligence / AA Elo 档位在定价投影时实时计算，随 RefreshPricing 更新。
+		if _, err := model.RetierModelRatingsByPercentile(); err != nil {
 			common.ApiError(c, err)
 			return
 		}

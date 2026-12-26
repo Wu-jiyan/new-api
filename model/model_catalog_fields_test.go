@@ -398,6 +398,7 @@ func TestOriginalPriceColumnsDatabaseMatrix(t *testing.T) {
 			require.NoError(t, db.AutoMigrate(&Model{}))
 
 			for _, column := range []string{
+				"variant_of",
 				"original_price_currency", "original_price_input", "original_price_output",
 				"original_price_cache", "original_price_cache_write", "original_price_request",
 				"original_price_input_off_peak", "original_price_output_off_peak", "original_price_cache_off_peak",
@@ -408,6 +409,7 @@ func TestOriginalPriceColumnsDatabaseMatrix(t *testing.T) {
 			var legacy Model
 			require.NoError(t, db.Table("orig_price_test_models").Where("model_name = ?", "legacy-model").First(&legacy).Error)
 			assert.Equal(t, "kept through upgrade", legacy.Description)
+			assert.Empty(t, legacy.VariantOf, "旧数据升级后变体关系为空")
 			assert.Zero(t, legacy.OriginalPriceInput)
 
 			require.NoError(t, db.Table("orig_price_test_models").Where("id = ?", legacy.Id).

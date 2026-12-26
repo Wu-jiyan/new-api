@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { GroupBadge, GroupMultiplierBadge } from '@/components/group-badge'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
+import type { GroupAccent } from '@/lib/group-accent'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -135,5 +136,25 @@ export function AutoGroupBadge(props: { shouldReduceMotion: boolean }) {
     >
       <GroupBadge group='auto' />
     </AutoGroupFrame>
+  )
+}
+
+/** Short administrator-configured group badge, tinted with the group accent. */
+export function GroupAccentBadge(props: {
+  accent: GroupAccent
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <span
+      data-slot='api-key-group-badge'
+      className={cn(
+        'shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium',
+        props.accent.badge,
+        props.className
+      )}
+    >
+      {props.children}
+    </span>
   )
 }

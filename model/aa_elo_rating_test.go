@@ -209,6 +209,18 @@ func TestApplyAAEloSnapshotReplacesStaleAndPreservesOldDimensions(t *testing.T) 
 	require.Error(t, ApplyAAEloSnapshot(AAEloSnapshot{}))
 	require.Error(t, ApplyAAEloSnapshot(AAEloSnapshot{"not_a_real_dimension": {"x": {Elo: 1}}}))
 	assert.Equal(t, got, GetAAEloSnapshot())
+
+	// rating 是 pricing 投影时实时推导的，即使调用方带入也绝不写进持久化快照。
+	require.NoError(t, ApplyAAEloSnapshot(AAEloSnapshot{
+		AAEloDimensionImageTextToImage: {
+			"rated-slug": {Elo: 1500, CI95: 7, Rating: "EX"},
+		},
+	}))
+	assert.Equal(t, map[string]AAEloScore{
+		"rated-slug": {Elo: 1500, CI95: 7},
+	}, GetAAEloSnapshot()[AAEloDimensionImageTextToImage])
+	require.NoError(t, DB.Where(&Option{Key: common.OptionKeyAAEloScores}).First(&stored).Error)
+	assert.NotContains(t, stored.Value, `"rating"`)
 }
 
 // 六个真实免费端点的路径固定且不分页；单个端点失败时其余维度照常落库，失败
@@ -306,14 +318,82 @@ func TestSyncAAEloScoresIsolatesEndpointFailures(t *testing.T) {
 	assert.Equal(t, before, GetAAEloSnapshot(), "全失败不得改动旧快照")
 }
 
+// Elo 档位按 AA 原始整榜（不是站内上架子集）用 AA Intelligence 当前分档比例计算：
+// 同分同名次；未上榜的模型/空维度没有档位；评分不修改持久化快照。
+func TestAAEloRatingsUseFullBoardPercentiles(t *testing.T) {
+	previousPercentiles := cloneRatingPercentiles(modelRatingPercentiles)
+	modelRatingPercentiles = cloneRatingPercentiles(ratingPercentilesDefault)
+	t.Cleanup(func() { modelRatingPercentiles = previousPercentiles })
+
+	board := map[string]AAEloScore{
+		"top":       {Elo: 2000, CI95: 5},
+		"tie-a":     {Elo: 1800, CI95: 5},
+		"tie-b":     {Elo: 1800, CI95: 5},
+		"upper-mid": {Elo: 1700, CI95: 5},
+		"mid":       {Elo: 1600, CI95: 5},
+		"low-mid":   {Elo: 1500, CI95: 5},
+		"lower":     {Elo: 1400, CI95: 5},
+		"low":       {Elo: 1300, CI95: 5},
+		"bottom":    {Elo: 1200, CI95: 5},
+		"lowest":    {Elo: 1100, CI95: 5},
+	}
+	snapshot := AAEloSnapshot{
+		AAEloDimensionImageTextToImage: board,
+		AAEloDimensionImageEditing:     {},
+	}
+	rated := aaEloScoresWithRatings(snapshot, nil)
+	want := map[string]string{
+		"top": "EX", "tie-a": "SS", "tie-b": "SS", "upper-mid": "A",
+		"mid": "B", "low-mid": "B", "lower": "C", "low": "C",
+		"bottom": "D", "lowest": "D",
+	}
+	require.Len(t, rated[AAEloDimensionImageTextToImage], len(want))
+	for slug, rating := range want {
+		got := rated[AAEloDimensionImageTextToImage][slug]
+		assert.Equal(t, rating, got.Rating, slug)
+		assert.Equal(t, board[slug].Elo, got.Elo, slug)
+		assert.Equal(t, board[slug].CI95, got.CI95, slug)
+	}
+	assert.NotContains(t, rated, AAEloDimensionImageEditing, "空榜单没有可评级条目")
+
+	// 入参（即持久化快照）不被评分过程修改，JSON 中也不会带 rating。
+	for slug := range want {
+		assert.Empty(t, board[slug].Rating, slug)
+	}
+	encodedSnapshot, err := common.Marshal(snapshot)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encodedSnapshot), `"rating"`)
+
+	// 模型投影带档位：这里站内只上架了榜单里的 upper-mid（第 4/10 名，30%），
+	// 按全榜分位是 A；若误按站内子集评级，唯一上架模型会变成 EX。
+	listed := aaEloScoresForModel("upper-mid", rated)
+	assert.Equal(t, map[string]AAEloScore{
+		AAEloDimensionImageTextToImage: {Elo: 1700, CI95: 5, Rating: "A"},
+	}, listed)
+
+	// 缺分不评级：没上榜的模型没有任何维度的条目。
+	unlisted := aaEloScoresForModel("not-on-board", rated)
+	require.NotNil(t, unlisted)
+	assert.Empty(t, unlisted)
+
+	// 同分同名次：tie-a / tie-b 落在同一名次，档位相同。
+	assert.Equal(t, "SS", rated[AAEloDimensionImageTextToImage]["tie-a"].Rating)
+	assert.Equal(t, rated[AAEloDimensionImageTextToImage]["tie-a"].Rating, rated[AAEloDimensionImageTextToImage]["tie-b"].Rating)
+}
+
 // /api/pricing 的每个模型都带 aa_elo_scores；只有精确命中的模型拿到分数。Elo
-// 不写入 aa_intelligence_score，也不改 aa_source；成功后 RefreshPricing 立即生效。
+// 不写入 aa_intelligence_score，也不改 aa_source；成功后 RefreshPricing 立即
+// 生效。档位取当前 AA Intelligence 分档比例，改阈值后一次刷新即变化。
 func TestPricingProjectsAAEloScoresWithoutTouchingIntelligence(t *testing.T) {
 	setupCharacterChatModelDB(t)
 	require.NoError(t, DB.AutoMigrate(&Model{}, &Channel{}, &Ability{}, &Vendor{}, &Option{}, &SystemTask{}))
 	InvalidatePricingCache()
 	t.Cleanup(InvalidatePricingCache)
 	resetAAEloOptionMap(t)
+	// 固定使用默认分档比例做断言，避免依赖此前测试留下的全局阈值。
+	previousPercentiles := cloneRatingPercentiles(modelRatingPercentiles)
+	modelRatingPercentiles = cloneRatingPercentiles(ratingPercentilesDefault)
+	t.Cleanup(func() { modelRatingPercentiles = previousPercentiles })
 
 	names := []string{"gpt-image-2.6", "gpt-image-2.5-sunburst", "happywan-480p-gl", "plain-model"}
 	require.NoError(t, DB.Create(&Channel{
@@ -358,6 +438,9 @@ func TestPricingProjectsAAEloScoresWithoutTouchingIntelligence(t *testing.T) {
 		AAEloDimensionVideoImageToVideoAudio: {"happywan": {Elo: 1184, CI95: 15}},
 	}
 	require.NoError(t, ApplyAAEloSnapshot(snapshot))
+	var storedBefore Option
+	require.NoError(t, DB.Where(&Option{Key: common.OptionKeyAAEloScores}).First(&storedBefore).Error)
+	assert.NotContains(t, storedBefore.Value, `"rating"`, "落库快照不应保存 rating")
 	RefreshPricing()
 
 	priced := pricingByModel(GetPricing())
@@ -374,10 +457,11 @@ func TestPricingProjectsAAEloScoresWithoutTouchingIntelligence(t *testing.T) {
 	assert.Equal(t, 42.0, gpt26.AAIntelligenceScore)
 	assert.Equal(t, aaSourceRating, gpt26.AASource)
 
-	// 精确命中 2.5-sunburst 的两个图片维度。
+	// 精确命中 2.5-sunburst 的两个图片维度：text-to-image 榜 3 行中它排第 2（33.3%），
+	// 档位 A；image-editing 榜只有它一行，排第 1（0%），档位 EX。
 	assert.Equal(t, map[string]AAEloScore{
-		AAEloDimensionImageTextToImage: {Elo: 1188, CI95: 14},
-		AAEloDimensionImageEditing:     {Elo: 1240, CI95: 12},
+		AAEloDimensionImageTextToImage: {Elo: 1188, CI95: 14, Rating: "A"},
+		AAEloDimensionImageEditing:     {Elo: 1240, CI95: 12, Rating: "EX"},
 	}, priced["gpt-image-2.5-sunburst"].AAEloScores)
 	// Elo 不写进综合指数，也不产生 AA 档位或 manual 来源。
 	assert.Zero(t, priced["gpt-image-2.5-sunburst"].AAIntelligenceScore)
@@ -385,16 +469,42 @@ func TestPricingProjectsAAEloScoresWithoutTouchingIntelligence(t *testing.T) {
 	assert.Empty(t, priced["gpt-image-2.5-sunburst"].AASource)
 
 	// HappyWan 别名命中四个视频榜，图片维度不能混入；原综合指数与来源不变。
+	// 每个视频榜当前只有 HappyWan 一行，均为 0% 名次，档位 EX。
 	assert.Equal(t, map[string]AAEloScore{
-		AAEloDimensionVideoTextToVideo:       {Elo: 1195, CI95: 16},
-		AAEloDimensionVideoTextToVideoAudio:  {Elo: 1197, CI95: 14},
-		AAEloDimensionVideoImageToVideo:      {Elo: 1185, CI95: 16},
-		AAEloDimensionVideoImageToVideoAudio: {Elo: 1184, CI95: 15},
+		AAEloDimensionVideoTextToVideo:       {Elo: 1195, CI95: 16, Rating: "EX"},
+		AAEloDimensionVideoTextToVideoAudio:  {Elo: 1197, CI95: 14, Rating: "EX"},
+		AAEloDimensionVideoImageToVideo:      {Elo: 1185, CI95: 16, Rating: "EX"},
+		AAEloDimensionVideoImageToVideoAudio: {Elo: 1184, CI95: 15, Rating: "EX"},
 	}, priced["happywan-480p-gl"].AAEloScores)
 	assert.Equal(t, 33.5, priced["happywan-480p-gl"].AAIntelligenceScore)
 	assert.Equal(t, aaSourceRating, priced["happywan-480p-gl"].AASource)
 
 	assert.Empty(t, priced["plain-model"].AAEloScores)
+
+	// 改 AA Intelligence 的当前分档比例并刷新 pricing：媒体档位随之变化，不需要
+	// 重新同步或改写快照。text-to-image 榜：1265（0%）仍 EX；1188（33.3%）由
+	// A 变为 SS；1000（66.7%，未上架）由 C 变为 B；单行的 image-editing 仍 EX。
+	require.NoError(t, SetModelRatingPercentiles(map[RatingDimension]RatingPercentiles{
+		RatingDimensionAAIntelligence: {EX: 20, SSS: 30, SS: 40, S: 50, A: 60, B: 70, C: 80},
+	}))
+	RefreshPricing()
+	repriced := pricingByModel(GetPricing())
+	assert.Equal(t, map[string]AAEloScore{
+		AAEloDimensionImageTextToImage: {Elo: 1188, CI95: 14, Rating: "SS"},
+		AAEloDimensionImageEditing:     {Elo: 1240, CI95: 12, Rating: "EX"},
+	}, repriced["gpt-image-2.5-sunburst"].AAEloScores)
+	assert.Equal(t, map[string]AAEloScore{
+		AAEloDimensionVideoTextToVideo:       {Elo: 1195, CI95: 16, Rating: "EX"},
+		AAEloDimensionVideoTextToVideoAudio:  {Elo: 1197, CI95: 14, Rating: "EX"},
+		AAEloDimensionVideoImageToVideo:      {Elo: 1185, CI95: 16, Rating: "EX"},
+		AAEloDimensionVideoImageToVideoAudio: {Elo: 1184, CI95: 15, Rating: "EX"},
+	}, repriced["happywan-480p-gl"].AAEloScores)
+
+	// 整个分档过程只读快照：options 表里的 Elo JSON 与同步后保持一致，没有 rating。
+	var storedAfter Option
+	require.NoError(t, DB.Where(&Option{Key: common.OptionKeyAAEloScores}).First(&storedAfter).Error)
+	assert.Equal(t, storedBefore.Value, storedAfter.Value)
+	assert.NotContains(t, storedAfter.Value, `"rating"`)
 }
 
 // 新增的 aa_elo 字段必须是可选增量字段：旧调用方的 AASyncResult JSON 不变。

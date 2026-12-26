@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -141,6 +141,17 @@ describe('model square group cards', () => {
     const firstCard = screen.getByRole('button', { name: /stable-a/ })
     expect(firstCard.className).toContain('w-full')
     expect(firstCard.className).toContain('sm:w-[15.5rem]')
+  })
+
+  it('gives the group title its own row on phones so a badge cannot cover it', () => {
+    renderStrip({})
+
+    const card = screen.getByRole('button', { name: /stable-a/ })
+    const title = within(card).getByText('stable-a')
+    expect(title).toHaveClass('basis-full')
+    expect(title).toHaveClass('sm:basis-auto')
+    expect(within(card).getByText('fastest')).toHaveClass('max-w-full')
+    expect(within(card).getByText('fastest')).toHaveClass('sm:max-w-[8rem]')
   })
 
   it('keeps the description on one line until the card is selected', () => {

@@ -223,7 +223,8 @@ func UpdateModelRating(id int, rating string, score float64, source string) erro
 
 // RetierModelRatingsByPercentile 按当前分档比例重算所有已记录 DeepSWE 分数的
 // 模型档位。档位只由分数在全体已评分模型中的名次决定，评分来源
-// （manual/deepswe）保持不变。同名模型（多分组）取最高分参与排名。
+// （manual/deepswe）保持不变。同名模型（多分组）取最高分参与排名；同一
+// variant_of 家族的变体合并为一个名额，取家族内最高分代表，家族成员同档。
 // 返回档位发生变化的行数。
 func RetierModelRatingsByPercentile() (int64, error) {
 	var models []*Model
@@ -231,12 +232,16 @@ func RetierModelRatingsByPercentile() (int64, error) {
 		return 0, err
 	}
 	best := make(map[string]float64, len(models))
+	variantOf := make(map[string]string)
 	for _, m := range models {
 		if old, ok := best[m.ModelName]; !ok || m.RatingScore > old {
 			best[m.ModelName] = m.RatingScore
 		}
+		if parent := strings.TrimSpace(m.VariantOf); parent != "" {
+			variantOf[m.ModelName] = parent
+		}
 	}
-	grades := MapScoreToRatingWith(best, RatingPercentilesFor(RatingDimensionDeepSwe))
+	grades := VariantAwareScoreGrades(best, variantOf, RatingPercentilesFor(RatingDimensionDeepSwe))
 	var changed int64
 	for _, m := range models {
 		rating, ok := grades[m.ModelName]

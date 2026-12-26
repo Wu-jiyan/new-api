@@ -95,10 +95,34 @@ function Harness(props: { initialGroups?: string[]; maxCount?: number }) {
         mode={mode}
         options={[
           { value: 'auto', label: 'auto' },
-          { value: 'default', label: 'default', ratio: 1 },
-          { value: 'vip', label: 'vip', ratio: 2 },
+          {
+            value: 'default',
+            label: 'default',
+            desc: 'Standard access',
+            ratio: 1,
+            color: 'amber',
+            badge: '特惠',
+            icon: 'SGLang',
+          },
+          {
+            value: 'vip',
+            label: 'vip',
+            desc: 'Priority access',
+            ratio: 2,
+            color: 'blue',
+            badge: '稳定',
+            icon: 'SGLang',
+          },
           { value: 'team', label: 'team', ratio: 3 },
-          { value: 'alpha', label: 'alpha', ratio: 4 },
+          {
+            value: 'alpha',
+            label: 'alpha',
+            desc: 'Alpha plan',
+            ratio: 4,
+            forcedPrice: 0.02,
+            color: 'violet',
+            badge: '#2',
+          },
           { value: 'beta', label: 'beta', ratio: 0.5 },
         ]}
         globalOptions={globalOptions}
@@ -478,5 +502,55 @@ describe('Auto group order editor candidate ordering', () => {
     })
 
     expect(getCommandOptionValues()).toEqual(['beta', 'default', 'team'])
+  })
+})
+
+describe('Auto group order editor custom group cards', () => {
+  test('shows each custom group accent, icon, badge, description and price while keeping its reorder controls', () => {
+    const { container } = render(
+      <Harness initialGroups={['vip', 'alpha']} maxCount={4} />
+    )
+    const items = [
+      ...container.querySelectorAll<HTMLElement>(
+        '[data-slot="auto-group-order-item"]'
+      ),
+    ]
+    const [vipItem, alphaItem] = items
+    if (!vipItem || !alphaItem) {
+      throw new Error('Expected two custom Auto group cards')
+    }
+
+    expect(items).toHaveLength(2)
+    expect(vipItem).toHaveClass('border-blue-400/40', 'bg-blue-500/[0.04]')
+    expect(
+      vipItem.querySelector('[data-slot="auto-group-order-accent-bar"]')
+    ).toHaveClass('bg-blue-500')
+    expect(
+      vipItem.querySelector('[data-slot="auto-group-order-icon"]')
+    ).not.toBeNull()
+    expect(within(vipItem).getByText('稳定')).toBeInTheDocument()
+    expect(within(vipItem).getByText('Priority access')).toBeInTheDocument()
+    expect(within(vipItem).getByText('2x')).toBeInTheDocument()
+    expect(
+      within(vipItem).getByRole('button', { name: 'Drag vip to reorder' })
+    ).toBeInTheDocument()
+    expect(
+      within(vipItem).getByRole('button', { name: 'Move vip down' })
+    ).toBeInTheDocument()
+    expect(
+      within(vipItem).getByRole('button', { name: 'Remove vip' })
+    ).toBeInTheDocument()
+
+    expect(alphaItem).toHaveClass(
+      'border-violet-400/40',
+      'bg-violet-500/[0.04]'
+    )
+    expect(
+      alphaItem.querySelector('[data-slot="auto-group-order-accent-bar"]')
+    ).toHaveClass('bg-violet-500')
+    expect(within(alphaItem).getByText('#2')).toBeInTheDocument()
+    expect(within(alphaItem).getByText('Alpha plan')).toBeInTheDocument()
+    expect(within(alphaItem).getByText('$0.02')).toBeInTheDocument()
+    expect(within(alphaItem).queryByText('4x')).toBeNull()
   })
 })

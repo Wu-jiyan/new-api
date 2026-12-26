@@ -163,15 +163,19 @@ describe('model score row', () => {
     expect(within(scoreRow).queryAllByRole('button')).toHaveLength(0)
   })
 
-  it('shows image Elo boards without mixing in text scores or a letter grade', () => {
+  it('shows image Elo boards with AA-style grades and colors without mixing text scores', () => {
     render(
       <ModelScores
         model={scoredModel({
           model_name: 'gpt-image-2.6-sunburst',
           aa_source: '',
           aa_elo_scores: {
-            aa_image_text_to_image: { elo: 1265, ci_95: 13 },
-            aa_image_editing: { elo: 1213, ci_95: 12 },
+            aa_image_text_to_image: {
+              elo: 1265,
+              ci_95: 13,
+              rating: 'EX',
+            },
+            aa_image_editing: { elo: 1213, ci_95: 12, rating: 'A' },
           },
         })}
         dimension='aa_image_text_to_image'
@@ -183,12 +187,52 @@ describe('model score row', () => {
     expect(dimension('AA Elo · Image editing').score).toHaveTextContent('1,213')
     expect(screen.queryByText('DeepSWE')).toBeNull()
     expect(screen.queryByText('AA Intelligence')).toBeNull()
-    // Elo 没有字母档位；即便调用方要求显示 badge 也不应出现。
-    expect(screen.queryByText('A')).toBeNull()
-    expect(screen.queryByText('C')).toBeNull()
+    // 每一条 Elo 分数都按自己的档位着色，并显示 AA 字母 badge。
+    expect(dimension('AA Elo · Text to image').score).toHaveClass(
+      'text-rose-600'
+    )
+    expect(dimension('AA Elo · Image editing').score).toHaveClass(
+      'text-blue-600'
+    )
+    expect(
+      within(dimension('AA Elo · Text to image').row).getByText('EX')
+    ).toBeVisible()
+    expect(
+      within(dimension('AA Elo · Image editing').row).getByText('A')
+    ).toBeVisible()
     expect(
       screen.getByRole('link', { name: 'Artificial Analysis' })
     ).toBeVisible()
+  })
+
+  it('changes the image card badge with the selected Elo board', () => {
+    const model = scoredModel({
+      model_name: 'gpt-image-2.6-sunburst',
+      aa_source: '',
+      aa_elo_scores: {
+        aa_image_text_to_image: { elo: 1265, ci_95: 13, rating: 'EX' },
+        aa_image_editing: { elo: 1213, ci_95: 12, rating: 'A' },
+      },
+    })
+    const { rerender } = render(
+      <ModelCard
+        model={model}
+        onClick={vi.fn()}
+        dimension='aa_image_text_to_image'
+      />
+    )
+
+    let titleRow = screen.getByText('gpt-image-2.6-sunburst').parentElement
+    if (!titleRow) throw new Error('Missing image title row')
+    expect(within(titleRow).getByText('EX')).toBeVisible()
+
+    rerender(
+      <ModelCard model={model} onClick={vi.fn()} dimension='aa_image_editing' />
+    )
+    titleRow = screen.getByText('gpt-image-2.6-sunburst').parentElement
+    if (!titleRow) throw new Error('Missing image title row')
+    expect(within(titleRow).getByText('A')).toBeVisible()
+    expect(within(titleRow).queryByText('EX')).toBeNull()
   })
 
   it('shows all four video Elo boards without falling back to text scores', () => {
@@ -197,10 +241,26 @@ describe('model score row', () => {
         model={scoredModel({
           aa_source: '',
           aa_elo_scores: {
-            aa_video_text_to_video: { elo: 1195, ci_95: 16 },
-            aa_video_text_to_video_audio: { elo: 1197, ci_95: 14 },
-            aa_video_image_to_video: { elo: 1185, ci_95: 16 },
-            aa_video_image_to_video_audio: { elo: 1184, ci_95: 15 },
+            aa_video_text_to_video: {
+              elo: 1195,
+              ci_95: 16,
+              rating: 'SS',
+            },
+            aa_video_text_to_video_audio: {
+              elo: 1197,
+              ci_95: 14,
+              rating: 'SS',
+            },
+            aa_video_image_to_video: {
+              elo: 1185,
+              ci_95: 16,
+              rating: 'SSS',
+            },
+            aa_video_image_to_video_audio: {
+              elo: 1184,
+              ci_95: 15,
+              rating: 'SS',
+            },
           },
         })}
         dimension='aa_video_image_to_video'
@@ -221,6 +281,9 @@ describe('model score row', () => {
     ).toHaveTextContent('1,184')
     expect(screen.queryByText('DeepSWE')).toBeNull()
     expect(screen.queryByText('AA Intelligence')).toBeNull()
+    expect(dimension('AA Elo · Image to video (silent)').score).toHaveClass(
+      'text-amber-700'
+    )
   })
 })
 

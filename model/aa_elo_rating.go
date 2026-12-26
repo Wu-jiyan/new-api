@@ -47,10 +47,13 @@ var aaEloEndpoints = []aaEloEndpoint{
 	{AAEloDimensionVideoImageToVideoAudio, aaMediaAPIBaseURL + "image-to-video-audio/models/free"},
 }
 
-// AAEloScore 是某个维度下 AA 的 Elo 分数与 95% 置信区间半宽。
+// AAEloScore 是某个维度下 AA 的 Elo 分数、95% 置信区间半宽与字母档位。
+// Rating 只在 pricing 投影时按 AA 原始整榜实时计算；持久化快照的 JSON 里
+// Rating 为空并被 omitempty 省略，因此保存的快照结构保持不变。
 type AAEloScore struct {
-	Elo  float64 `json:"elo"`
-	CI95 float64 `json:"ci_95"`
+	Elo    float64 `json:"elo"`
+	CI95   float64 `json:"ci_95"`
+	Rating string  `json:"rating,omitempty"`
 }
 
 // AAEloSnapshot 是 AA 免费媒体榜的完整快照：维度 -> 规范化 slug -> 分数。
@@ -120,8 +123,81 @@ func aaMediaLookupNames(modelName string) []string {
 	return names
 }
 
-// aaEloScoresForModel 按六个固定维度投影某模型的 Elo 分数。无匹配时返回空 map
-// （非 nil），让 /api/pricing 的每个模型都稳定带上 aa_elo_scores 字段。
+// aaEloScoresWithRatings 返回补齐字母档位的快照副本：每个维度都在 AA 原始整榜
+// （该维度返回的全部行）上按 Elo 计算名次，并以 AA Intelligence 当前的分档比例
+// 映射为档位，与文本 AA 档位同源；同分同名次沿用 PercentileRanks。
+// modelVariantOf 把站内模型名映射到 variant_of 父模型名：当某个榜单 slug 能匹配
+// 到站内模型时，同一变体家族在榜单上的多个条目只按最高 Elo 占一个名额，家族
+// 成员得到同一档位；匹配不到站内模型的原榜条目仍每一条单独计。
+// 入参快照不被修改，持久化快照的 JSON 结构不因投影而变动；空榜单没有可评级
+// 条目，保持缺省。
+func aaEloScoresWithRatings(snapshot AAEloSnapshot, modelVariantOf map[string]string) AAEloSnapshot {
+	percentiles := RatingPercentilesFor(RatingDimensionAAIntelligence)
+	rated := make(AAEloSnapshot, len(snapshot))
+	for _, dimension := range AAEloDimensions {
+		rows := snapshot[dimension]
+		if len(rows) == 0 {
+			continue
+		}
+		eloScores := make(map[string]float64, len(rows))
+		for slug, score := range rows {
+			eloScores[slug] = score.Elo
+		}
+		// 只把能匹配到站内模型的原榜 slug 归入家族；无法匹配的原榜条目不在
+		// slugVariantOf 里，自然各自成为独立家族、每条占一个名额。
+		grades := VariantAwareScoreGrades(eloScores, aaEloSlugVariantOf(rows, modelVariantOf), percentiles)
+		ratedRows := make(map[string]AAEloScore, len(rows))
+		for slug, score := range rows {
+			score.Rating = grades[slug]
+			ratedRows[slug] = score
+		}
+		rated[dimension] = ratedRows
+	}
+	return rated
+}
+
+const aaEloVariantRootPrefix = "\x00variant-root:"
+
+// aaEloSlugVariantOf 把站内 variant_of 关系翻译成某个 AA 榜单维度上的
+// 「slug -> 合成家族根」映射。一个站内模型在该维度只认它第一个命中的 slug
+// （与 aaEloScoresForModel 的投影顺序一致）；该 slug 指向父模型名派生的合成根，
+// 同一父模型的多个 slug 会得到同一个根。没有参与变体关系的模型不在这里重映射，
+// 对应榜单条目按独立家族计。
+func aaEloSlugVariantOf(rows map[string]AAEloScore, modelVariantOf map[string]string) map[string]string {
+	if len(rows) == 0 || len(modelVariantOf) == 0 {
+		return nil
+	}
+	roots := ModelVariantRoots(modelVariantOf)
+	slugVariantOf := make(map[string]string)
+	modelNames := make([]string, 0, len(roots))
+	for modelName := range roots {
+		modelNames = append(modelNames, modelName)
+	}
+	slices.Sort(modelNames)
+	for _, modelName := range modelNames {
+		root := roots[modelName]
+		for _, name := range aaMediaLookupNames(modelName) {
+			if name == "" {
+				continue
+			}
+			if _, ok := rows[name]; !ok {
+				continue
+			}
+			if _, exists := slugVariantOf[name]; !exists {
+				slugVariantOf[name] = aaEloVariantRootPrefix + root
+			}
+			break
+		}
+	}
+	if len(slugVariantOf) == 0 {
+		return nil
+	}
+	return slugVariantOf
+}
+
+// aaEloScoresForModel 按六个固定维度投影某模型的 Elo 分数（快照需先经
+// aaEloScoresWithRatings 补齐档位）。无匹配时返回空 map（非 nil），让
+// /api/pricing 的每个模型都稳定带上 aa_elo_scores 字段。
 func aaEloScoresForModel(modelName string, snapshot AAEloSnapshot) map[string]AAEloScore {
 	scores := make(map[string]AAEloScore)
 	names := aaMediaLookupNames(modelName)
@@ -168,9 +244,16 @@ func ApplyAAEloSnapshot(snapshot AAEloSnapshot) error {
 	merged := make(AAEloSnapshot)
 	existing := GetAAEloSnapshot()
 	for _, dimension := range AAEloDimensions {
-		if rows, ok := existing[dimension]; ok {
-			merged[dimension] = rows
+		rows, ok := existing[dimension]
+		if !ok {
+			continue
 		}
+		persisted := make(map[string]AAEloScore, len(rows))
+		for slug, score := range rows {
+			score.Rating = ""
+			persisted[slug] = score
+		}
+		merged[dimension] = persisted
 	}
 	applied := 0
 	for _, dimension := range AAEloDimensions {
@@ -178,10 +261,12 @@ func ApplyAAEloSnapshot(snapshot AAEloSnapshot) error {
 		if !ok {
 			continue
 		}
-		if rows == nil {
-			rows = map[string]AAEloScore{}
+		persisted := make(map[string]AAEloScore, len(rows))
+		for slug, score := range rows {
+			score.Rating = ""
+			persisted[slug] = score
 		}
-		merged[dimension] = rows
+		merged[dimension] = persisted
 		applied++
 	}
 	if applied == 0 {

@@ -361,6 +361,7 @@ describe('metadata editing', () => {
         expect.objectContaining({
           model_name: 'unique-model',
           description: 'Keep this draft',
+          variant_of: '',
         }),
         { skipBusinessError: true, skipErrorHandler: true }
       )
@@ -388,6 +389,11 @@ describe('metadata editing', () => {
           return { data: { success: true, data: model } }
         }
         if (url === '/api/models/8') return detail
+        if (url === '/api/models/') {
+          return {
+            data: { success: true, data: { items: [model, second] } },
+          }
+        }
         if (url === '/api/vendors/') {
           return {
             data: {
@@ -463,6 +469,9 @@ describe('metadata editing', () => {
     const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url === '/api/models/7') {
         return { data: { success: true, data: model } }
+      }
+      if (url === '/api/models/') {
+        return { data: { success: true, data: { items: [model] } } }
       }
       if (url === '/api/vendors/') {
         return {
@@ -661,6 +670,236 @@ describe('metadata editing', () => {
     expect(screen.getByLabelText('Description')).toHaveValue(
       'Unsaved metadata draft'
     )
+    client.clear()
+  })
+
+  it('offers non-variant main-model candidates without itself and saves the selected variant_of', async () => {
+    const variantModel: Model = {
+      ...model,
+      id: 7,
+      model_name: 'glm-5.3-prime',
+      variant_of: 'glm-5.3',
+    }
+    const models: Model[] = [
+      variantModel,
+      { ...model, id: 9, model_name: 'glm-5.3', variant_of: '' },
+      { ...model, id: 10, model_name: 'glm-5.3-flashx', variant_of: 'glm-5.3' },
+      { ...model, id: 11, model_name: 'kimi-k3.1-pro', variant_of: '' },
+    ]
+    const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/models/7') {
+        return { data: { success: true, data: variantModel } }
+      }
+      if (url === '/api/models/') {
+        return { data: { success: true, data: { items: models } } }
+      }
+      if (url === '/api/vendors/') {
+        return { data: { success: true, data: { items: [] } } }
+      }
+      throw new Error(`Unexpected GET ${url}`)
+    })
+    const put = vi.spyOn(api, 'put').mockResolvedValue({
+      data: {
+        success: true,
+        data: { ...variantModel, variant_of: 'kimi-k3.1-pro' },
+      },
+    })
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <ModelMutateDrawer
+          open
+          onOpenChange={() => {}}
+          currentRow={variantModel}
+        />
+      </QueryClientProvider>
+    )
+    const user = userEvent.setup()
+    const variantInput = await screen.findByRole('combobox', {
+      name: 'Variant of',
+    })
+    await waitFor(() => expect(variantInput).toHaveValue('glm-5.3'))
+    expect(get).toHaveBeenCalledWith('/api/models/', {
+      params: { page_size: 1000 },
+    })
+
+    await user.click(variantInput)
+    expect(await screen.findByRole('option', { name: 'glm-5.3' })).toBeVisible()
+    expect(screen.getByRole('option', { name: 'kimi-k3.1-pro' })).toBeVisible()
+    expect(
+      screen.queryByRole('option', { name: 'glm-5.3-prime' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('option', { name: 'glm-5.3-flashx' })
+    ).not.toBeInTheDocument()
+
+    await user.type(variantInput, 'kimi')
+    expect(
+      await screen.findByRole('option', { name: 'kimi-k3.1-pro' })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('option', { name: 'glm-5.3' })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'kimi-k3.1-pro' }))
+    await waitFor(() => expect(variantInput).toHaveValue('kimi-k3.1-pro'))
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0][1]).toMatchObject({
+      id: 7,
+      variant_of: 'kimi-k3.1-pro',
+    })
+    client.clear()
+  })
+
+  it('keeps a saved parent visible even if it is a variant and clears variant_of with Not a variant', async () => {
+    const variantModel: Model = {
+      ...model,
+      id: 7,
+      model_name: 'example-prime',
+      variant_of: 'example-parent',
+    }
+    const models: Model[] = [
+      variantModel,
+      { ...model, id: 8, model_name: 'example-root', variant_of: '' },
+      {
+        ...model,
+        id: 9,
+        model_name: 'example-parent',
+        variant_of: 'example-root',
+      },
+      {
+        ...model,
+        id: 10,
+        model_name: 'other-variant',
+        variant_of: 'example-root',
+      },
+    ]
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/models/7') {
+        return { data: { success: true, data: variantModel } }
+      }
+      if (url === '/api/models/') {
+        return { data: { success: true, data: { items: models } } }
+      }
+      if (url === '/api/vendors/') {
+        return { data: { success: true, data: { items: [] } } }
+      }
+      throw new Error(`Unexpected GET ${url}`)
+    })
+    const put = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true, data: variantModel } })
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <ModelMutateDrawer
+          open
+          onOpenChange={() => {}}
+          currentRow={variantModel}
+        />
+      </QueryClientProvider>
+    )
+    const user = userEvent.setup()
+    const variantInput = await screen.findByRole('combobox', {
+      name: 'Variant of',
+    })
+    await waitFor(() => expect(variantInput).toHaveValue('example-parent'))
+    await user.click(variantInput)
+    expect(
+      await screen.findByRole('option', { name: 'example-parent' })
+    ).toBeVisible()
+    expect(screen.getByRole('option', { name: 'example-root' })).toBeVisible()
+    expect(
+      screen.queryByRole('option', { name: 'other-variant' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('option', { name: 'example-prime' })
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('option', { name: 'Not a variant' }))
+    await waitFor(() => expect(variantInput).toHaveValue('Not a variant'))
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0][1]).toMatchObject({ id: 7, variant_of: '' })
+    client.clear()
+  })
+
+  it('loads every model page so main-model candidates beyond the first page remain selectable', async () => {
+    const variantModel: Model = {
+      ...model,
+      id: 7,
+      model_name: 'example-variant',
+      variant_of: '',
+    }
+    const firstPage = [
+      variantModel,
+      { ...model, id: 8, model_name: 'first-page-model', variant_of: '' },
+    ]
+    const secondPage = [
+      { ...model, id: 9, model_name: 'second-page-model', variant_of: '' },
+    ]
+    let listCalls = 0
+    const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/models/7') {
+        return { data: { success: true, data: variantModel } }
+      }
+      if (url === '/api/models/') {
+        listCalls += 1
+        const items = listCalls === 1 ? firstPage : secondPage
+        return {
+          data: {
+            success: true,
+            data: { items, total: 3, page: listCalls, page_size: 2 },
+          },
+        }
+      }
+      if (url === '/api/vendors/') {
+        return { data: { success: true, data: { items: [] } } }
+      }
+      throw new Error(`Unexpected GET ${url}`)
+    })
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <ModelMutateDrawer
+          open
+          onOpenChange={() => {}}
+          currentRow={variantModel}
+        />
+      </QueryClientProvider>
+    )
+    const user = userEvent.setup()
+    const variantInput = await screen.findByRole('combobox', {
+      name: 'Variant of',
+    })
+    await user.click(variantInput)
+    expect(
+      await screen.findByRole('option', { name: 'second-page-model' })
+    ).toBeVisible()
+    expect(get).toHaveBeenCalledWith('/api/models/', {
+      params: { page_size: 1000 },
+    })
+    expect(get).toHaveBeenCalledWith('/api/models/', {
+      params: { page_size: 2, p: 2 },
+    })
+    expect(
+      screen.queryByRole('option', { name: 'example-variant' })
+    ).not.toBeInTheDocument()
     client.clear()
   })
 })

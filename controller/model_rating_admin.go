@@ -68,12 +68,16 @@ func AdminListModelRatings(c *gin.Context) {
 	// AA 档位不入库，按该维度名次实时推导；管理端要看到它就必须在这里算一次。
 	// 名次的分母是全部已评 AA 分数的可见模型，与模型广场的算法一致。
 	aaScores := make(map[string]float64, len(visible))
+	aaVariantOf := make(map[string]string)
 	for _, m := range visible {
 		if m.AAIntelligenceScore > 0 {
 			aaScores[m.ModelName] = m.AAIntelligenceScore
 		}
+		if parent := strings.TrimSpace(m.VariantOf); parent != "" {
+			aaVariantOf[m.ModelName] = parent
+		}
 	}
-	aaGrades := model.MapScoreToRatingWith(aaScores, model.RatingPercentilesFor(model.RatingDimensionAAIntelligence))
+	aaGrades := model.VariantAwareScoreGrades(aaScores, aaVariantOf, model.RatingPercentilesFor(model.RatingDimensionAAIntelligence))
 	type ratingRow struct {
 		*model.Model
 		AAIntelligenceRating string `json:"aa_intelligence_rating,omitempty"`

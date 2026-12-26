@@ -62,6 +62,7 @@ import { sortVendorNames } from '@/lib/vendor-order'
 import {
   AUTO_GROUP_FRAME_CLASS_NAME,
   AutoGroupFlowBorder,
+  GroupAccentBadge,
   GroupRatioBadge,
 } from './auto-group-visuals'
 
@@ -131,6 +132,11 @@ export function ApiKeyGroupCombobox({
   const [searchValue, setSearchValue] = useState('')
   const [vendorFilter, setVendorFilter] = useState(GROUP_VENDOR_ALL)
   const [modelKind, setModelKind] = useState<string>(MODEL_KINDS.ALL)
+  // The popover unmounts its content when closed, so collection expansion
+  // lives here to survive closing and reopening the picker.
+  const [expandedCollections, setExpandedCollections] = useState<
+    Record<string, boolean>
+  >({})
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const selectedOption = options.find((option) => option.value === value)
   const isAutoSelected = selectedOption?.value === 'auto'
@@ -229,9 +235,17 @@ export function ApiKeyGroupCombobox({
             role='combobox'
             aria-expanded={open}
             data-auto-group-effect={isAutoSelected ? 'trigger' : undefined}
+            data-group-accent={
+              !isAutoSelected && selectedOption
+                ? selectedOption?.color
+                : undefined
+            }
             disabled={disabled}
             className={cn(
               'border-input bg-muted/40 hover:bg-muted/55 hover:text-foreground active:bg-background data-popup-open:border-ring data-popup-open:bg-background data-popup-open:ring-ring/20 relative h-auto min-h-14 w-full justify-between gap-2 rounded-lg px-3 py-2 text-start shadow-none transition-[background-color,border-color,box-shadow] duration-150 data-popup-open:ring-[3px] sm:min-h-20 sm:gap-3 sm:px-4 sm:py-3',
+              !isAutoSelected &&
+                selectedOption &&
+                cn(selectedAccent.border, selectedAccent.surface),
               isAutoSelected &&
                 cn(
                   AUTO_GROUP_FRAME_CLASS_NAME,
@@ -244,11 +258,25 @@ export function ApiKeyGroupCombobox({
         {isAutoSelected && (
           <AutoGroupFlowBorder shouldReduceMotion={shouldReduceMotion} />
         )}
+        {!isAutoSelected && selectedOption && (
+          <span
+            aria-hidden='true'
+            data-slot='api-key-group-accent-bar'
+            className={cn(
+              'absolute inset-y-2 left-0 w-[3px] rounded-full',
+              selectedAccent.bar
+            )}
+          />
+        )}
         <span className='flex min-w-0 flex-1 items-center justify-between gap-2 sm:gap-3'>
           <span className='min-w-0'>
             <span className='flex min-w-0 items-center gap-1.5'>
               {selectedOption?.icon && (
-                <span aria-hidden='true' className='shrink-0'>
+                <span
+                  aria-hidden='true'
+                  data-slot='api-key-group-icon'
+                  className='shrink-0'
+                >
                   {getLobeIcon(selectedOption.icon, 14)}
                 </span>
               )}
@@ -256,15 +284,9 @@ export function ApiKeyGroupCombobox({
                 {selectedOption?.label || placeholder || t('Select a group')}
               </span>
               {selectedOption?.badge && (
-                <span
-                  data-slot='api-key-group-badge'
-                  className={cn(
-                    'shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium',
-                    selectedAccent.badge
-                  )}
-                >
+                <GroupAccentBadge accent={selectedAccent}>
                   {selectedOption.badge}
-                </span>
+                </GroupAccentBadge>
               )}
             </span>
             {selectedOption?.desc && (
@@ -325,6 +347,8 @@ export function ApiKeyGroupCombobox({
                   value={vendorFilter}
                   onChange={setVendorFilter}
                   vendorIcons={vendorIcons}
+                  expanded={expandedCollections}
+                  onExpandedChange={setExpandedCollections}
                 />
               </div>
             )}
@@ -376,7 +400,11 @@ export function ApiKeyGroupCombobox({
                     <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
                       <span className='flex min-w-0 items-center gap-1.5'>
                         {option.icon && (
-                          <span aria-hidden='true' className='shrink-0'>
+                          <span
+                            aria-hidden='true'
+                            data-slot='api-key-group-icon'
+                            className='shrink-0'
+                          >
                             {getLobeIcon(option.icon, 14)}
                           </span>
                         )}
@@ -384,15 +412,9 @@ export function ApiKeyGroupCombobox({
                           {option.label}
                         </span>
                         {option.badge && (
-                          <span
-                            data-slot='api-key-group-badge'
-                            className={cn(
-                              'shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium',
-                              accent.badge
-                            )}
-                          >
+                          <GroupAccentBadge accent={accent}>
                             {option.badge}
-                          </span>
+                          </GroupAccentBadge>
                         )}
                       </span>
                       {option.desc && (

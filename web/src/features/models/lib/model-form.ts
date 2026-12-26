@@ -36,6 +36,7 @@ import { parseModelTags as parseTagsFromUtils } from './model-utils'
 export const modelFormSchema = z.object({
   id: z.number().optional(),
   model_name: z.string().min(1, 'Model name is required'),
+  variant_of: z.string().default(''),
   description: z.string().default(''),
   icon: z.string().default(''),
   tags: z.array(z.string()).default([]),
@@ -66,6 +67,7 @@ export type ModelFormValues = z.infer<typeof modelFormSchema>
 
 export const MODEL_FORM_DEFAULT_VALUES: ModelFormValues = {
   model_name: '',
+  variant_of: '',
   description: '',
   icon: '',
   tags: [],
@@ -120,6 +122,7 @@ export function transformModelToFormDefaults(model: Model): ModelFormValues {
   return {
     id: model.id,
     model_name: model.model_name,
+    variant_of: model.variant_of || '',
     description: model.description || '',
     icon: model.icon || '',
     tags: parseTagsFromUtils(model.tags),
@@ -170,6 +173,7 @@ export function transformFormDataToModelPayload(
   return {
     id: formData.id,
     model_name: formData.model_name,
+    variant_of: formData.variant_of || '',
     description: formData.description || '',
     icon: formData.icon || '',
     tags: formatTagsArray(formData.tags),

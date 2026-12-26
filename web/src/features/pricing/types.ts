@@ -162,11 +162,16 @@ export type PricingModel = {
   aa_intelligence_rating?: string
   /** Score origin: artificialanalysis / manual */
   aa_source?: string
+  /** Name of the main model this record is a variant of (empty = independent). */
+  variant_of?: string
   /**
    * AA 图片/视频 Arena 的 Elo，按榜分开存。它不是 0–100 的 Intelligence，
    * 不能和 aa_intelligence_score 或别的榜混算。
    */
-  aa_elo_scores?: Record<string, { elo: number; ci_95?: number }>
+  aa_elo_scores?: Record<
+    string,
+    { elo: number; ci_95?: number; rating?: string }
+  >
   /**
    * Optional model metadata fields reserved for backend-provided catalog data.
    * Keep them data-driven; do not synthesize display values on the client.

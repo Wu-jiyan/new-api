@@ -59,6 +59,8 @@ type Pricing struct {
 	AAIntelligenceScore  float64 `json:"aa_intelligence_score,omitempty"`
 	AAIntelligenceRating string  `json:"aa_intelligence_rating,omitempty"`
 	AASource             string  `json:"aa_source,omitempty"`
+	// VariantOf 是该模型所属变体家族的主模型名（只读展示，不参与计费）。
+	VariantOf string `json:"variant_of,omitempty"`
 	// AAEloScores 是 AA 图片/视频榜单的 Elo 分数（维度 -> {elo, ci_95}）；无上榜
 	// 数据的模型是空 map。它独立于 aa_intelligence_score 与 aa_source。
 	AAEloScores      map[string]AAEloScore `json:"aa_elo_scores"`
@@ -481,15 +483,29 @@ func updatePricing() {
 	}
 
 	// AA 档位不入库，按该维度当前分档比例实时推导：先取全体已评分模型的名次，
-	// 再按名次给档，因此改了分档比例或榜单漂移都会即时反映。
+	// 再按名次给档，因此改了分档比例或榜单漂移都会即时反映。同一 variant_of
+	// 家族的变体只按家族最高分占一个名额，家族成员同档。
 	aaScores := make(map[string]float64, len(metaMap))
+	aaVariantOf := make(map[string]string)
 	for name, meta := range metaMap {
 		if meta.AAIntelligenceScore > 0 {
 			aaScores[name] = meta.AAIntelligenceScore
 		}
+		if parent := strings.TrimSpace(meta.VariantOf); parent != "" {
+			aaVariantOf[name] = parent
+		}
 	}
-	aaGrades := MapScoreToRatingWith(aaScores, RatingPercentilesFor(RatingDimensionAAIntelligence))
-	aaEloSnapshot := GetAAEloSnapshot()
+	aaGrades := VariantAwareScoreGrades(aaScores, aaVariantOf, RatingPercentilesFor(RatingDimensionAAIntelligence))
+	// AA 媒体 Elo 的档位同样不入库：每次构建 pricing 时在原始整榜上按 AA
+	// Intelligence 的当前分档比例实时推导，因此运营改阈值后一次刷新即生效。
+	// 站内 variant_of 关系让同一家族的多个榜单条目只占一个名额。
+	aaModelVariantOf := make(map[string]string)
+	for i := range allMeta {
+		if parent := strings.TrimSpace(allMeta[i].VariantOf); parent != "" {
+			aaModelVariantOf[allMeta[i].ModelName] = parent
+		}
+	}
+	aaEloSnapshot := aaEloScoresWithRatings(GetAAEloSnapshot(), aaModelVariantOf)
 
 	pricingMap = make([]Pricing, 0)
 	for model, groups := range modelGroupsMap {
@@ -514,6 +530,7 @@ func updatePricing() {
 			pricing.RatingScore = meta.RatingScore
 			pricing.AAIntelligenceScore = meta.AAIntelligenceScore
 			pricing.AASource = meta.AASource
+			pricing.VariantOf = meta.VariantOf
 			pricing.ContextLength = meta.ContextLength
 			pricing.MaxInputTokens = meta.MaxInputTokens
 			pricing.MaxOutputTokens = meta.MaxOutputTokens

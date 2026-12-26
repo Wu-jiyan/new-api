@@ -481,6 +481,210 @@ func TestModelPricingConversionDatabaseMatrix(t *testing.T) {
 	}
 }
 
+// variant_of 元信息通过 Metadata API 读写并校验：必须指向另一个存在且未删除的
+// 主模型（不能自指、不能指向变体、不能指向不存在者）；父模型改名会带走
+// children 的 variant_of，删除父模型会清空 children 的 variant_of。修改
+// variant_of 后控制器立即重算已存储的 DeepSWE 档位。
+func TestModelVariantMetadataValidationAndRetier(t *testing.T) {
+	db := modelManagementDB(t, "sqlite", "")
+	originalDeepSwe := model.RatingPercentilesFor(model.RatingDimensionDeepSwe)
+	require.NoError(t, model.SetModelRatingPercentiles(map[model.RatingDimension]model.RatingPercentiles{
+		model.RatingDimensionDeepSwe: {EX: 1, SSS: 5, SS: 12, S: 22, A: 35, B: 52, C: 74},
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, model.SetModelRatingPercentiles(map[model.RatingDimension]model.RatingPercentiles{
+			model.RatingDimensionDeepSwe: originalDeepSwe,
+		}))
+	})
+
+	type apiResponse struct {
+		Success bool        `json:"success"`
+		Message string      `json:"message"`
+		Data    model.Model `json:"data"`
+	}
+	create := func(m model.Model) apiResponse {
+		var response apiResponse
+		modelManagementRequest(t, CreateModelMeta, http.MethodPost, "/api/models/", m, &response)
+		return response
+	}
+	update := func(m model.Model) apiResponse {
+		var response apiResponse
+		modelManagementRequest(t, UpdateModelMeta, http.MethodPut, "/api/models/", m, &response)
+		return response
+	}
+	load := func(id int) model.Model {
+		var m model.Model
+		require.NoError(t, db.First(&m, id).Error)
+		return m
+	}
+
+	mainResp := create(model.Model{ModelName: "variant-main", Status: 1, SyncOfficial: 1, RatingScore: 80, Rating: "D", RatingSource: "deepswe"})
+	require.True(t, mainResp.Success, mainResp.Message)
+	mainID := mainResp.Data.Id
+	require.NotZero(t, mainID)
+
+	createScored := func(name string, score float64) int {
+		response := create(model.Model{ModelName: name, Status: 1, SyncOfficial: 1, RatingScore: score, Rating: "D", RatingSource: "deepswe"})
+		require.True(t, response.Success, response.Message)
+		return response.Data.Id
+	}
+	highID := createScored("variant-highspeed", 90)
+	primeID := createScored("variant-prime", 85)
+	anchorID := createScored("variant-anchor", 70)
+	tailID := createScored("variant-tail", 60)
+
+	// 还没有 variant_of 关系时，同分的高/主模型各自占名额：anchor C、tail D。
+	assert.Equal(t, "C", load(anchorID).Rating)
+	assert.Equal(t, "D", load(tailID).Rating)
+
+	// 空白会被去掉；保存后父子关系生效。
+	trimmedResp := create(model.Model{ModelName: "variant-trimmed", Status: 1, SyncOfficial: 1, VariantOf: "  variant-main  "})
+	require.True(t, trimmedResp.Success, trimmedResp.Message)
+	assert.Equal(t, "variant-main", trimmedResp.Data.VariantOf)
+	trimmedID := trimmedResp.Data.Id
+
+	// 不存在的主模型、以及以另一个变体为父（会形成链/环）都在写入前被拒绝。
+	orphanResp := create(model.Model{ModelName: "variant-orphan", Status: 1, VariantOf: "missing-parent"})
+	assert.False(t, orphanResp.Success)
+	assert.Contains(t, orphanResp.Message, "existing model")
+	var count int64
+	require.NoError(t, db.Model(&model.Model{}).Where("model_name = ?", "variant-orphan").Count(&count).Error)
+	assert.Zero(t, count)
+	grandResp := create(model.Model{ModelName: "variant-grand", Status: 1, VariantOf: "variant-trimmed"})
+	assert.False(t, grandResp.Success)
+	assert.Contains(t, grandResp.Message, "main model")
+	// 必须精确匹配模型名（含大小写）：SQLite/MySQL 的字符串比较规则不同，但这里
+	// 统一拒绝大小写不一致的父名。
+	uppercaseParent := create(model.Model{ModelName: "Variant-Upper", Status: 1, SyncOfficial: 1})
+	require.True(t, uppercaseParent.Success, uppercaseParent.Message)
+	caseResp := create(model.Model{ModelName: "variant-case-child", Status: 1, VariantOf: "variant-upper"})
+	assert.False(t, caseResp.Success)
+	assert.Contains(t, caseResp.Message, "existing model")
+
+	// 通过 Metadata API 把 highspeed、prime 指向主模型，控制器立即重算 DeepSWE：
+	// 家族占一个名额后 anchor 由 C 变 A、tail 由 D 变 C，家族三成员同为 EX。
+	high := load(highID)
+	high.VariantOf = "variant-main"
+	highResp := update(high)
+	require.True(t, highResp.Success, highResp.Message)
+	assert.Equal(t, "variant-main", highResp.Data.VariantOf)
+	prime := load(primeID)
+	prime.VariantOf = "variant-main"
+	primeResp := update(prime)
+	require.True(t, primeResp.Success, primeResp.Message)
+
+	assert.Equal(t, "EX", load(mainID).Rating)
+	assert.Equal(t, "EX", load(highID).Rating)
+	assert.Equal(t, "EX", load(primeID).Rating)
+	assert.Equal(t, "A", load(anchorID).Rating)
+	assert.Equal(t, "C", load(tailID).Rating)
+
+	// 自指、指向变体、指向不存在模型的更新都必须失败且不改动现有数据。
+	mainRow := load(mainID)
+	mainRow.VariantOf = "variant-main"
+	selfResp := update(mainRow)
+	assert.False(t, selfResp.Success)
+	assert.Contains(t, selfResp.Message, "itself")
+	mainRow = load(mainID)
+	mainRow.VariantOf = "variant-highspeed"
+	cycleResp := update(mainRow)
+	assert.False(t, cycleResp.Success)
+	assert.Contains(t, cycleResp.Message, "main model")
+	tailRow := load(tailID)
+	tailRow.VariantOf = "missing-parent"
+	missingResp := update(tailRow)
+	assert.False(t, missingResp.Success)
+	assert.Contains(t, missingResp.Message, "existing model")
+	assert.Empty(t, load(mainID).VariantOf)
+	assert.Empty(t, load(tailID).VariantOf)
+
+	// 父模型改名：仍指向旧名的 children 同步跟到新名。
+	rename := load(mainID)
+	rename.ModelName = "variant-main-v2"
+	renameResp := update(rename)
+	require.True(t, renameResp.Success, renameResp.Message)
+	for _, id := range []int{highID, primeID, trimmedID} {
+		assert.Equal(t, "variant-main-v2", load(id).VariantOf)
+	}
+	assert.Empty(t, load(mainID).VariantOf)
+
+	// 删除父模型：children 的 variant_of 在同一事务里清空，不再指向已删除模型。
+	result, err := model.DeleteModelMetadata([]int{mainID}, false, false)
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.DeletedCount)
+	for _, id := range []int{highID, primeID, trimmedID} {
+		assert.Empty(t, load(id).VariantOf)
+	}
+	// 父模型被删除后家族关系消失，剩余模型按各自名额重算：prime 从家族 EX
+	// 变为独立 A，anchor 从 A 变为 B，tail 从 C 变为 D。
+	assert.Equal(t, "EX", load(highID).Rating)
+	assert.Equal(t, "A", load(primeID).Rating)
+	assert.Equal(t, "B", load(anchorID).Rating)
+	assert.Equal(t, "D", load(tailID).Rating)
+}
+
+// 管理端模型评分列表的 AA 档位列必须和 /api/pricing 用同一套变体家族口径：
+// 同家族只占一个名额，同族成员同档。
+func TestAdminModelRatingListUsesVariantFamilies(t *testing.T) {
+	db := modelManagementDB(t, "sqlite", "")
+	originalAA := model.RatingPercentilesFor(model.RatingDimensionAAIntelligence)
+	require.NoError(t, model.SetModelRatingPercentiles(map[model.RatingDimension]model.RatingPercentiles{
+		model.RatingDimensionAAIntelligence: {EX: 1, SSS: 5, SS: 12, S: 22, A: 35, B: 52, C: 74},
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, model.SetModelRatingPercentiles(map[model.RatingDimension]model.RatingPercentiles{
+			model.RatingDimensionAAIntelligence: originalAA,
+		}))
+	})
+
+	names := []string{"family-main", "family-highspeed", "family-prime", "anchor-model", "tail-model"}
+	require.NoError(t, db.Create(&model.Channel{
+		Id: 1, Type: 1, Key: "sk-variant-list-test", Name: "variant-list-channel",
+		Models: strings.Join(names, ","), Group: "default", Status: common.ChannelStatusEnabled,
+	}).Error)
+	for _, name := range names {
+		require.NoError(t, db.Create(&model.Ability{Group: "default", Model: name, ChannelId: 1, Enabled: true}).Error)
+	}
+	metas := []model.Model{
+		{ModelName: "family-main", Status: 1, AAIntelligenceScore: 80},
+		{ModelName: "family-highspeed", Status: 1, AAIntelligenceScore: 90, VariantOf: "family-main"},
+		{ModelName: "family-prime", Status: 1, AAIntelligenceScore: 85, VariantOf: "family-main"},
+		{ModelName: "anchor-model", Status: 1, AAIntelligenceScore: 70},
+		{ModelName: "tail-model", Status: 1, AAIntelligenceScore: 60},
+	}
+	for i := range metas {
+		require.NoError(t, db.Create(&metas[i]).Error)
+	}
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/model-rating/?page=1&page_size=20", nil)
+	AdminListModelRatings(c)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+
+	var response struct {
+		Success bool `json:"success"`
+		Data    []struct {
+			ModelName            string `json:"model_name"`
+			AAIntelligenceRating string `json:"aa_intelligence_rating"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response), recorder.Body.String())
+	require.True(t, response.Success, recorder.Body.String())
+	ratings := make(map[string]string, len(response.Data))
+	for _, row := range response.Data {
+		ratings[row.ModelName] = row.AAIntelligenceRating
+	}
+	require.Len(t, ratings, len(names))
+	assert.Equal(t, map[string]string{
+		"family-main":      "EX",
+		"family-highspeed": "EX",
+		"family-prime":     "EX",
+		"anchor-model":     "A",
+		"tail-model":       "C",
+	}, ratings)
+}
+
 func TestModelManagementDatabaseMatrix(t *testing.T) {
 	_, err := jsplugin.DefaultRegistry.Register(`
 export const meta = {apiVersion: 1, key: "model-management-task", name: "Management task fixture", version: "1.0.0", author: {name: "Test"}, models: ["matrix-task"], fetchMode: "per_task", usageSchema: {seconds: {type: "number", unit: "second"}}};

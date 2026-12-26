@@ -32,13 +32,15 @@ import {
 } from '@/components/ui/empty'
 import type { GroupSortMode } from '@/features/pricing/lib/group-sort'
 import type { PricingModel } from '@/features/pricing/types'
+import { getGroupAccent } from '@/lib/group-accent'
+import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 import {
   ApiKeyGroupCombobox,
   type ApiKeyGroupOption,
 } from './api-key-group-combobox'
-import { GroupRatioBadge } from './auto-group-visuals'
+import { GroupAccentBadge, GroupRatioBadge } from './auto-group-visuals'
 
 type AutoGroupOrderEditorProps = Omit<ComponentProps<'div'>, 'onChange'> & {
   value: string[]
@@ -77,6 +79,10 @@ export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
           option.value !== 'auto' && !props.value.includes(option.value)
       ),
     [props.options, props.value]
+  )
+  const optionsByValue = useMemo(
+    () => new Map(props.options.map((option) => [option.value, option])),
+    [props.options]
   )
 
   const handleAdd = (group: string) => {
@@ -238,16 +244,45 @@ export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
           onReorder={(groups) => props.onChange({ groups, mode: 'custom' })}
           className='flex flex-col gap-2'
         >
-          {props.value.map((group, index) => (
-            <AutoGroupOrderItem
-              key={group}
-              group={group}
-              index={index}
-              count={props.value.length}
-              onMove={handleMove}
-              onRemove={handleRemove}
-            />
-          ))}
+          {props.value.map((group, index) => {
+            const option = optionsByValue.get(group)
+            const accent = getGroupAccent(option?.color)
+            return (
+              <AutoGroupOrderItem
+                key={group}
+                group={option?.label ?? group}
+                value={group}
+                index={index}
+                count={props.value.length}
+                className={cn(accent.border, accent.surface)}
+                barClassName={accent.bar}
+                description={option?.desc}
+                leading={
+                  option?.icon ? (
+                    <span
+                      aria-hidden='true'
+                      data-slot='auto-group-order-icon'
+                      className='shrink-0'
+                    >
+                      {getLobeIcon(option.icon, 14)}
+                    </span>
+                  ) : undefined
+                }
+                onMove={handleMove}
+                onRemove={handleRemove}
+              >
+                {option?.badge && (
+                  <GroupAccentBadge accent={accent}>
+                    {option.badge}
+                  </GroupAccentBadge>
+                )}
+                <GroupRatioBadge
+                  ratio={option?.ratio}
+                  forcedPrice={option?.forcedPrice}
+                />
+              </AutoGroupOrderItem>
+            )
+          })}
         </Reorder.Group>
       )}
     </div>

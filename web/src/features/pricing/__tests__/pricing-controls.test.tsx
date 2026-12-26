@@ -1071,22 +1071,24 @@ const kindScoreCatalog: PricingModel[] = [
     ...variantModel(3, 'image-high'),
     tags: '图片',
     aa_elo_scores: {
-      aa_image_text_to_image: { elo: 1265, ci_95: 13 },
-      aa_image_editing: { elo: 1130, ci_95: 12 },
+      aa_image_text_to_image: { elo: 1265, ci_95: 13, rating: 'EX' },
+      aa_image_editing: { elo: 1130, ci_95: 12, rating: 'B' },
     },
   },
   {
     ...variantModel(4, 'image-low'),
     tags: '图片',
     aa_elo_scores: {
-      aa_image_text_to_image: { elo: 1200, ci_95: 12 },
-      aa_image_editing: { elo: 1300, ci_95: 13 },
+      aa_image_text_to_image: { elo: 1200, ci_95: 12, rating: 'S' },
+      aa_image_editing: { elo: 1300, ci_95: 13, rating: 'EX' },
     },
   },
   {
     ...variantModel(5, 'image-edit-only'),
     tags: '图片',
-    aa_elo_scores: { aa_image_editing: { elo: 1250, ci_95: 14 } },
+    aa_elo_scores: {
+      aa_image_editing: { elo: 1250, ci_95: 14, rating: 'SS' },
+    },
   },
   {
     ...variantModel(6, 'video-main'),
@@ -1205,17 +1207,13 @@ describe('score dimensions by model type in the square', () => {
     ).toBeVisible()
   })
 
-  it('does not let a text grade filter empty the image tab', async () => {
+  it('filters the image tab by the selected Elo board grade', async () => {
     await renderKindScoreControls(
       kindScoreCatalog,
       '/pricing/?kind=image&rating=EX&sort=score-high'
     )
 
-    expect(visibleModels()).toEqual([
-      'image-high',
-      'image-low',
-      'image-edit-only',
-    ])
+    expect(visibleModels()).toEqual(['image-high'])
   })
 
   it('does not interleave image or video models into an AA Intelligence ranking on All', async () => {

@@ -50,6 +50,9 @@ await i18n.use(initReactI18next).init({
       translation: {
         Auto: 'Auto',
         'Auto group chain': 'Auto group chain',
+        'All group vendors': 'All group vendors',
+        'Collapse {{name}} vendors': 'Collapse {{name}} vendors',
+        'Expand {{name}} vendors': 'Expand {{name}} vendors',
         'Group name (A-Z)': 'Group name (A-Z)',
         'Group order': 'Group order',
         'Group ratio: high to low': 'Group ratio: high to low',
@@ -69,6 +72,7 @@ const options = [
     label: 'auto',
     desc: 'Global automatic routing',
     ratio: '自动',
+    color: 'emerald',
   },
   { value: 'default', label: 'default', desc: 'User group', ratio: 1 },
   { value: 'vip', label: 'vip', desc: 'Priority group', ratio: 3 },
@@ -91,6 +95,7 @@ const cardOptions = [
     ratio: 3,
     badge: 'VIP',
     color: 'violet',
+    icon: 'SGLang',
   },
 ]
 
@@ -162,6 +167,11 @@ describe('API key group combobox Auto effect', () => {
     const trigger = getTrigger()
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     expect(trigger).toHaveAttribute('data-auto-group-effect', 'trigger')
+    expect(trigger).not.toHaveAttribute('data-group-accent')
+    expect(trigger).not.toHaveClass('border-emerald-400/40')
+    expect(
+      trigger.querySelector('[data-slot="api-key-group-accent-bar"]')
+    ).toBe(null)
     expect(trigger).not.toHaveClass('bg-linear-to-r', 'overflow-hidden')
     expect(trigger).toHaveClass('overflow-visible')
 
@@ -498,6 +508,23 @@ describe('API key group combobox cards', () => {
     expect(within(trigger).getByText('3x')).toBeInTheDocument()
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
+
+  test('tints the closed non-auto trigger with the selected group accent and keeps its card details', () => {
+    render(<CardHarness initialValue='vip' />)
+
+    const trigger = getTrigger()
+    expect(trigger).toHaveAttribute('data-group-accent', 'violet')
+    expect(trigger).toHaveClass('border-violet-400/40', 'bg-violet-500/[0.04]')
+    expect(
+      trigger.querySelector('[data-slot="api-key-group-accent-bar"]')
+    ).toHaveClass('bg-violet-500')
+    expect(
+      trigger.querySelector('[data-slot="api-key-group-icon"]')
+    ).not.toBeNull()
+    expect(within(trigger).getByText('VIP')).toBeInTheDocument()
+    expect(within(trigger).getByText('Priority group')).toBeInTheDocument()
+    expect(within(trigger).getByText('3x')).toBeInTheDocument()
+  })
 })
 
 const sortOptions = [
@@ -609,5 +636,88 @@ describe('API key group combobox group ordering', () => {
       'default',
       'beta',
     ])
+  })
+})
+
+const vendorCollectionOptions = [
+  {
+    value: 'auto',
+    label: 'auto',
+    desc: 'Global automatic routing',
+    ratio: '自动',
+  },
+  {
+    value: 'domestic-a',
+    label: 'domestic-a',
+    desc: 'Domestic A',
+    ratio: 1,
+    vendors: ['DeepSeek', 'GLM'],
+  },
+  {
+    value: 'domestic-b',
+    label: 'domestic-b',
+    desc: 'Domestic B',
+    ratio: 2,
+    vendors: ['Kimi'],
+  },
+  {
+    value: 'global-a',
+    label: 'global-a',
+    desc: 'Global A',
+    ratio: 3,
+    vendors: ['OpenAI'],
+  },
+]
+
+const vendorCollections = { 国模: ['DeepSeek', 'GLM', 'Kimi'] }
+
+function VendorCollectionHarness() {
+  const [value, setValue] = useState('auto')
+
+  return (
+    <I18nextProvider i18n={i18n}>
+      <ApiKeyGroupCombobox
+        options={vendorCollectionOptions}
+        value={value}
+        onValueChange={setValue}
+        vendorCollections={vendorCollections}
+        groupSort='auto'
+        onGroupSortChange={() => undefined}
+      />
+      <output data-testid='vendor-selected-group'>{value}</output>
+    </I18nextProvider>
+  )
+}
+
+describe('API key group combobox vendor collection expansion', () => {
+  test('keeps an expanded vendor collection open after the popover is closed and reopened', () => {
+    render(<VendorCollectionHarness />)
+    const trigger = getTrigger()
+
+    fireEvent.click(trigger)
+    const expand = screen.getByRole('button', {
+      name: 'Expand 国模 vendors',
+    })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(expand)
+    expect(
+      screen.getByRole('button', { name: 'Collapse 国模 vendors' })
+    ).toHaveAttribute('aria-expanded', 'true')
+
+    const deepSeek = screen.getByRole('button', { name: 'DeepSeek' })
+    fireEvent.click(deepSeek)
+    expect(deepSeek).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(trigger)
+    expect(
+      screen.getByRole('button', { name: 'Collapse 国模 vendors' })
+    ).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'DeepSeek' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
   })
 })

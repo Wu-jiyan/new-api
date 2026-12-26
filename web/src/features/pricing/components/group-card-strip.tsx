@@ -132,15 +132,17 @@ function GroupCard(props: {
           accent.bar
         )}
       />
-      <span className='flex min-w-0 items-start gap-1.5 pl-1.5'>
-        <span className='line-clamp-2 min-w-0 text-sm leading-tight font-medium sm:line-clamp-1'>
+      <span className='flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 pl-1.5'>
+        {/* Phones use two narrow columns. Give the title its own row there so
+            a long admin badge cannot squeeze or cover the group name. */}
+        <span className='line-clamp-2 min-w-0 basis-full text-sm leading-tight font-medium sm:line-clamp-1 sm:basis-auto'>
           {props.group}
         </span>
         {props.meta?.badge && (
           <Badge
             variant='outline'
             className={cn(
-              'h-4 max-w-[8rem] shrink-0 truncate px-1 text-[10px] leading-none font-normal',
+              'h-4 max-w-full shrink-0 truncate px-1 text-[10px] leading-none font-normal sm:max-w-[8rem]',
               accent.badge
             )}
           >

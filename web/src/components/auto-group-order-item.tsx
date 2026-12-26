@@ -28,6 +28,7 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 type AutoGroupOrderItemProps = {
   group: string
@@ -36,6 +37,12 @@ type AutoGroupOrderItemProps = {
   index: number
   count: number
   leading?: ReactNode
+  /** Extra classes for the row, e.g. a configured group accent border and surface */
+  className?: string
+  /** Left accent bar colour, so the row reads like a group card */
+  barClassName?: string
+  /** Secondary line shown under the name, e.g. a group description */
+  description?: ReactNode
   children?: ReactNode
   onMove: (index: number, direction: 'up' | 'down') => void
   onRemove: (group: string) => void
@@ -63,11 +70,25 @@ export function AutoGroupOrderItem(props: AutoGroupOrderItemProps) {
   return (
     <Reorder.Item
       value={props.value ?? props.group}
+      data-slot='auto-group-order-item'
       dragListener={false}
       dragMomentum={false}
       dragControls={dragControls}
-      className='bg-background relative flex min-w-0 items-center gap-2 rounded-lg border p-2'
+      className={cn(
+        'bg-background relative flex min-w-0 items-center gap-2 rounded-lg border p-2',
+        props.className
+      )}
     >
+      {props.barClassName && (
+        <span
+          aria-hidden='true'
+          data-slot='auto-group-order-accent-bar'
+          className={cn(
+            'absolute inset-y-2 left-0 w-[3px] rounded-full',
+            props.barClassName
+          )}
+        />
+      )}
       <Button
         type='button'
         variant='ghost'
@@ -81,14 +102,29 @@ export function AutoGroupOrderItem(props: AutoGroupOrderItemProps) {
         <HugeiconsIcon icon={Drag01Icon} strokeWidth={2} aria-hidden='true' />
       </Button>
       {props.leading}
-      <div className='flex min-w-0 flex-1 flex-wrap items-center gap-2'>
-        <span
-          className='min-w-0 truncate text-sm font-medium'
-          title={props.group}
-        >
-          {props.group}
-        </span>
-        {props.children}
+      <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+        <div className='flex min-w-0 flex-wrap items-center gap-2'>
+          <span
+            className='min-w-0 truncate text-sm font-medium'
+            title={props.group}
+          >
+            {props.group}
+          </span>
+          {props.children}
+        </div>
+        {props.description && (
+          <span
+            data-slot='auto-group-order-description'
+            title={
+              typeof props.description === 'string'
+                ? props.description
+                : undefined
+            }
+            className='text-muted-foreground line-clamp-2 min-w-0 text-xs leading-4 break-words'
+          >
+            {props.description}
+          </span>
+        )}
       </div>
       <div className='flex shrink-0 gap-1'>
         <Button

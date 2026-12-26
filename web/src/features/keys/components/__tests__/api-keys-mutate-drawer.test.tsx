@@ -16,7 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import type { ApiKey } from '../../types'
@@ -58,6 +65,7 @@ const pricingModels = [
     completion_ratio: 1,
     enable_groups: ['default'],
     tags: '文本',
+    vendor_id: 1,
   },
   {
     id: 2,
@@ -67,7 +75,13 @@ const pricingModels = [
     completion_ratio: 1,
     enable_groups: ['vip'],
     tags: '图片',
+    vendor_id: 2,
   },
+]
+
+const pricingVendors = [
+  { id: 1, name: 'DeepSeek' },
+  { id: 2, name: 'GLM' },
 ]
 
 function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
@@ -82,11 +96,35 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
           data: {
             success: true,
             data: {
-              auto: { desc: 'Automatic routing', ratio: 'auto' },
-              default: { desc: 'Standard access', ratio: 1 },
-              vip: { desc: 'Priority access', ratio: 2 },
-              team: { desc: 'Team access', ratio: 3 },
+              auto: {
+                desc: 'Automatic routing',
+                ratio: 'auto',
+                color: 'emerald',
+              },
+              default: {
+                desc: 'Standard access',
+                ratio: 1,
+                color: 'amber',
+                badge: '特惠',
+                icon: 'SGLang',
+                vendors: ['DeepSeek'],
+              },
+              vip: {
+                desc: 'Priority access',
+                ratio: 2,
+                color: 'violet',
+                badge: '稳定',
+                icon: 'SGLang',
+                vendors: ['GLM'],
+              },
+              team: {
+                desc: 'Team access',
+                ratio: 3,
+                color: 'blue',
+                badge: '#3',
+              },
             },
+            vendor_collections: { 国模: ['DeepSeek', 'GLM'] },
           },
         }
       case '/api/token/auto-groups':
@@ -98,7 +136,7 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
         }
       case '/api/pricing':
         return {
-          data: { success: true, data: pricingModels, vendors: [] },
+          data: { success: true, data: pricingModels, vendors: pricingVendors },
         }
       default:
         throw new Error(`Unexpected GET ${url}`)
@@ -132,11 +170,31 @@ async function renderCreateDrawer(): Promise<void> {
     {
       success: true,
       data: {
-        auto: { desc: 'Automatic routing', ratio: 'auto' },
-        default: { desc: 'Standard access', ratio: 1 },
-        vip: { desc: 'Priority access', ratio: 2 },
-        team: { desc: 'Team access', ratio: 3 },
+        auto: { desc: 'Automatic routing', ratio: 'auto', color: 'emerald' },
+        default: {
+          desc: 'Standard access',
+          ratio: 1,
+          color: 'amber',
+          badge: '特惠',
+          icon: 'SGLang',
+          vendors: ['DeepSeek'],
+        },
+        vip: {
+          desc: 'Priority access',
+          ratio: 2,
+          color: 'violet',
+          badge: '稳定',
+          icon: 'SGLang',
+          vendors: ['GLM'],
+        },
+        team: {
+          desc: 'Team access',
+          ratio: 3,
+          color: 'blue',
+          badge: '#3',
+        },
       },
+      vendor_collections: { 国模: ['DeepSeek', 'GLM'] },
     },
     { updatedAt: freshAt }
   )
@@ -150,7 +208,7 @@ async function renderCreateDrawer(): Promise<void> {
   )
   queryClient.setQueryData(
     ['pricing'],
-    { success: true, data: pricingModels, vendors: [] },
+    { success: true, data: pricingModels, vendors: pricingVendors },
     { updatedAt: freshAt }
   )
   renderedDrawer = { queryClient }
@@ -455,6 +513,95 @@ describe('API keys mutate drawer Auto group integration', () => {
     ).toHaveTextContent('Group name (A-Z)')
     expect(commandOptionValues()).toEqual(['default', 'team', 'vip'])
     expect(inheritedAutoGroupNames()).toEqual(['vip', 'default'])
+  })
+
+  test('renders the configured accent and card details on a picked group and its custom Auto groups', async () => {
+    installApiFixtures([])
+    await renderCreateDrawer()
+
+    const groupTrigger = getControlByLabel('Group')
+    selectComboboxOption(groupTrigger, 'Priority access')
+
+    expect(groupTrigger).toHaveAttribute('data-group-accent', 'violet')
+    expect(groupTrigger).toHaveClass(
+      'border-violet-400/40',
+      'bg-violet-500/[0.04]'
+    )
+    expect(
+      groupTrigger.querySelector('[data-slot="api-key-group-accent-bar"]')
+    ).toHaveClass('bg-violet-500')
+    expect(
+      groupTrigger.querySelector('[data-slot="api-key-group-icon"]')
+    ).not.toBeNull()
+    expect(within(groupTrigger).getByText('稳定')).toBeInTheDocument()
+    expect(
+      within(groupTrigger).getByText('Priority access')
+    ).toBeInTheDocument()
+    expect(within(groupTrigger).getByText('2x')).toBeInTheDocument()
+
+    selectComboboxOption(groupTrigger, 'Automatic routing')
+    selectComboboxOption(getAutoGroupsCombobox(), 'Standard access')
+
+    const customItem = document.querySelector<HTMLElement>(
+      '[data-slot="auto-group-order-item"]'
+    )
+    if (!customItem) {
+      throw new Error('Expected a custom Auto group card')
+    }
+    expect(customItem).toHaveClass('border-amber-400/40', 'bg-amber-500/[0.04]')
+    expect(
+      customItem.querySelector('[data-slot="auto-group-order-accent-bar"]')
+    ).toHaveClass('bg-amber-500')
+    expect(
+      customItem.querySelector('[data-slot="auto-group-order-icon"]')
+    ).not.toBeNull()
+    expect(within(customItem).getByText('特惠')).toBeInTheDocument()
+    expect(within(customItem).getByText('Standard access')).toBeInTheDocument()
+    expect(within(customItem).getByText('1x')).toBeInTheDocument()
+  })
+
+  test('keeps the 国模 collection expanded after closing and reopening both group pickers', async () => {
+    installApiFixtures([])
+    await renderCreateDrawer()
+
+    const groupTrigger = getControlByLabel('Group')
+    fireEvent.click(groupTrigger)
+    fireEvent.click(screen.getByRole('button', { name: 'Expand 国模 vendors' }))
+    expect(
+      screen.getByRole('button', { name: 'Collapse 国模 vendors' })
+    ).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'DeepSeek' }))
+    expect(screen.getByRole('button', { name: 'DeepSeek' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+
+    fireEvent.click(groupTrigger)
+    expect(groupTrigger).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(groupTrigger)
+    expect(
+      screen.getByRole('button', { name: 'Collapse 国模 vendors' })
+    ).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'DeepSeek' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(groupTrigger)
+
+    const addTrigger = getAutoGroupsCombobox()
+    fireEvent.click(addTrigger)
+    fireEvent.click(screen.getByRole('button', { name: 'Expand 国模 vendors' }))
+    fireEvent.click(screen.getByRole('button', { name: 'DeepSeek' }))
+    fireEvent.click(addTrigger)
+    fireEvent.click(addTrigger)
+
+    expect(
+      screen.getByRole('button', { name: 'Collapse 国模 vendors' })
+    ).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'DeepSeek' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
   })
 })
 

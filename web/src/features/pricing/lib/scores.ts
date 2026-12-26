@@ -90,11 +90,6 @@ export function scoreDimensionsForDisplay(
   return TEXT_SCORE_DIMENSIONS
 }
 
-/** 只有 0–100 的文本维度才有百分比档位；Elo 不伪造字母分档。 */
-export function hasScoreTier(dimension: ScoreDimension): boolean {
-  return !isEloDimension(dimension)
-}
-
 /** 只有文本两个维度目前允许在缺分时接续另一维度。Elo 不跨榜回退。 */
 export function supportsScoreFallback(dimension: ScoreDimension): boolean {
   return !isEloDimension(dimension)
@@ -137,7 +132,7 @@ export function tierForDimension(
 ): string {
   if (dimension === 'deepswe') return model.rating ?? ''
   if (dimension === 'aa_intelligence') return model.aa_intelligence_rating ?? ''
-  return ''
+  return model.aa_elo_scores?.[dimension]?.rating ?? ''
 }
 
 /**

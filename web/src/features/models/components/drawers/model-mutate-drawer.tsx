@@ -76,7 +76,13 @@ import {
   getServerErrorMessage,
 } from '@/lib/server-error-message'
 
-import { createModel, updateModel, getModel, getVendors } from '../../api'
+import {
+  createModel,
+  updateModel,
+  getModel,
+  getModels,
+  getVendors,
+} from '../../api'
 import { getNameRuleOptions, ENDPOINT_TEMPLATES } from '../../constants'
 import { modelsQueryKeys, vendorsQueryKeys } from '../../lib'
 import {
@@ -195,6 +201,32 @@ export function ModelMutateDrawer(props: {
       requireServerSuccess(await getVendors({ page_size: 1000 })),
     enabled: props.open,
   })
+  const modelsQuery = useQuery({
+    queryKey: modelsQueryKeys.list({ page_size: 1000 }),
+    // The list endpoint caps page_size at 100, so a larger catalogue is read
+    // page by page; the variant picker must offer every possible main model.
+    queryFn: async () => {
+      const first = requireServerSuccess(await getModels({ page_size: 1000 }))
+      const items: Model[] = [...(first.data?.items ?? [])]
+      const pageSize = first.data?.page_size ?? 0
+      const total = first.data?.total ?? items.length
+      if (pageSize > 0) {
+        for (let page = 2; page <= Math.ceil(total / pageSize); page++) {
+          const next = requireServerSuccess(
+            await getModels({ page_size: pageSize, p: page })
+          )
+          const batch = next.data?.items ?? []
+          if (batch.length === 0) break
+          items.push(...batch)
+        }
+      }
+      return {
+        ...first,
+        data: first.data && { ...first.data, items },
+      }
+    },
+    enabled: props.open,
+  })
   const vendors = vendorsQuery.data?.data?.items ?? []
   const selectedVendor = vendors.find(
     (vendor) => vendor.id === form.watch('vendor_id')
@@ -213,6 +245,44 @@ export function ModelMutateDrawer(props: {
     enabled: props.open && isEditing,
   })
   const savedModel = modelQuery.data ?? currentRow
+  const variantOf = form.watch('variant_of')
+  const draftModelName = form.watch('model_name')
+  const savedVariantOf = savedModel?.variant_of ?? ''
+  // Only non-variant models can be main models, so chains are not offered. The
+  // currently selected parent stays visible even if it is a variant itself.
+  const variantOfOptions = useMemo(() => {
+    const currentModelName = currentRow?.model_name ?? ''
+    const draftName = draftModelName.trim()
+    const keptNames = new Set(
+      [variantOf ?? '', savedVariantOf]
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0)
+    )
+    const options: { value: string; label: string }[] = [
+      { value: '', label: t('Not a variant') },
+    ]
+    for (const item of modelsQuery.data?.data?.items ?? []) {
+      if (item.id === currentRow?.id) continue
+      if (item.model_name === currentModelName) continue
+      if (item.model_name === draftName) continue
+      if (item.variant_of && !keptNames.has(item.model_name)) continue
+      options.push({ value: item.model_name, label: item.model_name })
+    }
+    for (const name of keptNames) {
+      if (!options.some((option) => option.value === name)) {
+        options.push({ value: name, label: name })
+      }
+    }
+    return options
+  }, [
+    currentRow?.id,
+    currentRow?.model_name,
+    draftModelName,
+    modelsQuery.data,
+    savedVariantOf,
+    t,
+    variantOf,
+  ])
 
   useEffect(() => {
     if (!props.open) return
@@ -407,6 +477,39 @@ export function ModelMutateDrawer(props: {
                                     )}
                                   </span>
                                 )}
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name='variant_of'
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('Variant of')}</FormLabel>
+                            <FormControl>
+                              <Combobox
+                                options={variantOfOptions}
+                                value={field.value ?? ''}
+                                onValueChange={(value: string | null) =>
+                                  field.onChange(value ?? '')
+                                }
+                                className='w-full'
+                                placeholder={t('Select main model')}
+                                aria-label={t('Variant of')}
+                              />
+                            </FormControl>
+                            <FormDescription>
+                              {t(
+                                "Variants inherit the main model's percentile and do not occupy another tier slot."
+                              )}
+                              {modelsQuery.isError && (
+                                <span className='text-destructive mt-1 block'>
+                                  {t('Failed to load models')}
+                                </span>
+                              )}
                             </FormDescription>
                             <FormMessage />
                           </FormItem>

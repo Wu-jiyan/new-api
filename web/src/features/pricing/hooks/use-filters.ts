@@ -47,7 +47,6 @@ import {
 import {
   DEFAULT_SCORE_DIMENSION,
   getScoreDimensionsForKind,
-  hasScoreTier,
   isScoreDimension,
   resolveScoreDimension,
   supportsScoreFallback,
@@ -194,11 +193,7 @@ export function useFilters(
     filterState.dimension,
     configuredDimension
   )
-  // Elo 没有字母档位；即使旧链接带着 rating=EX 之类的值，切到媒体页也不该
-  // 把模型全过滤掉，所以这里直接忽略不适用的档位筛选。
-  const ratingFilter = hasScoreTier(scoreDimension)
-    ? filterState.rating || FILTER_ALL
-    : FILTER_ALL
+  const ratingFilter = filterState.rating || FILTER_ALL
   const tokenUnit: TokenUnit =
     filterState.tokenUnit === 'K' ? 'K' : DEFAULT_TOKEN_UNIT
   const viewMode = normalizeViewMode(filterState.view)

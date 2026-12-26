@@ -40,6 +40,13 @@ type GroupVendorFilterProps = {
   /** Vendor name → Lobe icon name, rendered beside the vendor label */
   vendorIcons?: Record<string, string>
   className?: string
+  /**
+   * Expanded collections. Provide it with `onExpandedChange` to keep the
+   * state outside a popover that unmounts its content; omitted keeps the
+   * original internal state.
+   */
+  expanded?: Record<string, boolean>
+  onExpandedChange?: (expanded: Record<string, boolean>) => void
 }
 
 /**
@@ -49,7 +56,10 @@ type GroupVendorFilterProps = {
  */
 export function GroupVendorFilter(props: GroupVendorFilterProps) {
   const { t } = useTranslation()
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [uncontrolledExpanded, setUncontrolledExpanded] = useState<
+    Record<string, boolean>
+  >({})
+  const expanded = props.expanded ?? uncontrolledExpanded
   const sections = useMemo(
     () =>
       buildVendorSections({
@@ -58,6 +68,12 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
       }),
     [props.vendors, props.collections]
   )
+
+  const toggleCollection = (collectionName: string, isOpen: boolean) => {
+    const next = { ...expanded, [collectionName]: !isOpen }
+    if (props.expanded === undefined) setUncontrolledExpanded(next)
+    props.onExpandedChange?.(next)
+  }
 
   const chipClass = (active: boolean) =>
     cn(
@@ -121,12 +137,7 @@ export function GroupVendorFilter(props: GroupVendorFilterProps) {
               type='button'
               variant='outline'
               size='sm'
-              onClick={() =>
-                setExpanded((previous) => ({
-                  ...previous,
-                  [collection.name]: !isOpen,
-                }))
-              }
+              onClick={() => toggleCollection(collection.name, isOpen)}
               aria-expanded={isOpen}
               aria-label={
                 isOpen

@@ -55,6 +55,9 @@ type Model struct {
 	// 阈值实时推导，阈值变化立即生效且无需重算全表。
 	AAIntelligenceScore float64 `json:"aa_intelligence_score,omitempty" gorm:"default:0"`
 	AASource            string  `json:"aa_source,omitempty" gorm:"size:32;default:''"` // 来源：artificialanalysis / manual
+	// VariantOf 指向同一模型家族的主模型名（空 = 独立模型）。它只用于按百分位
+	// 分档时把同家族的变体合并成一个名额，不影响路由或计费。
+	VariantOf string `json:"variant_of,omitempty" gorm:"size:128;default:''"`
 	// 展示用目录字段：只影响前台呈现，不参与计费与转发判定。
 	// 模态存 JSON 数组文本（与 Endpoints 同一形态）；token 限额 0 = 未配置。
 	ContextLength    int    `json:"context_length,omitempty" gorm:"default:0"`
@@ -311,6 +314,9 @@ func (mi *Model) Insert() error {
 		if err := mi.ValidateCatalogFields(); err != nil {
 			return err
 		}
+		if err := validateModelVariantOf(tx, mi); err != nil {
+			return err
+		}
 		now := common.GetTimestamp()
 		mi.CreatedTime, mi.UpdatedTime = now, now
 		status, syncOfficial := mi.Status, mi.SyncOfficial
@@ -339,6 +345,13 @@ func (mi *Model) Update() error {
 		if err := mi.ValidateCatalogFields(); err != nil {
 			return err
 		}
+		if err := validateModelVariantOf(tx, mi); err != nil {
+			return err
+		}
+		var previous Model
+		if err := tx.Select("id", "model_name").Where("id = ?", mi.Id).Limit(1).Find(&previous).Error; err != nil {
+			return err
+		}
 		mi.UpdatedTime = common.GetTimestamp()
 		// 使用 Select 强制更新所有字段，包括零值。
 		// 评分列（rating / rating_score / rating_source / aa_*）刻意不在列表里：
@@ -346,16 +359,60 @@ func (mi *Model) Update() error {
 		// 提交评分字段。一旦列进白名单，保存元信息就会用零值覆盖掉这些分数，表现为
 		// 「改了元信息，模型分级的分数全丢了」。评分只由 model-rating 的专用写入路径
 		// （UpdateModelRating / UpdateModelAAScores）修改。
-		return tx.Model(&Model{}).Where("id = ?", mi.Id).
-			Select("model_name", "description", "icon", "tags", "vendor_id", "endpoints", "status", "sync_official", "name_rule",
+		if err := tx.Model(&Model{}).Where("id = ?", mi.Id).
+			Select("model_name", "description", "icon", "tags", "vendor_id", "endpoints", "status", "sync_official", "name_rule", "variant_of",
 				"context_length", "max_input_tokens", "max_output_tokens",
 				"input_modalities", "output_modalities",
 				"original_price_currency", "original_price_input", "original_price_output",
 				"original_price_cache", "original_price_cache_write", "original_price_request",
 				"original_price_input_off_peak", "original_price_output_off_peak", "original_price_cache_off_peak",
 				"updated_time").
-			Updates(mi).Error
+			Updates(mi).Error; err != nil {
+			return err
+		}
+		// 父模型改名后，仍在引用旧名的变体要同步改到新名，保持家族关系不丢。
+		if previous.ModelName != "" && previous.ModelName != mi.ModelName {
+			if err := tx.Model(&Model{}).
+				Where("variant_of = ? AND id <> ?", previous.ModelName, mi.Id).
+				Updates(map[string]any{"variant_of": mi.ModelName, "updated_time": mi.UpdatedTime}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+}
+
+// validateModelVariantOf 校验并清理 variant_of：空白去掉；非空必须精确指向另一个
+// 存在且未删除的模型名，不能指向自己，也不能指向另一个变体（避免在管理端制造
+// 多级链或环）。纯数据层仍会处理历史数据里的链、环与缺失父。
+func validateModelVariantOf(tx *gorm.DB, mi *Model) error {
+	mi.VariantOf = strings.TrimSpace(mi.VariantOf)
+	if mi.VariantOf == "" {
+		return nil
+	}
+	if mi.VariantOf == mi.ModelName {
+		return errors.New("variant_of cannot reference the model itself")
+	}
+	var parent Model
+	err := tx.Select("id", "model_name", "variant_of").Where("model_name = ?", mi.VariantOf).First(&parent).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return errors.New("variant_of must reference an existing model")
+	}
+	if err != nil {
+		return err
+	}
+	// MySQL 的默认排序规则比较字符串时不区分大小写；这里再比对一次原始字面，
+	// 保证 variant_of 与父模型名是精确（含大小写）一致。
+	if parent.ModelName != mi.VariantOf {
+		return errors.New("variant_of must reference an existing model")
+	}
+	if parent.Id == mi.Id {
+		return errors.New("variant_of cannot reference the model itself")
+	}
+	if strings.TrimSpace(parent.VariantOf) != "" {
+		return errors.New("variant_of must reference a main model, not another variant")
+	}
+	return nil
 }
 
 func (mi *Model) Delete() error {
@@ -434,6 +491,17 @@ func DeleteModelMetadata(ids []int, removeFromChannels, removePricing bool) (Mod
 		if err := tx.Where("id IN ?", modelIDs).Delete(&Model{}).Error; err != nil {
 			return err
 		}
+		// 父模型被删除后清空仍在引用它的变体，避免指向一个不存在的家族根。
+		if len(names) > 0 {
+			deletedNames := make([]string, 0, len(names))
+			for name := range names {
+				deletedNames = append(deletedNames, name)
+			}
+			if err := tx.Model(&Model{}).Where("variant_of IN ?", deletedNames).
+				Updates(map[string]any{"variant_of": "", "updated_time": common.GetTimestamp()}).Error; err != nil {
+				return err
+			}
+		}
 		result.DeletedCount = len(records)
 		return nil
 	}
@@ -471,6 +539,11 @@ func DeleteModelMetadata(ids []int, removeFromChannels, removePricing bool) (Mod
 	if result.UpdatedChannels > 0 {
 		InitChannelCache()
 		BumpSyncTopic(SyncTopicChannels)
+	}
+	// 删除模型会改变 DeepSWE 百分位分母，删除父模型时还会清空 children 的
+	// variant_of；这两种情况都要立刻重算已存储的档位。
+	if _, err := RetierModelRatingsByPercentile(); err != nil {
+		return result, err
 	}
 	RefreshPricing()
 	return result, nil

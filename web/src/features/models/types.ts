@@ -47,6 +47,11 @@ export interface Model {
   configured_channel_count?: number
   id: number
   model_name: string
+  /**
+   * Name of the main model this record is a variant of. Empty when this record
+   * is not a variant; variants inherit the main model's rating percentile.
+   */
+  variant_of?: string
   description?: string
   icon?: string
   tags?: string
