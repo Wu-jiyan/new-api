@@ -3786,3 +3786,54 @@ test.each([true, false])(
     }
   }
 )
+
+test.each([
+  {
+    mode: 'discount',
+    config: {
+      enabled: true,
+      mode: 'discount',
+      discount: 0.075,
+      fixed_price: 0,
+    },
+    label: 'Discount Ratio',
+    value: 0.075,
+    step: '0.001',
+    min: '0.001',
+  },
+  {
+    mode: 'fixed',
+    config: {
+      enabled: true,
+      mode: 'fixed',
+      discount: 1,
+      fixed_price: 0.00001,
+    },
+    label: 'Fixed Price',
+    value: 0.00001,
+    step: '0.00001',
+    min: '0',
+  },
+])(
+  'editing a $mode cost setting accepts its extra decimal place and saves it unchanged',
+  async ({ config, label, value, step, min }) => {
+    editingChannel.cost_config = JSON.stringify(config)
+    const put = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = userEvent.setup()
+    render(<ConfigurationHarness currentRow={editingChannel} />)
+    await screen.findByDisplayValue('Existing channel')
+    await user.click(screen.getByRole('tab', { name: /Other Settings/ }))
+
+    const input = await screen.findByLabelText(label)
+    expect(input).toHaveValue(value)
+    expect(input).toHaveAttribute('step', step)
+    expect(input).toHaveAttribute('min', min)
+
+    await user.click(screen.getByRole('button', { name: 'Update Channel' }))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    const payload = put.mock.calls[0]?.[1] as { cost_config: string }
+    expect(JSON.parse(payload.cost_config)).toEqual(config)
+  }
+)

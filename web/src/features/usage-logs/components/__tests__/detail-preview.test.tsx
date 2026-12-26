@@ -502,3 +502,38 @@ test.each(['missing schema', 'unsupported expression', 'unknown tier'])(
     )
   }
 )
+
+test.each([
+  {
+    name: 'three-decimal discount ratio',
+    mode: 'discount',
+    discount: 0.075,
+    expected: '×0.075',
+  },
+  {
+    name: 'five-decimal fixed price',
+    mode: 'fixed',
+    fixedPrice: 12.34567,
+    expected: '$12.34567/call',
+  },
+])(
+  'channel cost details show the $name without rounding the saved precision',
+  async ({ mode, discount, fixedPrice, expected }) => {
+    const preview = renderPreview({
+      admin_info: {
+        channel_cost: {
+          mode,
+          discount,
+          fixed_price: fixedPrice,
+          cost: 75,
+          profit: 25,
+        },
+      },
+    })
+    fireEvent.click(preview)
+
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('Channel Cost')).toBeVisible()
+    expect(dialog.getByText(expected)).toBeVisible()
+  }
+)

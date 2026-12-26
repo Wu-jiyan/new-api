@@ -1298,7 +1298,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                   label={t('Fixed Price')}
                   value={`${formatBillingCurrencyFromUSD(
                     channelCost.fixed_price,
-                    { digitsLarge: 4, digitsSmall: 6, abbreviate: false }
+                    { digitsLarge: 5, digitsSmall: 7, abbreviate: false }
                   )}/call`}
                   mono
                 />

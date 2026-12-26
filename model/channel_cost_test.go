@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // A time-window rule must be evaluated at the request instant, not at the
@@ -45,10 +46,12 @@ func TestCalculateChannelCost(t *testing.T) {
 		{"discount groupRatio zero", &dto.ChannelCostSettings{Enabled: true, Mode: dto.ChannelCostModeDiscount, Discount: 0.5}, 1000, 0, 0},
 		{"discount ratio one", &dto.ChannelCostSettings{Enabled: true, Mode: dto.ChannelCostModeDiscount, Discount: 1}, 500000, 1, 500000},
 		{"fixed normal", &dto.ChannelCostSettings{Enabled: true, Mode: dto.ChannelCostModeFixed, FixedPrice: 0.001}, 1000, 1, 0.001 * common.QuotaPerUnit},
+		{"fixed five-decimal precision", &dto.ChannelCostSettings{Enabled: true, Mode: dto.ChannelCostModeFixed, FixedPrice: 0.00001}, 1000, 1, 0.00001 * common.QuotaPerUnit},
 		{"fixed zero price", &dto.ChannelCostSettings{Enabled: true, Mode: dto.ChannelCostModeFixed, FixedPrice: 0}, 1000, 1, 0},
 		{"unknown mode", &dto.ChannelCostSettings{Enabled: true, Mode: "percent", Discount: 0.5}, 1000, 1, 0},
 		// 用户场景：quota=19，分组倍率 0.2，渠道折扣 0.1 → 成本应为 9.5（不丢精度）
 		{"discount fractional keeps precision", &dto.ChannelCostSettings{Enabled: true, Mode: dto.ChannelCostModeDiscount, Discount: 0.1}, 19, 0.2, 9.5},
+		{"discount three-decimal precision", &dto.ChannelCostSettings{Enabled: true, Mode: dto.ChannelCostModeDiscount, Discount: 0.075}, 1000, 1, 75},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -192,4 +195,29 @@ func TestAttachChannelCostWritesAdminScope(t *testing.T) {
 	if cost["cost"] != 250.0 || cost["profit"] != 750.0 {
 		t.Fatalf("unexpected cost snapshot: %v", cost)
 	}
+}
+
+func TestChannelCostSettingsPreservePrecision(t *testing.T) {
+	settings := dto.ChannelCostSettings{
+		Enabled:    true,
+		Mode:       dto.ChannelCostModeDiscount,
+		Discount:   0.075,
+		FixedPrice: 0.00001,
+	}
+	require.NoError(t, settings.Validate())
+
+	channel := &Channel{}
+	channel.SetCostSettings(settings)
+	got := channel.GetCostSettings()
+	assert.Equal(t, 0.075, got.Discount)
+	assert.Equal(t, 0.00001, got.FixedPrice)
+
+	other := NewLogOther()
+	attachChannelCost(other, &got, 1000, 75)
+	adminInfo, ok := other.Snapshot()["admin_info"].(map[string]any)
+	require.True(t, ok, "admin_info missing from snapshot")
+	snapshot, ok := adminInfo[channelCostAdminKey].(map[string]any)
+	require.True(t, ok, "admin_info.%s missing from snapshot", channelCostAdminKey)
+	assert.Equal(t, 0.075, snapshot["discount"])
+	assert.Equal(t, 0.00001, snapshot["fixed_price"])
 }

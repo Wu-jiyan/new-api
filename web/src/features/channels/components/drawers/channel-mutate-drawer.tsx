@@ -2381,8 +2381,8 @@ export function ChannelMutateDrawer({
                     <FormControl>
                       <Input
                         type='number'
-                        step='0.01'
-                        min='0.01'
+                        step='0.001'
+                        min='0.001'
                         placeholder='1.0'
                         {...field}
                         onChange={(e) => field.onChange(Number(e.target.value))}
@@ -2407,7 +2407,7 @@ export function ChannelMutateDrawer({
                     <FormControl>
                       <Input
                         type='number'
-                        step='0.0001'
+                        step='0.00001'
                         min='0'
                         placeholder='0.001'
                         {...field}
