@@ -30,6 +30,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@/components/ui/empty'
+import type { GroupSortMode } from '@/features/pricing/lib/group-sort'
 import type { PricingModel } from '@/features/pricing/types'
 import { cn } from '@/lib/utils'
 
@@ -52,6 +53,13 @@ type AutoGroupOrderEditorProps = Omit<ComponentProps<'div'>, 'onChange'> & {
   vendorIcons?: Record<string, string>
   /** Pricing catalog models, used to offer model-square type filtering */
   models?: PricingModel[]
+  /** Ordering shared with the main group picker; it only sorts the candidates. */
+  groupSort: GroupSortMode
+  onGroupSortChange: (value: GroupSortMode) => void
+  /** Global Auto group chain, used to resolve the `auto` candidate ordering */
+  autoGroups?: readonly string[]
+  /** Group ratios, used to resolve the ratio candidate orderings */
+  groupRatios?: Record<string, number>
   'data-slot'?: string
   'data-form-root'?: string
 }
@@ -143,6 +151,10 @@ export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
         vendorCollections={props.vendorCollections}
         vendorIcons={props.vendorIcons}
         models={props.models}
+        groupSort={props.groupSort}
+        onGroupSortChange={props.onGroupSortChange}
+        autoGroups={props.autoGroups}
+        groupRatios={props.groupRatios}
       />
 
       {isInheriting && props.globalOptions.length === 0 && (

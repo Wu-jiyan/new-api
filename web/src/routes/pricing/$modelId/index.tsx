@@ -20,6 +20,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
 import { ModelDetails } from '@/features/pricing/components/model-details'
+import { SCORE_DIMENSIONS } from '@/features/pricing/lib/scores'
 import { getModuleAccessForGuard } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -36,7 +37,7 @@ const modelDetailsSearchSchema = z.object({
   view: z.enum(['card', 'table']).optional().catch(undefined),
   rechargePrice: z.boolean().optional(),
   // 详情页可直接分享「当前看的是哪个评分维度」的链接；缺省时用后台配置的默认维度。
-  dimension: z.enum(['deepswe', 'aa_intelligence']).optional().catch(undefined),
+  dimension: z.enum(SCORE_DIMENSIONS).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/pricing/$modelId/')({

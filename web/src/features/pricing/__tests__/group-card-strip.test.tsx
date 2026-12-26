@@ -22,6 +22,7 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { GroupCardStrip } from '../components/group-card-strip'
+import type { GroupSortMode } from '../lib/group-sort'
 
 const GROUPS = ['stable-a', 'stable-b', 'stable-c', 'stable-d']
 
@@ -31,6 +32,8 @@ function renderStrip(overrides: {
   onSelect?: (group: string) => void
   groupVendors?: Record<string, string[]>
   vendorCollections?: Record<string, string[]>
+  groupSort?: GroupSortMode
+  onGroupSortChange?: (value: GroupSortMode) => void
 }) {
   const onSelect = overrides.onSelect ?? vi.fn()
 
@@ -49,6 +52,8 @@ function renderStrip(overrides: {
         vendorCollections={overrides.vendorCollections}
         vendorScope={vendorScope}
         onVendorScopeChange={setVendorScope}
+        groupSort={overrides.groupSort}
+        onGroupSortChange={overrides.onGroupSortChange}
         groupRatios={{ 'stable-a': 0.05, 'stable-b': 0.12 }}
         groupForcedPrice={{ 'stable-c': 0.02 }}
         groupMeta={{
@@ -76,6 +81,20 @@ describe('model square group cards', () => {
     // Ratio groups show the multiplier, forced-price groups show the flat price.
     expect(screen.getByText('0.05x')).toBeVisible()
     expect(screen.getByText('$0.02')).toBeVisible()
+  })
+
+  it('offers the same group order control as the sidebar and reports changes', async () => {
+    const user = userEvent.setup()
+    const onGroupSortChange = vi.fn()
+    renderStrip({ groupSort: 'auto', onGroupSortChange })
+
+    const trigger = screen.getByRole('button', { name: 'Group order' })
+    expect(trigger).toHaveTextContent('Auto group chain')
+
+    await user.click(trigger)
+    await user.click(screen.getByRole('menuitem', { name: 'Group name (A-Z)' }))
+
+    expect(onGroupSortChange).toHaveBeenCalledWith('name')
   })
 
   it('collapses the tail of a long group list and expands it on demand', async () => {

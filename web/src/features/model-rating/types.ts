@@ -48,6 +48,13 @@ export interface AASyncResult {
     model_name: string
     aa_intelligence_score: number
   }[]
+  /** 同一轮里图片/视频 Elo 榜单的抓取结果；旧后端可能不返回。 */
+  aa_elo?: {
+    fetched_count: Record<string, number>
+    failed?: Record<string, string>
+    saved: boolean
+    error?: string
+  }
 }
 
 export interface AASyncStatus {

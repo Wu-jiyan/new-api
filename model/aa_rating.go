@@ -190,6 +190,9 @@ type AASyncResult struct {
 	MatchedCount  map[string]int `json:"matched_count"`
 	FetchedCount  map[string]int `json:"fetched_count"`
 	UpdatedModels []AASyncItem   `json:"updated_models"`
+	// AAElo 是同一次同步里拉取图片/视频 Elo 的结果；旧客户端可以忽略这个
+	// 新增字段。媒体同步失败不会影响上面的综合指数同步字段。
+	AAElo *AAEloSyncResult `json:"aa_elo,omitempty"`
 }
 
 // ApplyAAScores 将 AA 综合指数写入模型。人工填写过（aa_source == manual）的模型

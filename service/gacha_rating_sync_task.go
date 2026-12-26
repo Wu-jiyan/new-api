@@ -81,29 +81,74 @@ func runGachaRatingSyncOnce(ctx context.Context) {
 	logger.LogInfo(ctx, "deepswe rating sync done")
 }
 
-// runAARatingSyncOnce 同步 Artificial Analysis 综合指数。未配置 API key 时
-// 直接跳过，不作为故障处理；拉取或写入失败只记录，不影响 DeepSWE 与其他功能。
+// runAARatingSyncOnce 在同一个同步轮次里同步 Artificial Analysis 综合指数与
+// 图片/视频 Elo 快照。未配置 API key 时直接跳过，不作为故障处理；两部分互相
+// 独立，任一部分失败只记录，不影响另一部分，也不会破坏已有的媒体旧快照。
 func runAARatingSyncOnce(ctx context.Context) {
-	if strings.TrimSpace(AAApiKey()) == "" {
+	apiKey := AAApiKey()
+	if apiKey == "" {
 		logger.LogInfo(ctx, "aa rating sync skipped: api key not configured")
 		return
 	}
-	scores, err := model.FetchAAScores(AAApiKey())
-	if err != nil {
-		aaSyncError.Store(err.Error())
-		logger.LogWarn(ctx, "aa sync failed: "+err.Error())
-		return
+	var failures []string
+	intelRes, intelErr := syncAAIntelligence(apiKey)
+	if intelErr != nil {
+		failures = append(failures, intelErr.Error())
+		logger.LogWarn(ctx, "aa intelligence sync failed: "+intelErr.Error())
+	} else {
+		logger.LogInfo(ctx, "aa rating sync done")
 	}
-	res, err := model.ApplyAAScores(scores)
-	if err != nil {
-		aaSyncError.Store(err.Error())
-		logger.LogWarn(ctx, "aa apply failed: "+err.Error())
-		return
+	eloRes, eloFailures := syncAAEloScores(ctx, apiKey)
+	failures = append(failures, eloFailures...)
+	if len(failures) > 0 {
+		aaSyncError.Store(strings.Join(failures, "; "))
+	} else {
+		aaSyncError.Store("")
 	}
-	aaSyncError.Store("")
-	aaLastSyncAt.Store(time.Now().Unix())
-	aaSyncCount.Store(int64(res.Updated))
-	logger.LogInfo(ctx, "aa rating sync done")
+	if intelErr == nil {
+		aaLastSyncAt.Store(time.Now().Unix())
+		aaSyncCount.Store(int64(intelRes.Updated))
+	}
+	if eloRes.Saved && intelErr != nil {
+		// 综合指数没成功时仍保留它上次的更新数量，只推进媒体同步的完成时间。
+		aaLastSyncAt.Store(time.Now().Unix())
+	}
+	if intelErr == nil || eloRes.Saved {
+		model.RefreshPricing()
+	}
+}
+
+// syncAAIntelligence 拉取并写入综合指数。失败由调用方决定如何记录与汇报。
+func syncAAIntelligence(apiKey string) (*model.AASyncResult, error) {
+	scores, err := model.FetchAAScores(apiKey)
+	if err != nil {
+		return nil, err
+	}
+	return model.ApplyAAScores(scores)
+}
+
+// syncAAEloScores 拉取并写入媒体 Elo 快照。失败只记录并返回给调用方汇总，
+// 不阻断综合指数同步；apiKey 不会进入日志或错误消息。
+func syncAAEloScores(ctx context.Context, apiKey string) (*model.AAEloSyncResult, []string) {
+	res, err := model.SyncAAEloScores(apiKey)
+	if res == nil {
+		res = &model.AAEloSyncResult{}
+	}
+	if err != nil {
+		logger.LogWarn(ctx, "aa elo sync failed: "+err.Error())
+		return res, []string{err.Error()}
+	}
+	var failures []string
+	for _, dimension := range model.AAEloDimensions {
+		if msg, ok := res.Failed[dimension]; ok {
+			failures = append(failures, dimension+": "+msg)
+			logger.LogWarn(ctx, "aa elo sync failed: "+dimension+": "+msg)
+		}
+	}
+	if res.Saved {
+		logger.LogInfo(ctx, "aa elo sync done")
+	}
+	return res, failures
 }
 
 // AAApiKey 读取配置中的 Artificial Analysis API Key。
@@ -142,21 +187,32 @@ func SyncDeepSweRatingsNow() (*model.GachaRatingSyncResult, error) {
 
 // SyncAARatingsNow 手动触发一次 AA 同步（管理端按钮），返回同步详情。
 func SyncAARatingsNow() (*model.AASyncResult, error) {
-	if AAApiKey() == "" {
+	apiKey := AAApiKey()
+	if apiKey == "" {
 		return nil, errAAApiKeyMissing
 	}
-	scores, err := model.FetchAAScores(AAApiKey())
-	if err != nil {
-		aaSyncError.Store(err.Error())
-		return nil, err
+	// 综合指数与媒体 Elo 在同一轮里互相独立地尝试：一部分失败不阻止另一部分
+	// 更新，媒体失败也不回滚已经写入的综合指数。
+	intelRes, intelErr := syncAAIntelligence(apiKey)
+	eloRes, failures := syncAAEloScores(context.Background(), apiKey)
+	if intelErr != nil {
+		failures = append([]string{intelErr.Error()}, failures...)
 	}
-	res, err := model.ApplyAAScores(scores)
-	if err != nil {
-		aaSyncError.Store(err.Error())
-		return nil, err
+	if len(failures) > 0 {
+		aaSyncError.Store(strings.Join(failures, "; "))
+	} else {
+		aaSyncError.Store("")
 	}
-	aaSyncError.Store("")
+	if intelErr != nil {
+		if eloRes.Saved {
+			aaLastSyncAt.Store(time.Now().Unix())
+			model.RefreshPricing()
+		}
+		return nil, intelErr
+	}
 	aaLastSyncAt.Store(time.Now().Unix())
-	aaSyncCount.Store(int64(res.Updated))
-	return res, nil
+	aaSyncCount.Store(int64(intelRes.Updated))
+	intelRes.AAElo = eloRes
+	model.RefreshPricing()
+	return intelRes, nil
 }

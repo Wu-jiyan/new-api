@@ -20,6 +20,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
 import { Pricing } from '@/features/pricing'
+import { SCORE_DIMENSIONS } from '@/features/pricing/lib/scores'
 import { getModuleAccessForGuard } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -42,7 +43,7 @@ const pricingSearchSchema = z.object({
   variants: z.boolean().optional(),
   tag: z.string().optional(),
   rating: z.string().optional(),
-  dimension: z.enum(['deepswe', 'aa_intelligence']).optional().catch(undefined),
+  dimension: z.enum(SCORE_DIMENSIONS).optional().catch(undefined),
   tokenUnit: z.enum(['M', 'K']).optional(),
   view: z.enum(['card', 'table']).optional().catch(undefined),
   rechargePrice: z.boolean().optional(),

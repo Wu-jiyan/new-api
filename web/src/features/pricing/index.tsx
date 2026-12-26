@@ -89,6 +89,7 @@ export function Pricing() {
     tagFilter,
     ratingFilter,
     scoreDimension,
+    scoreDimensions,
     scoreFallback,
     searchScopes,
     tokenUnit,
@@ -387,6 +388,8 @@ export function Pricing() {
               selectedGroupName={
                 groupFilter === FILTER_ALL ? undefined : groupFilter
               }
+              groupSort={groupSort}
+              onGroupSortChange={setGroupSort}
             />
           )}
 
@@ -432,6 +435,7 @@ export function Pricing() {
                 searchScopes={searchScopes}
                 onSearchScopesChange={setSearchScopes}
                 dimension={scoreDimension}
+                scoreDimensions={scoreDimensions}
                 onDimensionChange={setScoreDimension}
                 scoreFallback={scoreFallback}
                 onScoreFallbackChange={setScoreFallback}

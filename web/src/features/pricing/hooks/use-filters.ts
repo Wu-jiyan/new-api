@@ -46,7 +46,11 @@ import {
 } from '../lib/filters'
 import {
   DEFAULT_SCORE_DIMENSION,
+  getScoreDimensionsForKind,
+  hasScoreTier,
   isScoreDimension,
+  resolveScoreDimension,
+  supportsScoreFallback,
   type ScoreDimension,
 } from '../lib/scores'
 import type { ModelOrder, PricingModel, TokenUnit } from '../types'
@@ -163,7 +167,7 @@ export function useFilters(
     [filterState.searchScope]
   )
   // URL 参数优先，其次是运营配置的默认排序，最后才是服务端给的推荐顺序。
-  const sortBy =
+  const requestedSortBy =
     filterState.sort ||
     (isSortOption(defaults?.sort) ? defaults.sort : SORT_OPTIONS.RECOMMENDED)
   const vendorFilter = filterState.vendor || FILTER_ALL
@@ -172,16 +176,29 @@ export function useFilters(
   const endpointTypeFilter = filterState.endpointType || ENDPOINT_TYPES.ALL
   const modalityFilter = filterState.modality || MODEL_MODALITIES.ALL
   const kindFilter = parseModelKind(filterState.kind)
+  const scoreDimensions = getScoreDimensionsForKind(kindFilter)
+  // 其他类型没有可用的评分维度，分数排序只是按名称排列；改成显式的推荐顺序，
+  // 避免工具栏还显示一个实际不起作用的“按分数”。
+  const sortBy =
+    scoreDimensions.length === 0 && requestedSortBy === SORT_OPTIONS.SCORE_HIGH
+      ? SORT_OPTIONS.RECOMMENDED
+      : requestedSortBy
   // 思维强度变体（-high/-low/-max…）默认收起：一个模型只占一张卡片、一次计数。
   const showVariants = filterState.variants === true
   const tagFilter = filterState.tag || FILTER_ALL
-  const ratingFilter = filterState.rating || FILTER_ALL
   const configuredDimension = isScoreDimension(defaults?.dimension)
     ? defaults.dimension
     : DEFAULT_SCORE_DIMENSION
-  const scoreDimension = isScoreDimension(filterState.dimension)
-    ? filterState.dimension
-    : configuredDimension
+  const scoreDimension = resolveScoreDimension(
+    scoreDimensions,
+    filterState.dimension,
+    configuredDimension
+  )
+  // Elo 没有字母档位；即使旧链接带着 rating=EX 之类的值，切到媒体页也不该
+  // 把模型全过滤掉，所以这里直接忽略不适用的档位筛选。
+  const ratingFilter = hasScoreTier(scoreDimension)
+    ? filterState.rating || FILTER_ALL
+    : FILTER_ALL
   const tokenUnit: TokenUnit =
     filterState.tokenUnit === 'K' ? 'K' : DEFAULT_TOKEN_UNIT
   const viewMode = normalizeViewMode(filterState.view)
@@ -244,10 +261,7 @@ export function useFilters(
             tag: normalized.tag === FILTER_ALL ? undefined : normalized.tag,
             rating:
               normalized.rating === FILTER_ALL ? undefined : normalized.rating,
-            dimension: normalized.dimension as
-              | 'deepswe'
-              | 'aa_intelligence'
-              | undefined,
+            dimension: normalized.dimension as ScoreDimension | undefined,
             tokenUnit: normalized.tokenUnit,
             view: normalized.view,
             rechargePrice: normalized.rechargePrice || undefined,
@@ -304,6 +318,7 @@ export function useFilters(
   const setKindFilter = useCallback(
     (v: string) => {
       const kind = parseModelKind(v)
+      const nextScoreDimensions = getScoreDimensionsForKind(kind)
       // Vendor and group choices belong to the previous type: carrying them
       // across would hide every model in the new tab without the user seeing
       // an active filter on a now-hidden chip.
@@ -311,9 +326,26 @@ export function useFilters(
         kind: kind === MODEL_KINDS.ALL ? undefined : kind,
         vendor: undefined,
         group: undefined,
+        // A dimension that belongs to another type is not a choice for this
+        // tab: drop it and let resolveScoreDimension pick the tab's default.
+        dimension:
+          isScoreDimension(filterState.dimension) &&
+          nextScoreDimensions.includes(filterState.dimension)
+            ? filterState.dimension
+            : undefined,
+        // Elo has no letter grades, and a stale grade must never empty a
+        // newly selected type.
+        rating: undefined,
+        // The "other" tab has no scoring dimension, so its score sort would
+        // only look like name order. Let the normal recommended order apply.
+        sort:
+          nextScoreDimensions.length === 0 &&
+          filterState.sort === SORT_OPTIONS.SCORE_HIGH
+            ? undefined
+            : filterState.sort,
       })
     },
-    [updateFilters]
+    [updateFilters, filterState.dimension, filterState.sort]
   )
   const setShowVariants = useCallback(
     (value: boolean) => {
@@ -394,7 +426,8 @@ export function useFilters(
       rating: ratingFilter,
       sortBy,
       dimension: scoreDimension,
-      allowScoreFallback: scoreFallback,
+      allowScoreFallback:
+        supportsScoreFallback(scoreDimension) && scoreFallback,
       autoGroups,
       modelOrder,
     })
@@ -490,6 +523,7 @@ export function useFilters(
     tagFilter,
     ratingFilter,
     scoreDimension,
+    scoreDimensions,
     scoreFallback,
     tokenUnit,
     viewMode,

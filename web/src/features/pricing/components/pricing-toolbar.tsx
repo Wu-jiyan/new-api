@@ -54,6 +54,7 @@ import {
   getScoreDimensionLabels,
   getSortLabels,
   MODEL_ORDER_SORTS,
+  SORT_OPTIONS,
   type SortOption,
   type ViewMode,
 } from '../constants'
@@ -63,7 +64,7 @@ import {
   type SearchScope,
 } from '../lib/filters'
 import type { GroupSortMode } from '../lib/group-sort'
-import type { ScoreDimension } from '../lib/scores'
+import { supportsScoreFallback, type ScoreDimension } from '../lib/scores'
 import type { PricingModel, PricingVendor, TokenUnit } from '../types'
 import { PricingSidebar, type FilterCollapseConfig } from './pricing-sidebar'
 
@@ -78,6 +79,8 @@ export interface PricingToolbarProps {
   /** Score dimension driving score sorting, tier badges and the tier filter */
   dimension: ScoreDimension
   onDimensionChange: (value: ScoreDimension) => void
+  /** Dimensions available on the active model-type tab */
+  scoreDimensions: readonly ScoreDimension[]
   /** 分数排序时，当前维度缺分的模型是否按另一维度分接续 */
   scoreFallback: boolean
   onScoreFallbackChange: (value: boolean) => void
@@ -190,7 +193,11 @@ export function PricingToolbar(props: PricingToolbarProps) {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const sortLabels = getSortLabels(t)
   const dimensionLabels = getScoreDimensionLabels(t)
-  const sortEntries = Object.entries(sortLabels)
+  const hasScoreDimensions = props.scoreDimensions.length > 0
+  const supportsFallback = supportsScoreFallback(props.dimension)
+  const sortEntries = Object.entries(sortLabels).filter(
+    ([value]) => hasScoreDimensions || value !== SORT_OPTIONS.SCORE_HIGH
+  )
   const sortGroups = [
     {
       id: 'order',
@@ -289,64 +296,74 @@ export function PricingToolbar(props: PricingToolbarProps) {
             </div>
           )}
 
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  className='h-8 gap-1.5 px-3 text-xs'
-                />
-              }
-            >
-              <Gauge className='size-3.5' />
-              <span>{dimensionLabels[props.dimension]}</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align='end' className='w-60'>
-              <DropdownMenuGroup>
-                {Object.entries(dimensionLabels).map(([value, label]) => (
-                  <DropdownMenuItem
-                    key={value}
-                    onClick={() =>
-                      props.onDimensionChange(value as ScoreDimension)
-                    }
-                    className='gap-2'
-                  >
-                    <Check
-                      className={cn(
-                        'size-4 shrink-0',
-                        props.dimension === value ? 'opacity-100' : 'opacity-0'
-                      )}
-                    />
-                    {label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              {/* 菜单内的开关属于排序偏好：点击只切换状态，不关闭菜单。 */}
-              <div className='flex items-start gap-2 px-1.5 py-1.5'>
-                <Switch
-                  id='pricing-score-fallback'
-                  size='sm'
-                  checked={props.scoreFallback}
-                  onCheckedChange={(checked) =>
-                    props.onScoreFallbackChange(checked)
-                  }
-                  aria-label={t(
-                    'Fall back to the other score dimension when missing'
-                  )}
-                  className='mt-0.5'
-                />
-                <Label
-                  htmlFor='pricing-score-fallback'
-                  className='text-muted-foreground text-xs leading-snug font-normal'
-                >
-                  {t('Fall back to the other score dimension when missing')}
-                </Label>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {hasScoreDimensions && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    className='h-8 gap-1.5 px-3 text-xs'
+                  />
+                }
+              >
+                <Gauge className='size-3.5' />
+                <span>{dimensionLabels[props.dimension]}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end' className='w-60'>
+                <DropdownMenuGroup>
+                  {props.scoreDimensions.map((value) => (
+                    <DropdownMenuItem
+                      key={value}
+                      onClick={() =>
+                        props.onDimensionChange(value as ScoreDimension)
+                      }
+                      className='gap-2'
+                    >
+                      <Check
+                        className={cn(
+                          'size-4 shrink-0',
+                          props.dimension === value
+                            ? 'opacity-100'
+                            : 'opacity-0'
+                        )}
+                      />
+                      {dimensionLabels[value]}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+                {supportsFallback && (
+                  <>
+                    <DropdownMenuSeparator />
+                    {/* 菜单内的开关属于排序偏好：点击只切换状态，不关闭菜单。 */}
+                    <div className='flex items-start gap-2 px-1.5 py-1.5'>
+                      <Switch
+                        id='pricing-score-fallback'
+                        size='sm'
+                        checked={props.scoreFallback}
+                        onCheckedChange={(checked) =>
+                          props.onScoreFallbackChange(checked)
+                        }
+                        aria-label={t(
+                          'Fall back to the other score dimension when missing'
+                        )}
+                        className='mt-0.5'
+                      />
+                      <Label
+                        htmlFor='pricing-score-fallback'
+                        className='text-muted-foreground text-xs leading-snug font-normal'
+                      >
+                        {t(
+                          'Fall back to the other score dimension when missing'
+                        )}
+                      </Label>
+                    </div>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger

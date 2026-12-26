@@ -28,6 +28,7 @@ import {
   sortModels,
 } from '../filters'
 import { sortGroups } from '../group-sort'
+import { getScoreDimensionsForKind } from '../scores'
 
 function pricingModel(model: Partial<PricingModel>): PricingModel {
   return {
@@ -64,6 +65,51 @@ describe('sortModels', () => {
     expect(
       sortModels(models, SORT_OPTIONS.SCORE_HIGH).map((m) => m.model_name)
     ).toEqual(['scored', 'unrated-a', 'unrated-b'])
+  })
+
+  it('sorts image Elo by the selected board without borrowing another board', () => {
+    const models = [
+      pricingModel({
+        model_name: 'editing-only',
+        aa_elo_scores: { aa_image_editing: { elo: 1300, ci_95: 15 } },
+      }),
+      pricingModel({
+        model_name: 'image-b',
+        aa_elo_scores: { aa_image_text_to_image: { elo: 1200, ci_95: 12 } },
+      }),
+      pricingModel({
+        model_name: 'image-a',
+        aa_elo_scores: {
+          aa_image_text_to_image: { elo: 1265, ci_95: 13 },
+          aa_image_editing: { elo: 1213, ci_95: 12 },
+        },
+      }),
+      pricingModel({ model_name: 'unscored' }),
+    ]
+    const names = (list: PricingModel[]) => list.map((m) => m.model_name)
+
+    expect(
+      names(
+        sortModels(
+          models,
+          SORT_OPTIONS.SCORE_HIGH,
+          'aa_image_text_to_image',
+          undefined,
+          { allowScoreFallback: false }
+        )
+      )
+    ).toEqual(['image-a', 'image-b', 'editing-only', 'unscored'])
+    expect(
+      names(
+        sortModels(
+          models,
+          SORT_OPTIONS.SCORE_HIGH,
+          'aa_image_editing',
+          undefined,
+          { allowScoreFallback: false }
+        )
+      )
+    ).toEqual(['editing-only', 'image-a', 'image-b', 'unscored'])
   })
 
   describe('score fallback', () => {
@@ -160,6 +206,30 @@ describe('sortModels', () => {
     expect(
       sortModels(models, SORT_OPTIONS.INPUT_PRICE_LOW).map((m) => m.model_name)
     ).toEqual(['c-model', 'a-model', 'b-model'])
+  })
+})
+
+describe('score dimensions by model type', () => {
+  it('keeps each tab on its own compatible score scales', () => {
+    expect(getScoreDimensionsForKind('text')).toEqual([
+      'deepswe',
+      'aa_intelligence',
+    ])
+    expect(getScoreDimensionsForKind('all')).toEqual([
+      'deepswe',
+      'aa_intelligence',
+    ])
+    expect(getScoreDimensionsForKind('image')).toEqual([
+      'aa_image_text_to_image',
+      'aa_image_editing',
+    ])
+    expect(getScoreDimensionsForKind('video')).toEqual([
+      'aa_video_text_to_video',
+      'aa_video_text_to_video_audio',
+      'aa_video_image_to_video',
+      'aa_video_image_to_video_audio',
+    ])
+    expect(getScoreDimensionsForKind('other')).toEqual([])
   })
 })
 

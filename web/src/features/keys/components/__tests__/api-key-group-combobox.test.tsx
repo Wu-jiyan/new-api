@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
+import type { GroupSortMode } from '@/features/pricing/lib/group-sort'
+
 let shouldReduceMotion = false
 const reducedMotionMediaQuery = window.matchMedia('(prefers-reduced-motion)')
 Object.defineProperty(reducedMotionMediaQuery, 'matches', {
@@ -47,6 +49,11 @@ await i18n.use(initReactI18next).init({
     en: {
       translation: {
         Auto: 'Auto',
+        'Auto group chain': 'Auto group chain',
+        'Group name (A-Z)': 'Group name (A-Z)',
+        'Group order': 'Group order',
+        'Group ratio: high to low': 'Group ratio: high to low',
+        'Group ratio: low to high': 'Group ratio: low to high',
         Ratio: 'Ratio',
         'Search...': 'Search...',
         'No group found.': 'No group found.',
@@ -96,6 +103,8 @@ function Harness(props: { initialValue: string }) {
         options={options}
         value={value}
         onValueChange={setValue}
+        groupSort='auto'
+        onGroupSortChange={() => undefined}
       />
       <output data-testid='selected-group'>{value}</output>
     </I18nextProvider>
@@ -111,6 +120,8 @@ function CardHarness(props: { initialValue: string }) {
         options={cardOptions}
         value={value}
         onValueChange={setValue}
+        groupSort='auto'
+        onGroupSortChange={() => undefined}
       />
       <output data-testid='card-selected-group'>{value}</output>
     </I18nextProvider>
@@ -118,7 +129,13 @@ function CardHarness(props: { initialValue: string }) {
 }
 
 function getTrigger(): HTMLButtonElement {
-  return screen.getByRole('combobox')
+  const trigger = document.querySelector<HTMLButtonElement>(
+    'button[role="combobox"]'
+  )
+  if (!trigger) {
+    throw new Error('Expected the group picker trigger')
+  }
+  return trigger
 }
 
 function getCommandItem(label: string): HTMLElement {
@@ -347,6 +364,8 @@ function KindHarness() {
         value={value}
         onValueChange={setValue}
         models={pricingModels}
+        groupSort='auto'
+        onGroupSortChange={() => undefined}
       />
       <output data-testid='kind-selected-group'>{value}</output>
     </I18nextProvider>
@@ -478,5 +497,117 @@ describe('API key group combobox cards', () => {
     expect(within(trigger).getByText('Priority group')).toBeInTheDocument()
     expect(within(trigger).getByText('3x')).toBeInTheDocument()
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+const sortOptions = [
+  {
+    value: 'auto',
+    label: 'auto',
+    desc: 'Global automatic routing',
+    ratio: 'automatic',
+  },
+  { value: 'default', label: 'default', desc: 'Standard tier', ratio: 1 },
+  { value: 'vip', label: 'vip', desc: 'Premium tier', ratio: 3 },
+  { value: 'beta', label: 'beta', desc: 'Budget tier', ratio: 0.5 },
+  { value: 'alpha', label: 'alpha', desc: 'Alpha tier', ratio: 2 },
+]
+
+const sortAutoGroups = ['vip', 'default']
+const sortGroupRatios = { default: 1, vip: 3, beta: 0.5, alpha: 2 }
+
+function SortHarness() {
+  const [value, setValue] = useState('auto')
+  const [groupSort, setGroupSort] = useState<GroupSortMode>('auto')
+
+  return (
+    <I18nextProvider i18n={i18n}>
+      <ApiKeyGroupCombobox
+        options={sortOptions}
+        value={value}
+        onValueChange={setValue}
+        groupSort={groupSort}
+        onGroupSortChange={setGroupSort}
+        autoGroups={sortAutoGroups}
+        groupRatios={sortGroupRatios}
+      />
+      <output data-testid='sort-mode'>{groupSort}</output>
+    </I18nextProvider>
+  )
+}
+
+function getCommandOptionValues(): string[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+  ].map((item) => item.getAttribute('data-value') ?? '')
+}
+
+function ensurePickerOpen(trigger: HTMLButtonElement): void {
+  if (trigger.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(trigger)
+  }
+}
+
+function chooseGroupSort(label: string): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Group order' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: label }))
+}
+
+describe('API key group combobox group ordering', () => {
+  test('puts the global Auto chain first, sorts the rest by name and pins auto first', () => {
+    render(<SortHarness />)
+    fireEvent.click(getTrigger())
+
+    expect(getCommandOptionValues()).toEqual([
+      'auto',
+      'vip',
+      'default',
+      'alpha',
+      'beta',
+    ])
+  })
+
+  test.each([
+    ['Group name (A-Z)', 'name', ['auto', 'alpha', 'beta', 'default', 'vip']],
+    [
+      'Group ratio: low to high',
+      'ratio-asc',
+      ['auto', 'beta', 'default', 'alpha', 'vip'],
+    ],
+    [
+      'Group ratio: high to low',
+      'ratio-desc',
+      ['auto', 'vip', 'alpha', 'default', 'beta'],
+    ],
+  ] as const)(
+    'reorders the options and keeps auto first after choosing %s',
+    (label, mode, expected) => {
+      render(<SortHarness />)
+      fireEvent.click(getTrigger())
+
+      chooseGroupSort(label)
+
+      expect(screen.getByTestId('sort-mode')).toHaveTextContent(mode)
+      ensurePickerOpen(getTrigger())
+      expect(getCommandOptionValues()).toEqual(expected)
+    }
+  )
+
+  test('keeps the active ratio order after search narrows the options', () => {
+    render(<SortHarness />)
+    fireEvent.click(getTrigger())
+    chooseGroupSort('Group ratio: high to low')
+    ensurePickerOpen(getTrigger())
+
+    fireEvent.input(screen.getByPlaceholderText('Search...'), {
+      target: { value: 'tier' },
+    })
+
+    expect(getCommandOptionValues()).toEqual([
+      'vip',
+      'alpha',
+      'default',
+      'beta',
+    ])
   })
 })

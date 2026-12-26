@@ -16,8 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { fireEvent, render, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
+
+import type { GroupSortMode } from '@/features/pricing/lib/group-sort'
 
 const { useState } = await import('react')
 const { createInstance } = await import('i18next')
@@ -33,8 +35,13 @@ await i18n.use(initReactI18next).init({
         '{{count}} / {{max}} groups selected':
           '{{count}} / {{max}} groups selected',
         'Add Auto group': 'Add Auto group',
+        'Auto group chain': 'Auto group chain',
         'Auto group order': 'Auto group order',
         'Drag {{group}} to reorder': 'Drag {{group}} to reorder',
+        'Group name (A-Z)': 'Group name (A-Z)',
+        'Group order': 'Group order',
+        'Group ratio: high to low': 'Group ratio: high to low',
+        'Group ratio: low to high': 'Group ratio: low to high',
         'Inherit global Auto order': 'Inherit global Auto order',
         'Maximum {{max}} groups selected': 'Maximum {{max}} groups selected',
         'Move {{group}} down': 'Move {{group}} down',
@@ -64,11 +71,23 @@ const globalOptions = [
   { value: 'team', label: 'Team', desc: 'Shared access', ratio: 2 },
 ]
 
-function Harness(props: { initialGroups?: string[] }) {
+const globalAutoGroups = globalOptions.map((option) => option.value)
+const globalGroupRatios = { vip: 3, default: 1, team: 2 }
+const candidateAutoGroups = ['vip', 'default', 'team']
+const candidateGroupRatios = {
+  vip: 2,
+  default: 1,
+  team: 3,
+  alpha: 4,
+  beta: 0.5,
+}
+
+function Harness(props: { initialGroups?: string[]; maxCount?: number }) {
   const [groups, setGroups] = useState(
     props.initialGroups ?? ['default', 'vip']
   )
   const [mode, setMode] = useState<'inherit' | 'custom'>('custom')
+  const [groupSort, setGroupSort] = useState<GroupSortMode>('auto')
   return (
     <I18nextProvider i18n={i18n}>
       <AutoGroupOrderEditor
@@ -79,9 +98,15 @@ function Harness(props: { initialGroups?: string[] }) {
           { value: 'default', label: 'default', ratio: 1 },
           { value: 'vip', label: 'vip', ratio: 2 },
           { value: 'team', label: 'team', ratio: 3 },
+          { value: 'alpha', label: 'alpha', ratio: 4 },
+          { value: 'beta', label: 'beta', ratio: 0.5 },
         ]}
         globalOptions={globalOptions}
-        maxCount={2}
+        maxCount={props.maxCount ?? 2}
+        groupSort={groupSort}
+        onGroupSortChange={setGroupSort}
+        autoGroups={candidateAutoGroups}
+        groupRatios={candidateGroupRatios}
         onChange={(value) => {
           setGroups(value.groups)
           setMode(value.mode)
@@ -89,6 +114,7 @@ function Harness(props: { initialGroups?: string[] }) {
       />
       <output data-testid='order'>{groups.join(',')}</output>
       <output data-testid='mode'>{mode}</output>
+      <output data-testid='sort'>{groupSort}</output>
     </I18nextProvider>
   )
 }
@@ -96,6 +122,7 @@ function Harness(props: { initialGroups?: string[] }) {
 function InheritanceHarness(props: { globalOptions?: typeof globalOptions }) {
   const [groups, setGroups] = useState<string[]>([])
   const [mode, setMode] = useState<'inherit' | 'custom'>('inherit')
+  const [groupSort, setGroupSort] = useState<GroupSortMode>('auto')
 
   return (
     <I18nextProvider i18n={i18n}>
@@ -105,6 +132,10 @@ function InheritanceHarness(props: { globalOptions?: typeof globalOptions }) {
         options={[{ value: 'auto', label: 'auto' }, ...globalOptions]}
         globalOptions={props.globalOptions ?? globalOptions}
         maxCount={2}
+        groupSort={groupSort}
+        onGroupSortChange={setGroupSort}
+        autoGroups={globalAutoGroups}
+        groupRatios={globalGroupRatios}
         onChange={(value) => {
           setGroups(value.groups)
           setMode(value.mode)
@@ -112,6 +143,7 @@ function InheritanceHarness(props: { globalOptions?: typeof globalOptions }) {
       />
       <output data-testid='order'>{groups.join(',')}</output>
       <output data-testid='mode'>{mode}</output>
+      <output data-testid='sort'>{groupSort}</output>
     </I18nextProvider>
   )
 }
@@ -119,6 +151,7 @@ function InheritanceHarness(props: { globalOptions?: typeof globalOptions }) {
 function CustomEmptyHarness() {
   const [groups, setGroups] = useState<string[]>([])
   const [mode, setMode] = useState<'inherit' | 'custom'>('custom')
+  const [groupSort, setGroupSort] = useState<GroupSortMode>('auto')
 
   return (
     <I18nextProvider i18n={i18n}>
@@ -128,6 +161,10 @@ function CustomEmptyHarness() {
         options={[{ value: 'auto', label: 'auto' }, ...globalOptions]}
         globalOptions={globalOptions}
         maxCount={2}
+        groupSort={groupSort}
+        onGroupSortChange={setGroupSort}
+        autoGroups={globalAutoGroups}
+        groupRatios={globalGroupRatios}
         onChange={(value) => {
           setGroups(value.groups)
           setMode(value.mode)
@@ -135,6 +172,7 @@ function CustomEmptyHarness() {
       />
       <output data-testid='order'>{groups.join(',')}</output>
       <output data-testid='mode'>{mode}</output>
+      <output data-testid='sort'>{groupSort}</output>
     </I18nextProvider>
   )
 }
@@ -157,7 +195,7 @@ describe('Auto group order editor', () => {
   test('enforces the limit and exposes accessible reorder controls', () => {
     const { container } = render(<Harness />)
 
-    const addButton = within(container).getByRole('combobox')
+    const addButton = within(container).getByRole<HTMLButtonElement>('combobox')
     expect(addButton).toBeDisabled()
     expect(container).toHaveTextContent('2 / 2 groups selected')
     expect(
@@ -183,7 +221,7 @@ describe('Auto group order editor', () => {
     fireEvent.click(findButton(container, 'Remove vip'))
 
     expect(within(container).getByTestId('order')).toHaveTextContent('default')
-    const addButton = within(container).getByRole('combobox')
+    const addButton = within(container).getByRole<HTMLButtonElement>('combobox')
     expect(addButton).toBeEnabled()
 
     fireEvent.click(addButton)
@@ -361,5 +399,84 @@ describe('Auto group order editor', () => {
     expect(container).toHaveTextContent(
       'No valid custom Auto groups remain. Add a group or restore global Auto.'
     )
+  })
+})
+
+function getCommandOptionValues(): string[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+  ].map((item) => item.getAttribute('data-value') ?? '')
+}
+
+function chooseGroupSort(label: string): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Group order' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: label }))
+}
+
+function ensureCandidatePickerOpen(addButton: HTMLButtonElement): void {
+  if (addButton.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(addButton)
+  }
+}
+
+describe('Auto group order editor candidate ordering', () => {
+  test('sorts candidates by the active order without reordering the custom selection', () => {
+    const { container } = render(
+      <Harness initialGroups={['vip', 'alpha']} maxCount={4} />
+    )
+    const addButton = within(container).getByRole<HTMLButtonElement>('combobox')
+
+    fireEvent.click(addButton)
+    expect(getCommandOptionValues()).toEqual(['default', 'team', 'beta'])
+
+    chooseGroupSort('Group name (A-Z)')
+    expect(screen.getByTestId('sort')).toHaveTextContent('name')
+    ensureCandidatePickerOpen(addButton)
+    expect(getCommandOptionValues()).toEqual(['beta', 'default', 'team'])
+    expect(within(container).getByTestId('order')).toHaveTextContent(
+      'vip,alpha'
+    )
+
+    chooseGroupSort('Group ratio: high to low')
+    ensureCandidatePickerOpen(addButton)
+    expect(getCommandOptionValues()).toEqual(['team', 'default', 'beta'])
+    expect(within(container).getByTestId('order')).toHaveTextContent(
+      'vip,alpha'
+    )
+  })
+
+  test('keeps the inherited global chain unchanged when the candidate order changes', () => {
+    const { container } = render(<InheritanceHarness />)
+    const inheritedNames = () =>
+      [
+        ...container.querySelectorAll('[data-slot="global-auto-order-name"]'),
+      ].map((item) => item.textContent)
+    const addButton = within(container).getByRole<HTMLButtonElement>('combobox')
+
+    expect(inheritedNames()).toEqual(['VIP', 'Default', 'Team'])
+    fireEvent.click(addButton)
+    expect(getCommandOptionValues()).toEqual(['vip', 'default', 'team'])
+
+    chooseGroupSort('Group name (A-Z)')
+    ensureCandidatePickerOpen(addButton)
+
+    expect(getCommandOptionValues()).toEqual(['default', 'team', 'vip'])
+    expect(inheritedNames()).toEqual(['VIP', 'Default', 'Team'])
+  })
+
+  test('keeps the candidate ordering after search narrows the list', () => {
+    const { container } = render(
+      <Harness initialGroups={['vip']} maxCount={4} />
+    )
+    const addButton = within(container).getByRole<HTMLButtonElement>('combobox')
+    fireEvent.click(addButton)
+    chooseGroupSort('Group name (A-Z)')
+    ensureCandidatePickerOpen(addButton)
+
+    fireEvent.input(screen.getByPlaceholderText('Search...'), {
+      target: { value: 'e' },
+    })
+
+    expect(getCommandOptionValues()).toEqual(['beta', 'default', 'team'])
   })
 })

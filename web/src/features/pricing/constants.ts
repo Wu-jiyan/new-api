@@ -86,6 +86,12 @@ export function getScoreDimensionLabels(
   return {
     deepswe: t('DeepSWE'),
     aa_intelligence: t('AA Intelligence'),
+    aa_image_text_to_image: t('AA Elo · Text to image'),
+    aa_image_editing: t('AA Elo · Image editing'),
+    aa_video_text_to_video: t('AA Elo · Text to video (silent)'),
+    aa_video_text_to_video_audio: t('AA Elo · Text to video (with audio)'),
+    aa_video_image_to_video: t('AA Elo · Image to video (silent)'),
+    aa_video_image_to_video_audio: t('AA Elo · Image to video (with audio)'),
   }
 }
 

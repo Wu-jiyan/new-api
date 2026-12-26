@@ -36,6 +36,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { GroupSortControl } from '@/features/pricing/components/group-sort-control'
 import { ModelKindTabs } from '@/features/pricing/components/model-kind-tabs'
 import { MODEL_KINDS } from '@/features/pricing/constants'
 import {
@@ -43,6 +44,10 @@ import {
   getGroupVendorsByKind,
   parseModelKind,
 } from '@/features/pricing/lib/filters'
+import {
+  sortGroups,
+  type GroupSortMode,
+} from '@/features/pricing/lib/group-sort'
 import type { PricingModel } from '@/features/pricing/types'
 import { useMediaQuery } from '@/hooks'
 import { getGroupAccent } from '@/lib/group-accent'
@@ -95,6 +100,16 @@ type ApiKeyGroupComboboxProps = {
    * both the groups and their vendor chips to the chosen model kind.
    */
   models?: PricingModel[]
+  /**
+   * Ordering shared with the other group picker in the API key form. The
+   * parent owns it so the main group list and the Auto candidates stay in step.
+   */
+  groupSort: GroupSortMode
+  onGroupSortChange: (value: GroupSortMode) => void
+  /** Global Auto group chain, used to resolve the `auto` ordering */
+  autoGroups?: readonly string[]
+  /** Group ratios, used to resolve the ratio orderings */
+  groupRatios?: Record<string, number>
 }
 
 export function ApiKeyGroupCombobox({
@@ -106,6 +121,10 @@ export function ApiKeyGroupCombobox({
   vendorCollections,
   vendorIcons,
   models,
+  groupSort,
+  onGroupSortChange,
+  autoGroups,
+  groupRatios,
 }: ApiKeyGroupComboboxProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -173,6 +192,26 @@ export function ApiKeyGroupCombobox({
       )
     })
   }, [collections, scopedOptions, searchValue, vendorFilter])
+
+  const orderedOptions = useMemo(() => {
+    const autoOption = filteredOptions.find((option) => option.value === 'auto')
+    const optionsByValue = new Map(
+      filteredOptions.map((option) => [option.value, option])
+    )
+    const orderedGroups = sortGroups(
+      filteredOptions
+        .filter((option) => option.value !== 'auto')
+        .map((option) => option.value),
+      groupSort,
+      { autoGroups, groupRatios }
+    )
+    const ordered = orderedGroups.flatMap((group) => {
+      const option = optionsByValue.get(group)
+      return option ? [option] : []
+    })
+    // Auto is a routing mode, not a group: keep it at the top of every ordering.
+    return autoOption ? [autoOption, ...ordered] : ordered
+  }, [autoGroups, filteredOptions, groupRatios, groupSort])
 
   const handleSelect = (selectedValue: string) => {
     onValueChange(selectedValue)
@@ -260,6 +299,9 @@ export function ApiKeyGroupCombobox({
             value={searchValue}
             onValueChange={setSearchValue}
           />
+          <div className='flex items-center justify-end border-b px-2 py-2'>
+            <GroupSortControl value={groupSort} onChange={onGroupSortChange} />
+          </div>
           <CommandList className='max-h-[360px]'>
             {models && models.length > 0 && (
               <div className='border-b px-2 py-2'>
@@ -288,7 +330,7 @@ export function ApiKeyGroupCombobox({
             )}
             <CommandEmpty>{t('No group found.')}</CommandEmpty>
             <CommandGroup>
-              {filteredOptions.map((option) => {
+              {orderedOptions.map((option) => {
                 const isAutoOption = option.value === 'auto'
                 const accent = getGroupAccent(option.color)
                 const optionVendors = option.vendors ?? []

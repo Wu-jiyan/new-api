@@ -28,8 +28,8 @@ import { cn } from '@/lib/utils'
 
 import { getScoreDimensionLabels } from '../constants'
 import {
-  SCORE_DIMENSIONS,
   scoreForDimension,
+  scoreDimensionsForDisplay,
   tierForDimension,
   type ScoreDimension,
 } from '../lib/scores'
@@ -42,7 +42,8 @@ const AA_SOURCE_URL = 'https://artificialanalysis.ai/'
 const NO_SCORE_MARKER = '—'
 
 /**
- * 模型的全部评分维度，两个维度并排成一行文字。
+ * 当前评分组内的全部维度，并排成一行文字。文本组是 DeepSWE + AA Intelligence，
+ * 图片/视频组是各自的 AA Elo 榜；Elo 没有字母档位，所以不会出现 RatingBadge。
  *
  * 上色只落在分数上：分数按各自维度的档位着色，维度名只用来区分当前维度（正文色）
  * 与其它维度（弱化色）。维度块不可点击——切换维度由模型广场工具栏的维度选择器负责，
@@ -58,10 +59,16 @@ export function ModelScores(props: {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const labels = getScoreDimensionLabels(t)
-  const hasAnyScore = SCORE_DIMENSIONS.some(
+  // 只显示当前维度所属的榜组：Elo 组内不混入 Intelligence/DeepSWE；
+  // 反过来，图片/视频页也不出现文本评分占位。
+  const dimensions = scoreDimensionsForDisplay(props.dimension)
+  const hasAnyScore = dimensions.some(
     (dim) => scoreForDimension(props.model, dim) > 0
   )
   if (!hasAnyScore) return null
+  const hasAASource =
+    Boolean(props.model.aa_source) ||
+    Object.keys(props.model.aa_elo_scores ?? {}).length > 0
 
   return (
     <dl
@@ -70,7 +77,7 @@ export function ModelScores(props: {
         props.className
       )}
     >
-      {SCORE_DIMENSIONS.map((dim) => {
+      {dimensions.map((dim) => {
         const score = scoreForDimension(props.model, dim)
         const tier = tierForDimension(props.model, dim)
         const scored = score > 0
@@ -103,7 +110,7 @@ export function ModelScores(props: {
           </div>
         )
       })}
-      {props.model.aa_source && (
+      {hasAASource && (
         <a
           href={AA_SOURCE_URL}
           target='_blank'

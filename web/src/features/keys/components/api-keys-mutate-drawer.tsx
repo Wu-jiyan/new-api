@@ -63,6 +63,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
+import type { GroupSortMode } from '@/features/pricing/lib/group-sort'
 import { RelatedPolicyLink } from '@/features/system-settings/request-policies/related-policy-link'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
@@ -119,6 +120,7 @@ export function ApiKeysMutateDrawer({
   } = usePricingData(open)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [groupSort, setGroupSort] = useState<GroupSortMode>('auto')
   const [initializedTarget, setInitializedTarget] = useState<string | null>(
     null
   )
@@ -189,6 +191,13 @@ export function ApiKeysMutateDrawer({
       })),
     [groupsData, t]
   )
+  const groupRatios = useMemo(() => {
+    const ratios: Record<string, number> = {}
+    for (const group of groups) {
+      if (typeof group.ratio === 'number') ratios[group.value] = group.ratio
+    }
+    return ratios
+  }, [groups])
   const backendHasAuto = groups.some((g) => g.value === 'auto')
   const availableAutoGroupNames = useMemo(
     () => groups.filter((group) => group.value !== 'auto').map((g) => g.value),
@@ -459,6 +468,10 @@ export function ApiKeysMutateDrawer({
                         }
                         vendorIcons={groupsData?.vendor_icons ?? undefined}
                         models={kindModels}
+                        groupSort={groupSort}
+                        onGroupSortChange={setGroupSort}
+                        autoGroups={globalAutoGroups}
+                        groupRatios={groupRatios}
                       />
                     </FormControl>
                     <FormMessage />
@@ -490,6 +503,10 @@ export function ApiKeysMutateDrawer({
                           }
                           vendorIcons={groupsData?.vendor_icons ?? undefined}
                           models={kindModels}
+                          groupSort={groupSort}
+                          onGroupSortChange={setGroupSort}
+                          autoGroups={globalAutoGroups}
+                          groupRatios={groupRatios}
                           onChange={(value) => {
                             form.setValue('auto_groups_mode', value.mode, {
                               shouldDirty: true,

@@ -53,17 +53,20 @@ type Pricing struct {
 	// OrdinaryPricing reports that requests outside the plugin variants still
 	// pay the model-level price: chat requests to a plugin relaying the model,
 	// or requests to ordinary channels.
-	OrdinaryPricing      bool     `json:"ordinary_pricing,omitempty"`
-	Rating               string   `json:"rating,omitempty"`       // 稀有度档位 N / R / SR / SSR / UR（DeepSWE 维度）
-	RatingScore          float64  `json:"rating_score,omitempty"` // DeepSWE 分数
-	AAIntelligenceScore  float64  `json:"aa_intelligence_score,omitempty"`
-	AAIntelligenceRating string   `json:"aa_intelligence_rating,omitempty"`
-	AASource             string   `json:"aa_source,omitempty"`
-	ContextLength        int      `json:"context_length,omitempty"`
-	MaxInputTokens       int      `json:"max_input_tokens,omitempty"`
-	MaxOutputTokens      int      `json:"max_output_tokens,omitempty"`
-	InputModalities      []string `json:"input_modalities,omitempty"`
-	OutputModalities     []string `json:"output_modalities,omitempty"`
+	OrdinaryPricing      bool    `json:"ordinary_pricing,omitempty"`
+	Rating               string  `json:"rating,omitempty"`       // 稀有度档位 N / R / SR / SSR / UR（DeepSWE 维度）
+	RatingScore          float64 `json:"rating_score,omitempty"` // DeepSWE 分数
+	AAIntelligenceScore  float64 `json:"aa_intelligence_score,omitempty"`
+	AAIntelligenceRating string  `json:"aa_intelligence_rating,omitempty"`
+	AASource             string  `json:"aa_source,omitempty"`
+	// AAEloScores 是 AA 图片/视频榜单的 Elo 分数（维度 -> {elo, ci_95}）；无上榜
+	// 数据的模型是空 map。它独立于 aa_intelligence_score 与 aa_source。
+	AAEloScores      map[string]AAEloScore `json:"aa_elo_scores"`
+	ContextLength    int                   `json:"context_length,omitempty"`
+	MaxInputTokens   int                   `json:"max_input_tokens,omitempty"`
+	MaxOutputTokens  int                   `json:"max_output_tokens,omitempty"`
+	InputModalities  []string              `json:"input_modalities,omitempty"`
+	OutputModalities []string              `json:"output_modalities,omitempty"`
 	// OriginalPrice 是管理员配置的官方标价基准，仅用于展示原价与折扣；
 	// 未配置时为 nil。
 	OriginalPrice *PricingOriginalPrice `json:"original_price,omitempty"`
@@ -486,6 +489,7 @@ func updatePricing() {
 		}
 	}
 	aaGrades := MapScoreToRatingWith(aaScores, RatingPercentilesFor(RatingDimensionAAIntelligence))
+	aaEloSnapshot := GetAAEloSnapshot()
 
 	pricingMap = make([]Pricing, 0)
 	for model, groups := range modelGroupsMap {
@@ -493,6 +497,7 @@ func updatePricing() {
 			ModelName:              model,
 			EnableGroup:            groups.Items(),
 			SupportedEndpointTypes: modelSupportEndpointTypes[model],
+			AAEloScores:            aaEloScoresForModel(model, aaEloSnapshot),
 		}
 
 		// 补充模型元数据（描述、标签、供应商、状态）

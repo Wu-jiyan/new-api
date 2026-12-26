@@ -31,7 +31,9 @@ import {
 } from '@/lib/group-vendor-filter'
 import { cn } from '@/lib/utils'
 
+import type { GroupSortMode } from '../lib/group-sort'
 import type { GroupMeta } from '../types'
+import { GroupSortControl } from './group-sort-control'
 
 type GroupCardStripProps = {
   /** Group names in display order */
@@ -61,6 +63,9 @@ type GroupCardStripProps = {
   selectedGroupName?: string
   /** Cards shown before the expand control; 0 shows every card */
   visibleCount?: number
+  /** Order in which the groups are presented; omitted hides the selector */
+  groupSort?: GroupSortMode
+  onGroupSortChange?: (value: GroupSortMode) => void
 }
 
 /** Price chip of one group: a flat per-request price wins over the ratio. */
@@ -239,14 +244,27 @@ export function GroupCardStrip(props: GroupCardStripProps) {
 
   return (
     <div className='space-y-2'>
-      {vendors.length > 0 && (
-        <GroupVendorFilter
-          vendors={vendors}
-          collections={collections}
-          value={vendorFilter}
-          onChange={handleVendorChange}
-          vendorIcons={props.vendorIcons}
-        />
+      {(vendors.length > 0 || props.onGroupSortChange) && (
+        <div className='flex flex-wrap items-center gap-2'>
+          {vendors.length > 0 && (
+            <GroupVendorFilter
+              vendors={vendors}
+              collections={collections}
+              value={vendorFilter}
+              onChange={handleVendorChange}
+              vendorIcons={props.vendorIcons}
+              className='min-w-0 flex-1'
+            />
+          )}
+          {props.groupSort && props.onGroupSortChange && (
+            <div className='ml-auto shrink-0'>
+              <GroupSortControl
+                value={props.groupSort}
+                onChange={props.onGroupSortChange}
+              />
+            </div>
+          )}
+        </div>
       )}
       {/* Two columns on phones, content-sized flow from sm up. The actions sit
           in the same grid as the cards on phones so no row is half empty. */}

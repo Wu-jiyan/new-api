@@ -28,6 +28,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { ModelKindTabs } from '../components/model-kind-tabs'
 import {
   PricingSidebar,
   type FilterCollapseConfig,
@@ -50,6 +51,7 @@ function toolbarProps(): PricingToolbarProps {
     totalCount: 2,
     sortBy: 'name',
     dimension: 'deepswe',
+    scoreDimensions: ['deepswe', 'aa_intelligence'],
     onDimensionChange: vi.fn(),
     scoreFallback: true,
     onScoreFallbackChange: vi.fn(),
@@ -100,6 +102,7 @@ function PricingControlsWithDefaults(props: { defaults: PricingDefaults }) {
       sortBy={filters.sortBy}
       onSortChange={filters.setSortBy}
       dimension={filters.scoreDimension}
+      scoreDimensions={filters.scoreDimensions}
       onDimensionChange={filters.setScoreDimension}
     />
   )
@@ -882,6 +885,7 @@ function PricingScoreFallbackOrder(props: { models: PricingModel[] }) {
         sortBy={filters.sortBy}
         onSortChange={filters.setSortBy}
         dimension={filters.scoreDimension}
+        scoreDimensions={filters.scoreDimensions}
         onDimensionChange={filters.setScoreDimension}
         scoreFallback={filters.scoreFallback}
         onScoreFallbackChange={filters.setScoreFallback}
@@ -1001,6 +1005,233 @@ describe('score fallback switch', () => {
       'alpha-aa',
       'beta-unscored',
       'zeta-deepswe',
+    ])
+  })
+})
+
+/** Renders the real kind tabs + filter state + toolbar, plus the visible model names. */
+function PricingKindScoreControls(props: { models: PricingModel[] }) {
+  const filters = useFilters(props.models, { dimension: 'aa_intelligence' })
+
+  return (
+    <div>
+      <ModelKindTabs
+        value={filters.kindFilter}
+        onChange={filters.setKindFilter}
+      />
+      <PricingToolbar
+        {...toolbarProps()}
+        filteredCount={filters.filteredModels.length}
+        scoreDimensions={filters.scoreDimensions}
+        dimension={filters.scoreDimension}
+        onDimensionChange={filters.setScoreDimension}
+        sortBy={filters.sortBy}
+        onSortChange={filters.setSortBy}
+      />
+      <ul aria-label='Visible models'>
+        {filters.filteredModels.map((model) => (
+          <li key={model.model_name}>{model.model_name}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+async function renderKindScoreControls(
+  models: PricingModel[],
+  entry = '/pricing/'
+) {
+  const root = createRootRoute()
+  const pricing = createRoute({
+    getParentRoute: () => root,
+    path: '/pricing/',
+    component: () => <PricingKindScoreControls models={models} />,
+    validateSearch: (search: Record<string, unknown>) => search,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([pricing]),
+    history: createMemoryHistory({ initialEntries: [entry] }),
+  })
+  render(<RouterProvider router={router} />)
+  await screen.findByRole('list', { name: 'Visible models' })
+}
+
+const kindScoreCatalog: PricingModel[] = [
+  {
+    ...variantModel(1, 'text-high'),
+    tags: '文本',
+    aa_intelligence_score: 70,
+  },
+  {
+    ...variantModel(2, 'text-low'),
+    tags: '文本',
+    aa_intelligence_score: 30,
+  },
+  {
+    ...variantModel(3, 'image-high'),
+    tags: '图片',
+    aa_elo_scores: {
+      aa_image_text_to_image: { elo: 1265, ci_95: 13 },
+      aa_image_editing: { elo: 1130, ci_95: 12 },
+    },
+  },
+  {
+    ...variantModel(4, 'image-low'),
+    tags: '图片',
+    aa_elo_scores: {
+      aa_image_text_to_image: { elo: 1200, ci_95: 12 },
+      aa_image_editing: { elo: 1300, ci_95: 13 },
+    },
+  },
+  {
+    ...variantModel(5, 'image-edit-only'),
+    tags: '图片',
+    aa_elo_scores: { aa_image_editing: { elo: 1250, ci_95: 14 } },
+  },
+  {
+    ...variantModel(6, 'video-main'),
+    tags: '视频',
+    aa_elo_scores: {
+      aa_video_text_to_video: { elo: 1195, ci_95: 16 },
+      aa_video_text_to_video_audio: { elo: 1197, ci_95: 14 },
+      aa_video_image_to_video: { elo: 1185, ci_95: 16 },
+      aa_video_image_to_video_audio: { elo: 1184, ci_95: 15 },
+    },
+  },
+  { ...variantModel(7, 'other-model'), tags: '工具' },
+]
+
+describe('score dimensions by model type in the square', () => {
+  const visibleModels = () =>
+    within(screen.getByRole('list', { name: 'Visible models' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+
+  it('keeps the All tab on text dimensions and never offers Elo there', async () => {
+    const user = userEvent.setup()
+    await renderKindScoreControls(kindScoreCatalog)
+
+    await user.click(screen.getByRole('button', { name: 'AA Intelligence' }))
+    const menu = await screen.findByRole('menu')
+    expect(
+      within(menu).getByRole('menuitem', { name: 'DeepSWE' })
+    ).toBeVisible()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'AA Intelligence' })
+    ).toBeVisible()
+    expect(within(menu).queryByRole('menuitem', { name: /AA Elo/ })).toBeNull()
+  })
+
+  it('shows only the two image Elo boards and does not borrow another board for missing models', async () => {
+    const user = userEvent.setup()
+    await renderKindScoreControls(
+      kindScoreCatalog,
+      '/pricing/?kind=image&sort=score-high'
+    )
+
+    expect(
+      screen.getByRole('button', { name: 'AA Elo · Text to image' })
+    ).toBeVisible()
+    expect(visibleModels()).toEqual([
+      'image-high',
+      'image-low',
+      'image-edit-only',
+    ])
+
+    await user.click(
+      screen.getByRole('button', { name: 'AA Elo · Text to image' })
+    )
+    const menu = await screen.findByRole('menu')
+    expect(
+      within(menu).getByRole('menuitem', { name: 'AA Elo · Image editing' })
+    ).toBeVisible()
+    expect(within(menu).queryByRole('menuitem', { name: 'DeepSWE' })).toBeNull()
+    expect(
+      within(menu).queryByRole('menuitem', { name: 'AA Intelligence' })
+    ).toBeNull()
+  })
+
+  it('shows only the four video Elo boards on the video tab', async () => {
+    const user = userEvent.setup()
+    await renderKindScoreControls(kindScoreCatalog, '/pricing/?kind=video')
+
+    await user.click(
+      screen.getByRole('button', { name: 'AA Elo · Text to video (silent)' })
+    )
+    const menu = await screen.findByRole('menu')
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual([
+      'AA Elo · Text to video (silent)',
+      'AA Elo · Text to video (with audio)',
+      'AA Elo · Image to video (silent)',
+      'AA Elo · Image to video (with audio)',
+    ])
+    expect(visibleModels()).toEqual(['video-main'])
+  })
+
+  it('hides score controls on the Other tab and ignores a stale Elo sort', async () => {
+    const user = userEvent.setup()
+    await renderKindScoreControls(
+      kindScoreCatalog,
+      '/pricing/?kind=other&sort=score-high'
+    )
+
+    expect(screen.getByRole('button', { name: 'Recommended' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'AA Intelligence' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Recommended' }))
+    const menu = await screen.findByRole('menu')
+    expect(
+      within(menu).queryByRole('menuitem', { name: 'Score: High to Low' })
+    ).toBeNull()
+    expect(visibleModels()).toEqual(['other-model'])
+  })
+
+  it('returns to the text score dimension when an image Elo choice is no longer valid on All', async () => {
+    const user = userEvent.setup()
+    await renderKindScoreControls(
+      kindScoreCatalog,
+      '/pricing/?kind=image&dimension=aa_image_editing'
+    )
+
+    expect(
+      screen.getByRole('button', { name: 'AA Elo · Image editing' })
+    ).toBeVisible()
+    await user.click(screen.getByRole('tab', { name: 'All' }))
+    expect(
+      screen.getByRole('button', { name: 'AA Intelligence' })
+    ).toBeVisible()
+  })
+
+  it('does not let a text grade filter empty the image tab', async () => {
+    await renderKindScoreControls(
+      kindScoreCatalog,
+      '/pricing/?kind=image&rating=EX&sort=score-high'
+    )
+
+    expect(visibleModels()).toEqual([
+      'image-high',
+      'image-low',
+      'image-edit-only',
+    ])
+  })
+
+  it('does not interleave image or video models into an AA Intelligence ranking on All', async () => {
+    await renderKindScoreControls(
+      kindScoreCatalog,
+      '/pricing/?sort=score-high&dimension=aa_intelligence'
+    )
+
+    expect(visibleModels()).toEqual([
+      'text-high',
+      'text-low',
+      'image-edit-only',
+      'image-high',
+      'image-low',
+      'other-model',
+      'video-main',
     ])
   })
 })

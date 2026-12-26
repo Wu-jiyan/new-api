@@ -32,6 +32,7 @@ function toolbarProps(): PricingToolbarProps {
     totalCount: 1,
     sortBy: 'name',
     dimension: 'deepswe',
+    scoreDimensions: ['deepswe', 'aa_intelligence'],
     onDimensionChange: vi.fn(),
     scoreFallback: true,
     onScoreFallbackChange: vi.fn(),

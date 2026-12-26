@@ -285,7 +285,7 @@ export function SettingsTab(props: { aa: AASyncStatus; onReload: () => void }) {
         </div>
         <p className='text-muted-foreground mt-1 text-xs'>
           {t(
-            'Required to sync the AA Intelligence, Coding and Agentic dimensions. Stored on the server only and never returned to the browser. The free tier allows 100 requests per 24-hour window, and one daily sync uses about two.'
+            'Syncs AA Intelligence and the image/video Arena Elo boards. Stored on the server only and never returned to the browser. The free tier allows 100 requests per 24 hours; a full sync uses 5 language pages and 6 media boards.'
           )}
         </p>
         <div className='mt-3 flex flex-wrap items-end gap-2'>

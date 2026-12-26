@@ -162,6 +162,66 @@ describe('model score row', () => {
     // 分数行是纯文本，没有任何可点击元素
     expect(within(scoreRow).queryAllByRole('button')).toHaveLength(0)
   })
+
+  it('shows image Elo boards without mixing in text scores or a letter grade', () => {
+    render(
+      <ModelScores
+        model={scoredModel({
+          model_name: 'gpt-image-2.6-sunburst',
+          aa_source: '',
+          aa_elo_scores: {
+            aa_image_text_to_image: { elo: 1265, ci_95: 13 },
+            aa_image_editing: { elo: 1213, ci_95: 12 },
+          },
+        })}
+        dimension='aa_image_text_to_image'
+        showBadge
+      />
+    )
+
+    expect(dimension('AA Elo · Text to image').score).toHaveTextContent('1,265')
+    expect(dimension('AA Elo · Image editing').score).toHaveTextContent('1,213')
+    expect(screen.queryByText('DeepSWE')).toBeNull()
+    expect(screen.queryByText('AA Intelligence')).toBeNull()
+    // Elo 没有字母档位；即便调用方要求显示 badge 也不应出现。
+    expect(screen.queryByText('A')).toBeNull()
+    expect(screen.queryByText('C')).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'Artificial Analysis' })
+    ).toBeVisible()
+  })
+
+  it('shows all four video Elo boards without falling back to text scores', () => {
+    render(
+      <ModelScores
+        model={scoredModel({
+          aa_source: '',
+          aa_elo_scores: {
+            aa_video_text_to_video: { elo: 1195, ci_95: 16 },
+            aa_video_text_to_video_audio: { elo: 1197, ci_95: 14 },
+            aa_video_image_to_video: { elo: 1185, ci_95: 16 },
+            aa_video_image_to_video_audio: { elo: 1184, ci_95: 15 },
+          },
+        })}
+        dimension='aa_video_image_to_video'
+      />
+    )
+
+    expect(
+      dimension('AA Elo · Text to video (silent)').score
+    ).toHaveTextContent('1,195')
+    expect(
+      dimension('AA Elo · Text to video (with audio)').score
+    ).toHaveTextContent('1,197')
+    expect(
+      dimension('AA Elo · Image to video (silent)').score
+    ).toHaveTextContent('1,185')
+    expect(
+      dimension('AA Elo · Image to video (with audio)').score
+    ).toHaveTextContent('1,184')
+    expect(screen.queryByText('DeepSWE')).toBeNull()
+    expect(screen.queryByText('AA Intelligence')).toBeNull()
+  })
 })
 
 describe('model detail header', () => {

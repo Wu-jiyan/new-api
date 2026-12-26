@@ -311,6 +311,8 @@ const (
 	OptionKeyModelRatingThresholds = "ModelRatingThresholds"
 	// OptionKeyAAApiKey 保存 Artificial Analysis API Key，为空时跳过 AA 同步。
 	OptionKeyAAApiKey = "ArtificialAnalysisApiKey"
+	// OptionKeyAAEloScores 保存 Artificial Analysis 图片/视频 Elo 快照（JSON）。
+	OptionKeyAAEloScores = "AAEloScores"
 	// OptionKeyModelSquareDefaults 保存模型广场的默认排序与默认评分维度。
 	OptionKeyModelSquareDefaults = "ModelSquareDefaults"
 	// OptionKeyModelSquareFilter 保存模型广场筛选侧栏的折叠显示配置。

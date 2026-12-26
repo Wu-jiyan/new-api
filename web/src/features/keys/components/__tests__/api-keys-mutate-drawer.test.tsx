@@ -85,6 +85,7 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
               auto: { desc: 'Automatic routing', ratio: 'auto' },
               default: { desc: 'Standard access', ratio: 1 },
               vip: { desc: 'Priority access', ratio: 2 },
+              team: { desc: 'Team access', ratio: 3 },
             },
           },
         }
@@ -134,6 +135,7 @@ async function renderCreateDrawer(): Promise<void> {
         auto: { desc: 'Automatic routing', ratio: 'auto' },
         default: { desc: 'Standard access', ratio: 1 },
         vip: { desc: 'Priority access', ratio: 2 },
+        team: { desc: 'Team access', ratio: 3 },
       },
     },
     { updatedAt: freshAt }
@@ -229,6 +231,34 @@ function commandItemTexts(): string[] {
   return [
     ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
   ].map((item) => item.textContent ?? '')
+}
+
+function commandOptionValues(): string[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+  ].map((item) => item.getAttribute('data-value') ?? '')
+}
+
+function inheritedAutoGroupNames(): Array<string | null> {
+  return [
+    ...document.querySelectorAll('[data-slot="global-auto-order-name"]'),
+  ].map((item) => item.textContent)
+}
+
+function getAutoGroupsCombobox(): HTMLButtonElement {
+  const autoOrderControl = getControlByLabel('Auto group order')
+  const trigger = autoOrderControl.querySelector<HTMLButtonElement>(
+    'button[role="combobox"]'
+  )
+  if (!trigger) {
+    throw new Error('Expected Auto group order combobox')
+  }
+  return trigger
+}
+
+function chooseGroupSort(label: string): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Group order' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: label }))
 }
 
 afterEach(() => {
@@ -374,6 +404,57 @@ describe('API keys mutate drawer Auto group integration', () => {
     expect(
       commandItemTexts().some((text) => text.includes('Automatic routing'))
     ).toBe(true)
+  })
+
+  test('orders both pickers by the global Auto chain by default without reordering the inherited chain', async () => {
+    installApiFixtures([])
+    await renderCreateDrawer()
+
+    const groupTrigger = getControlByLabel('Group')
+    fireEvent.click(groupTrigger)
+    expect(commandOptionValues()).toEqual(['auto', 'vip', 'default', 'team'])
+    expect(inheritedAutoGroupNames()).toEqual(['vip', 'default'])
+    fireEvent.click(groupTrigger)
+
+    const addTrigger = getAutoGroupsCombobox()
+    fireEvent.click(addTrigger)
+    expect(commandOptionValues()).toEqual(['vip', 'default', 'team'])
+    expect(inheritedAutoGroupNames()).toEqual(['vip', 'default'])
+  })
+
+  test('shares one ordering between the main and Auto candidate pickers while leaving the inherited chain alone', async () => {
+    installApiFixtures([])
+    await renderCreateDrawer()
+
+    const addTrigger = getAutoGroupsCombobox()
+    fireEvent.click(addTrigger)
+    chooseGroupSort('Group ratio: high to low')
+
+    expect(
+      screen.getByRole('button', { name: 'Group order' })
+    ).toHaveTextContent('Group ratio: high to low')
+    expect(commandOptionValues()).toEqual(['team', 'vip', 'default'])
+    expect(inheritedAutoGroupNames()).toEqual(['vip', 'default'])
+    fireEvent.click(addTrigger)
+
+    const groupTrigger = getControlByLabel('Group')
+    fireEvent.click(groupTrigger)
+    expect(
+      screen.getByRole('button', { name: 'Group order' })
+    ).toHaveTextContent('Group ratio: high to low')
+    expect(commandOptionValues()).toEqual(['auto', 'team', 'vip', 'default'])
+
+    chooseGroupSort('Group name (A-Z)')
+    expect(commandOptionValues()).toEqual(['auto', 'default', 'team', 'vip'])
+    expect(inheritedAutoGroupNames()).toEqual(['vip', 'default'])
+    fireEvent.click(groupTrigger)
+
+    fireEvent.click(addTrigger)
+    expect(
+      screen.getByRole('button', { name: 'Group order' })
+    ).toHaveTextContent('Group name (A-Z)')
+    expect(commandOptionValues()).toEqual(['default', 'team', 'vip'])
+    expect(inheritedAutoGroupNames()).toEqual(['vip', 'default'])
   })
 })
 
