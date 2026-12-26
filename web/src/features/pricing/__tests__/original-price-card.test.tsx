@@ -199,4 +199,80 @@ describe('model card original price', () => {
       screen.getByText(/Official price.*Duration: \$0\.8 \/ s/)
     ).toBeVisible()
   })
+
+  it('shows the official price without a discount badge when a fixed price is not discounted', () => {
+    const { container } = render(
+      <ModelCard
+        model={pricingModel({
+          // Paid 2 / 6 USD exceeds the official 1.5 / 5 USD per 1M tokens.
+          original_price: { currency: 'USD', input: 1.5, output: 5 },
+        })}
+        onClick={vi.fn()}
+        originalPrice={originalPriceContext()}
+      />
+    )
+
+    expect(screen.getByText(/Official price/)).toBeVisible()
+    expect(screen.getByText(/\$1\.5 \/ \$5 \/ 1M/)).toBeVisible()
+    expect(screen.queryByText(/% off/)).not.toBeInTheDocument()
+    expect(container.textContent).not.toContain('NaN')
+  })
+
+  it('shows the official price without a discount badge when paid equals it', () => {
+    const { container } = render(
+      <ModelCard
+        model={pricingModel({
+          original_price: { currency: 'USD', input: 2, output: 6 },
+        })}
+        onClick={vi.fn()}
+        originalPrice={originalPriceContext()}
+      />
+    )
+
+    expect(screen.getByText(/Official price/)).toBeVisible()
+    expect(screen.getByText(/\$2 \/ \$6 \/ 1M/)).toBeVisible()
+    expect(screen.queryByText(/% off/)).not.toBeInTheDocument()
+    expect(container.textContent).not.toContain('NaN')
+  })
+
+  it('shows an undiscounted expression official price without a discount badge', () => {
+    const { container } = render(
+      <ModelCard
+        model={pricingModel({
+          model_ratio: 0,
+          completion_ratio: 0,
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("base", fixed(4.25))',
+          original_price: {
+            currency: 'USD',
+            expr: 'tier("base", fixed(3.02))',
+          },
+        })}
+        onClick={vi.fn()}
+        originalPrice={originalPriceContext()}
+      />
+    )
+
+    // Paid 4.25 exceeds the official 3.02, so no discount is claimed.
+    expect(screen.getByText(/Official price/)).toBeVisible()
+    expect(screen.getByText(/\$3\.02 \/ request/)).toBeVisible()
+    expect(screen.queryByText(/% off/)).not.toBeInTheDocument()
+    expect(container.textContent).not.toContain('NaN')
+  })
+
+  it('renders no official price when the configured expression cannot be parsed', () => {
+    const { container } = render(
+      <ModelCard
+        model={pricingModel({
+          original_price: { currency: 'USD', expr: 'not a tier(' },
+        })}
+        onClick={vi.fn()}
+        originalPrice={originalPriceContext()}
+      />
+    )
+
+    expect(screen.queryByText(/Official price/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/% off/)).not.toBeInTheDocument()
+    expect(container.textContent).not.toContain('NaN')
+  })
 })

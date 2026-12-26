@@ -91,7 +91,8 @@ export interface ModelCardProps {
   dimension?: ScoreDimension
   /**
    * Original-price scope. Present only when the visitor asked for it and the
-   * site enabled the feature; undefined renders no badge at all.
+   * site enabled the feature; undefined renders no official price information
+   * at all.
    */
   originalPrice?: OriginalPriceContext
 }
@@ -522,14 +523,16 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           <div className='grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-x-3 gap-y-2'>
             {priceSummary}
           </div>
-          {originalDiscount && props.originalPrice && (
-            <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1'>
-              <OriginalPriceBadge discount={originalDiscount} />
+          {props.originalPrice && (
+            <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 empty:hidden'>
+              {originalDiscount && (
+                <OriginalPriceBadge discount={originalDiscount} />
+              )}
               <OriginalPriceSummary
                 model={props.model}
                 context={props.originalPrice}
                 tokenUnitLabel={tokenUnitLabel}
-                level={originalDiscount.offPeak ? 'off_peak' : 'standard'}
+                level={originalDiscount?.offPeak ? 'off_peak' : 'standard'}
               />
             </div>
           )}

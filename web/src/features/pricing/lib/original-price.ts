@@ -988,7 +988,9 @@ export function discountPercentOff(ratio: number): number {
  */
 export function discountLabelValue(ratio: number, language: string): number {
   if (language.toLowerCase().startsWith('zh')) {
-    return Math.round(ratio * 100) / 10
+    // 折 is printed to one decimal, so a tiny real discount must not round to
+    // a misleading "0折"; keep it at the smallest value the label can quote.
+    return Math.max(0.1, Math.round(ratio * 100) / 10)
   }
   return discountPercentOff(ratio)
 }

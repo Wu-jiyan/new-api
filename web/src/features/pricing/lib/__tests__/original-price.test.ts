@@ -320,10 +320,14 @@ describe('discountPercentOff', () => {
 describe('discountLabelValue', () => {
   it.each([
     { language: 'zh', ratio: 0.8, expected: 8 },
+    { language: 'zh', ratio: 0.004, expected: 0.1 },
     { language: 'zh-CN', ratio: 0.8, expected: 8 },
+    { language: 'zh-CN', ratio: 0, expected: 0.1 },
     { language: 'zh-TW', ratio: 0.73, expected: 7.3 },
+    { language: 'zh-TW', ratio: 0.004, expected: 0.1 },
     { language: 'zh-Hant-TW', ratio: 0.73, expected: 7.3 },
     { language: 'en', ratio: 0.8, expected: 20 },
+    { language: 'en', ratio: 0.004, expected: 99.6 },
     { language: 'ja', ratio: 0.73, expected: 27 },
     { language: 'vi', ratio: 0.5, expected: 50 },
   ])(
