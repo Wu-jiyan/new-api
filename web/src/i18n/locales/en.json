@@ -8089,6 +8089,8 @@
     "Off-peak input price": "Off-peak input price",
     "Off-peak output price": "Off-peak output price",
     "Official price": "Official price",
+    "Official price expression": "Official price expression",
+    "Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u(\"seconds\"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.": "Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u(\"seconds\"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.",
     "Official price & exchange rate": "Official price & exchange rate",
     "Official price currency": "Official price currency",
     "Only models that can appear in the model square are listed here: a model needs an enabled channel providing it and must not be disabled in metadata. Add or enable a channel first, then it shows up here.": "Only models that can appear in the model square are listed here: a model needs an enabled channel providing it and must not be disabled in metadata. Add or enable a channel first, then it shows up here.",

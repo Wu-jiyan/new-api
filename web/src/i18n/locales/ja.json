@@ -8089,6 +8089,8 @@
     "Off-peak input price": "オフピーク入力価格",
     "Off-peak output price": "オフピーク出力価格",
     "Official price": "定価",
+    "Official price expression": "公式価格の式",
+    "Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u(\"seconds\"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.": "任意。モデル料金と同じ請求式エンジンを使用し、金額は公式価格の通貨で指定します。段階料金、リクエストパラメータ、u(\"seconds\") などのタスク使用量単位に対応します。設定すると下の固定公式価格フィールドより優先され、固定フィールドはフォールバックとして保持されます。",
     "Official price & exchange rate": "定価と為替レート",
     "Official price currency": "定価の通貨",
     "Only models that can appear in the model square are listed here: a model needs an enabled channel providing it and must not be disabled in metadata. Add or enable a channel first, then it shows up here.": "ここにはモデル広場に表示できるモデルのみ表示されます。モデルには有効なチャネルが必要で、メタデータで無効化されていない必要があります。先にチャネルを追加または有効にすると、ここに表示されます。",

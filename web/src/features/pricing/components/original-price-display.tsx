@@ -24,13 +24,22 @@ import { formatLocalCurrencyAmount } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 
 import {
+  convertOriginalPriceAmount,
   discountLabelValue,
   discountPercentOff,
+  getActiveOfficialPriceTier,
+  getModelBillingUsageSchema,
   getOriginalPriceAmounts,
   type ModelDiscount,
   type OriginalPriceContext,
   type OriginalPriceLevel,
 } from '../lib/original-price'
+import {
+  getOfficialPriceExpressionTiers,
+  OFFICIAL_PRICE_TOKEN_FIELDS,
+  officialUsageUnitLabelKey,
+} from '../lib/original-price-expr'
+import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
 import type { OriginalPriceCurrency, PricingModel } from '../types'
 
 // Depth buckets. They are a display convention for how loud the chip looks, not
@@ -102,8 +111,102 @@ export function OriginalPriceSummary(props: {
   level?: OriginalPriceLevel
   className?: string
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const level = props.level ?? 'standard'
+  const original = props.model.original_price
+  if (original?.expr?.trim()) {
+    const schema = getModelBillingUsageSchema(props.model)
+    const tiers = getOfficialPriceExpressionTiers(original.expr, schema)
+    const tier = getActiveOfficialPriceTier(props.model, tiers)
+    if (!tier) return null
+    const language = i18n.resolvedLanguage || i18n.language
+    const tierLabel =
+      tiers.length > 1
+        ? ` · ${t('{{count}} tiers', { count: tiers.length })}`
+        : ''
+    const label = `${t('Official price')}${tierLabel}`
+    const className = cn(
+      'text-muted-foreground min-w-0 text-xs break-words',
+      props.className
+    )
+
+    if (tier.kind === 'task') {
+      const parts: string[] = []
+      for (const [field, amount] of Object.entries(tier.usagePrices ?? {})) {
+        const display = convertOriginalPriceAmount(
+          amount,
+          original,
+          props.context
+        )
+        const unit = tier.usageUnits?.[field]
+        if (display === null || !unit) continue
+        const unitLabel = taskUsageUnitLabel(
+          schema?.[field],
+          language,
+          t(officialUsageUnitLabelKey(unit))
+        )
+        const fieldLabel = taskPriceLabel(
+          schema?.[field]?.description,
+          field,
+          language
+        )
+        parts.push(
+          `${fieldLabel}: ${formatLocalCurrencyAmount(display, AMOUNT_FORMAT)} / ${unitLabel}`
+        )
+      }
+      if (parts.length === 0) return null
+      const constant = tier.constant
+        ? convertOriginalPriceAmount(tier.constant, original, props.context)
+        : null
+      return (
+        <span className={className}>
+          {label} {parts.join(' · ')}
+          {constant !== null &&
+            ` + ${formatLocalCurrencyAmount(constant, AMOUNT_FORMAT)}`}
+        </span>
+      )
+    }
+
+    if (tier.kind === 'request') {
+      if (tier.requestPrice === undefined) return null
+      const display = convertOriginalPriceAmount(
+        tier.requestPrice,
+        original,
+        props.context
+      )
+      if (display === null) return null
+      return (
+        <span className={className}>
+          {label} {formatLocalCurrencyAmount(display, AMOUNT_FORMAT)}
+          {` / ${tier.imageCount ? t('image') : t('request')}`}
+        </span>
+      )
+    }
+
+    const tokenDivisor = props.tokenUnitLabel === '1K' ? 1000 : 1
+    const values: string[] = []
+    for (const field of OFFICIAL_PRICE_TOKEN_FIELDS) {
+      const amount = tier.tokenPrices?.[field]
+      if (amount === undefined) continue
+      const display = convertOriginalPriceAmount(
+        amount,
+        original,
+        props.context
+      )
+      if (display === null) return null
+      values.push(
+        formatLocalCurrencyAmount(display / tokenDivisor, AMOUNT_FORMAT)
+      )
+    }
+    if (values.length === 0) return null
+    return (
+      <span className={className}>
+        {label} {values.join(' / ')}
+        {` / ${props.tokenUnitLabel}`}
+      </span>
+    )
+  }
+
   const amounts = getOriginalPriceAmounts(
     props.model.original_price,
     props.context,

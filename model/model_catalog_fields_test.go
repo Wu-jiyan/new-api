@@ -165,6 +165,56 @@ func TestValidateOriginalPrice(t *testing.T) {
 				OriginalPriceInputOffPeak: 1, OriginalPriceOutputOffPeak: 4,
 			},
 		},
+		{
+			name: "fixed expression is accepted",
+			model: Model{
+				OriginalPriceCurrency: "USD",
+				OriginalPriceExpr:     `tier("base", fixed(0.04))`,
+			},
+		},
+		{
+			name: "multi-tier expression is accepted",
+			model: Model{
+				OriginalPriceCurrency: "CNY",
+				OriginalPriceExpr:     `param("quality") == "HD" ? tier("HD", fixed(0.8)) : tier("standard", fixed(0.4))`,
+			},
+		},
+		{
+			name: "task usage per-second expression is accepted",
+			model: Model{
+				OriginalPriceCurrency: "USD",
+				OriginalPriceExpr:     `tier("base", u("seconds") * 0.4)`,
+			},
+		},
+		{
+			name:    "expression without currency is rejected",
+			model:   Model{OriginalPriceExpr: `tier("base", fixed(0.1))`},
+			wantErr: "original price currency is required",
+		},
+		{
+			name: "invalid expression is rejected",
+			model: Model{
+				OriginalPriceCurrency: "USD",
+				OriginalPriceExpr:     `tier("base", fixed(`,
+			},
+			wantErr: "original_price_expr",
+		},
+		{
+			name: "negative expression result is rejected",
+			model: Model{
+				OriginalPriceCurrency: "USD",
+				OriginalPriceExpr:     `tier("base", p * -1)`,
+			},
+			wantErr: "original_price_expr",
+		},
+		{
+			name: "mixed task usage and chat quantities are rejected",
+			model: Model{
+				OriginalPriceCurrency: "USD",
+				OriginalPriceExpr:     `tier("base", u("seconds") * 0.4 + p * 1)`,
+			},
+			wantErr: "cannot mix task usage facts",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,6 +253,7 @@ func TestOriginalPricePersistsThroughUpdate(t *testing.T) {
 		OriginalPriceOutput:        32,
 		OriginalPriceCache:         1.2,
 		OriginalPriceCacheWrite:    15,
+		OriginalPriceExpr:          `tier("base", p * 2 + c * 8)`,
 		OriginalPriceInputOffPeak:  1,
 		OriginalPriceOutputOffPeak: 4,
 	}
@@ -215,6 +266,7 @@ func TestOriginalPricePersistsThroughUpdate(t *testing.T) {
 	assert.InDelta(t, 32.0, reloaded.OriginalPriceOutput, 1e-9)
 	assert.InDelta(t, 1.2, reloaded.OriginalPriceCache, 1e-9)
 	assert.InDelta(t, 15.0, reloaded.OriginalPriceCacheWrite, 1e-9)
+	assert.Equal(t, `tier("base", p * 2 + c * 8)`, reloaded.OriginalPriceExpr)
 	// 分时价同样要走 Select 白名单，否则峰谷档会静默丢掉。
 	assert.InDelta(t, 1.0, reloaded.OriginalPriceInputOffPeak, 1e-9)
 	assert.InDelta(t, 4.0, reloaded.OriginalPriceOutputOffPeak, 1e-9)
@@ -225,9 +277,20 @@ func TestOriginalPricePersistsThroughUpdate(t *testing.T) {
 	require.NotNil(t, original)
 	assert.Equal(t, "CNY", original.Currency)
 	assert.InDelta(t, 12.0, original.Input, 1e-9)
+	assert.Equal(t, `tier("base", p * 2 + c * 8)`, original.Expr)
 	require.NotNil(t, original.OffPeak)
 	assert.InDelta(t, 1.0, original.OffPeak.Input, 1e-9)
 	assert.InDelta(t, 4.0, original.OffPeak.Output, 1e-9)
+
+	// 只配置表达式（旧固定字段全为 0）也必须出现在定价接口上。
+	exprOnly := buildPricingOriginalPrice(&Model{
+		OriginalPriceCurrency: "USD",
+		OriginalPriceExpr:     `tier("base", fixed(0.2))`,
+	})
+	require.NotNil(t, exprOnly)
+	assert.Equal(t, "USD", exprOnly.Currency)
+	assert.Equal(t, `tier("base", fixed(0.2))`, exprOnly.Expr)
+	assert.Zero(t, exprOnly.Input)
 }
 
 // TestPricingExposesOriginalPrice 守住前端契约：定价接口必须把元信息里的原价
@@ -251,6 +314,7 @@ func TestPricingExposesOriginalPrice(t *testing.T) {
 		OriginalPriceCurrency: "CNY",
 		OriginalPriceInput:    12,
 		OriginalPriceOutput:   32,
+		OriginalPriceExpr:     `tier("base", p * 2 + c * 8)`,
 	}).Insert())
 
 	var priced *Pricing
@@ -265,11 +329,13 @@ func TestPricingExposesOriginalPrice(t *testing.T) {
 	assert.Equal(t, "CNY", priced.OriginalPrice.Currency)
 	assert.InDelta(t, 12.0, priced.OriginalPrice.Input, 1e-9)
 	assert.InDelta(t, 32.0, priced.OriginalPrice.Output, 1e-9)
+	assert.Equal(t, `tier("base", p * 2 + c * 8)`, priced.OriginalPrice.Expr)
 
 	encoded, err := common.Marshal(*priced)
 	require.NoError(t, err)
 	assert.Contains(t, string(encoded), `"original_price":{`)
 	assert.Contains(t, string(encoded), `"currency":"CNY"`)
+	assert.Contains(t, string(encoded), `"expr":"tier(`)
 }
 
 // 前缀规则之间按「最长匹配」定胜负，而不是按数据库读回的行顺序：
@@ -401,6 +467,7 @@ func TestOriginalPriceColumnsDatabaseMatrix(t *testing.T) {
 				"variant_of",
 				"original_price_currency", "original_price_input", "original_price_output",
 				"original_price_cache", "original_price_cache_write", "original_price_request",
+				"original_price_expr",
 				"original_price_input_off_peak", "original_price_output_off_peak", "original_price_cache_off_peak",
 			} {
 				assert.True(t, db.Migrator().HasColumn(&Model{}, column), "missing column %s on %s", column, dialect)
@@ -413,11 +480,16 @@ func TestOriginalPriceColumnsDatabaseMatrix(t *testing.T) {
 			assert.Zero(t, legacy.OriginalPriceInput)
 
 			require.NoError(t, db.Table("orig_price_test_models").Where("id = ?", legacy.Id).
-				Updates(map[string]any{"original_price_currency": "CNY", "original_price_input": 12.5}).Error)
+				Updates(map[string]any{
+					"original_price_currency": "CNY",
+					"original_price_input":    12.5,
+					"original_price_expr":     `tier("base", fixed(0.2))`,
+				}).Error)
 			var migrated Model
 			require.NoError(t, db.Table("orig_price_test_models").Where("id = ?", legacy.Id).First(&migrated).Error)
 			assert.Equal(t, "CNY", migrated.OriginalPriceCurrency)
 			assert.InDelta(t, 12.5, migrated.OriginalPriceInput, 1e-9)
+			assert.Equal(t, `tier("base", fixed(0.2))`, migrated.OriginalPriceExpr)
 		})
 	}
 }

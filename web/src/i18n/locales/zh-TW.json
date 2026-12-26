@@ -8089,6 +8089,8 @@
     "Off-peak input price": "非高峰輸入價",
     "Off-peak output price": "非高峰輸出價",
     "Official price": "官方價格",
+    "Official price expression": "官方價表達式",
+    "Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u(\"seconds\"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.": "可選。使用與模型定價相同的計費表達式引擎，金額以官方價幣種計價。支援分檔價格、請求參數，以及 u(\"seconds\") 等任務用量單位。填寫後將優先於下方的固定官方價欄位，固定欄位保留作相容回退。",
     "Official price & exchange rate": "官方價格與匯率",
     "Official price currency": "官方價格幣種",
     "Only models that can appear in the model square are listed here: a model needs an enabled channel providing it and must not be disabled in metadata. Add or enable a channel first, then it shows up here.": "這裡只列出能在模型廣場展示的模型：模型需要有啟用渠道提供，且未在元資訊中被停用。先新增或啟用渠道，模型就會出現在這裡。",

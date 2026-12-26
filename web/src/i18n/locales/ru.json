@@ -8089,6 +8089,8 @@
     "Off-peak input price": "Цена ввода вне пика",
     "Off-peak output price": "Цена вывода вне пика",
     "Official price": "Официальная цена",
+    "Official price expression": "Выражение официальной цены",
+    "Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u(\"seconds\"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.": "Необязательно. Использует тот же движок выражений тарификации, что и цены модели; суммы указываются в валюте официальной цены. Поддерживает ступенчатые цены, параметры запроса и единицы использования задач, такие как u(\"seconds\"). Если заполнено, имеет приоритет над фиксированными полями официальной цены ниже, которые остаются резервным вариантом.",
     "Official price & exchange rate": "Официальная цена и курс",
     "Official price currency": "Валюта официальной цены",
     "Only models that can appear in the model square are listed here: a model needs an enabled channel providing it and must not be disabled in metadata. Add or enable a channel first, then it shows up here.": "Здесь перечислены только модели, доступные в витрине: модель должна предоставляться включённым каналом и не быть отключена в метаданных. Сначала добавьте или включите канал — модель появится здесь.",

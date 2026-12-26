@@ -92,6 +92,9 @@ type PricingOriginalPrice struct {
 	CacheRead  float64 `json:"cache_read,omitempty"`
 	CacheWrite float64 `json:"cache_write,omitempty"`
 	Request    float64 `json:"request,omitempty"`
+	// Expr 是管理员配置的官方价表达式（billingexpr 引擎，金额单位同 Currency）。
+	// 存在时前端优先按表达式解析各档官方价与折扣，固定字段保留作为兼容回退。
+	Expr string `json:"expr,omitempty"`
 	// OffPeak 是分时定价模型（DeepSeek 的峰谷价）的非高峰官方价。只有配置了
 	// 才出现；档位落到非高峰档时前端改用这组价格比较折扣。
 	OffPeak *PricingOriginalPriceOffPeak `json:"off_peak,omitempty"`
@@ -116,6 +119,7 @@ func buildPricingOriginalPrice(meta *Model) *PricingOriginalPrice {
 		CacheRead:  meta.OriginalPriceCache,
 		CacheWrite: meta.OriginalPriceCacheWrite,
 		Request:    meta.OriginalPriceRequest,
+		Expr:       strings.TrimSpace(meta.OriginalPriceExpr),
 	}
 	if meta.OriginalPriceInputOffPeak > 0 || meta.OriginalPriceOutputOffPeak > 0 || meta.OriginalPriceCacheOffPeak > 0 {
 		original.OffPeak = &PricingOriginalPriceOffPeak{
@@ -125,7 +129,7 @@ func buildPricingOriginalPrice(meta *Model) *PricingOriginalPrice {
 		}
 	}
 	if original.Input == 0 && original.Output == 0 && original.CacheRead == 0 &&
-		original.CacheWrite == 0 && original.Request == 0 {
+		original.CacheWrite == 0 && original.Request == 0 && original.Expr == "" {
 		return nil
 	}
 	return original

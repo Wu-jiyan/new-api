@@ -94,10 +94,18 @@ import {
   isTokenBasedModel,
 } from '../lib/model-helpers'
 import {
+  computeOfficialTierDiscounts,
   computeModelDiscount,
+  getModelBillingUsageSchema,
   type ModelDiscount,
   type OriginalPriceContext,
 } from '../lib/original-price'
+import {
+  getOfficialPriceExpressionTiers,
+  OFFICIAL_PRICE_TOKEN_FIELDS,
+  OFFICIAL_TOKEN_FIELD_LABEL_KEYS,
+  officialUsageUnitLabelKey,
+} from '../lib/original-price-expr'
 import {
   withBasePricing,
   withOrdinaryPricing,
@@ -1040,10 +1048,187 @@ function OriginalPriceSection(props: {
   model: PricingModel
   discount: ModelDiscount | null
   tokenUnit: TokenUnit
+  context: OriginalPriceContext
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const original = props.model.original_price
   if (!original) return null
+  const expression = original.expr?.trim()
+  if (expression) {
+    const schema = getModelBillingUsageSchema(props.model)
+    const tiers = getOfficialPriceExpressionTiers(expression, schema)
+    if (tiers.length === 0) {
+      return (
+        <section>
+          <SectionTitle>{t('Official price')}</SectionTitle>
+          <div className='space-y-1 rounded-lg border px-3 py-2.5'>
+            <span className='text-muted-foreground font-mono text-xs'>
+              {original.currency}
+            </span>
+            <code className='text-muted-foreground block font-mono text-xs break-all'>
+              {expression}
+            </code>
+          </div>
+        </section>
+      )
+    }
+    const tierDiscounts = computeOfficialTierDiscounts(
+      props.model,
+      props.context
+    )
+    const language = i18n.resolvedLanguage || i18n.language
+    const tokenUnitLabel = props.tokenUnit === 'K' ? '1K' : '1M'
+    const tokenDivisor = props.tokenUnit === 'K' ? 1000 : 1
+    let quotesTokens = false
+    return (
+      <section>
+        <SectionTitle>{t('Official price')}</SectionTitle>
+        <div className='overflow-hidden rounded-lg border'>
+          <div className='bg-muted/20 flex items-center justify-between gap-3 border-b px-3 py-2'>
+            <span className='text-muted-foreground font-mono text-xs'>
+              {original.currency}
+            </span>
+            {props.discount && <OriginalPriceBadge discount={props.discount} />}
+          </div>
+          {tiers.map((tier) => {
+            const tierDiscount = tierDiscounts.get(tier.key)
+            const rows: React.ReactNode[] = []
+            if (tier.kind === 'task') {
+              for (const [field, amount] of Object.entries(
+                tier.usagePrices ?? {}
+              )) {
+                const unit = tier.usageUnits?.[field]
+                if (!unit) continue
+                const unitLabel = taskUsageUnitLabel(
+                  schema?.[field],
+                  language,
+                  t(officialUsageUnitLabelKey(unit))
+                )
+                rows.push(
+                  <div
+                    key={field}
+                    className='flex min-w-0 items-baseline justify-between gap-4'
+                  >
+                    <span className='text-muted-foreground/70 text-sm'>
+                      {taskPriceLabel(
+                        schema?.[field]?.description,
+                        field,
+                        language
+                      )}
+                    </span>
+                    <span className='text-muted-foreground min-w-0 text-right text-sm break-words'>
+                      <OriginalPriceAmount
+                        amount={amount}
+                        currency={original.currency}
+                      />
+                      <span className='text-muted-foreground/40 ml-1 text-xs font-normal'>
+                        / {unitLabel}
+                      </span>
+                    </span>
+                  </div>
+                )
+              }
+              if (tier.constant && tier.constant > 0) {
+                rows.push(
+                  <div
+                    key='constant'
+                    className='flex min-w-0 items-baseline justify-between gap-4'
+                  >
+                    <span className='text-muted-foreground/70 text-sm'>
+                      {t('Additional charge')}
+                    </span>
+                    <span className='text-muted-foreground min-w-0 text-right text-sm break-words'>
+                      <OriginalPriceAmount
+                        amount={tier.constant}
+                        currency={original.currency}
+                      />
+                    </span>
+                  </div>
+                )
+              }
+            } else if (tier.kind === 'request') {
+              if (tier.requestPrice === undefined) return null
+              rows.push(
+                <div
+                  key='request'
+                  className='flex min-w-0 items-baseline justify-between gap-4'
+                >
+                  <span className='text-muted-foreground/70 text-sm'>
+                    {tier.imageCount ? t('Per image') : t('Per request')}
+                  </span>
+                  <span className='text-muted-foreground min-w-0 text-right text-sm break-words'>
+                    <OriginalPriceAmount
+                      amount={tier.requestPrice}
+                      currency={original.currency}
+                    />
+                    <span className='text-muted-foreground/40 ml-1 text-xs font-normal'>
+                      {` / ${tier.imageCount ? t('image') : t('request')}`}
+                    </span>
+                  </span>
+                </div>
+              )
+            } else {
+              quotesTokens = true
+              for (const field of OFFICIAL_PRICE_TOKEN_FIELDS) {
+                const amount = tier.tokenPrices?.[field]
+                if (amount === undefined) continue
+                rows.push(
+                  <div
+                    key={field}
+                    className='flex min-w-0 items-baseline justify-between gap-4'
+                  >
+                    <span className='text-muted-foreground/70 text-sm'>
+                      {t(OFFICIAL_TOKEN_FIELD_LABEL_KEYS[field])}
+                    </span>
+                    <span className='text-muted-foreground min-w-0 text-right text-sm break-words'>
+                      <OriginalPriceAmount
+                        amount={amount / tokenDivisor}
+                        currency={original.currency}
+                      />
+                      <span className='text-muted-foreground/40 ml-1 text-xs font-normal'>
+                        / {tokenUnitLabel}
+                      </span>
+                    </span>
+                  </div>
+                )
+              }
+            }
+            if (rows.length === 0) return null
+            return (
+              <div
+                key={tier.key}
+                className='space-y-1.5 border-t px-3 py-2.5 first:border-t-0'
+              >
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='min-w-0'>
+                    <p className='text-sm font-medium break-words'>
+                      {tier.label}
+                    </p>
+                    {tier.conditionText ? (
+                      <p className='text-muted-foreground/60 font-mono text-[10px] break-words'>
+                        {tier.conditionText}
+                      </p>
+                    ) : null}
+                  </div>
+                  {tierDiscount && (
+                    <OriginalPriceBadge discount={tierDiscount} />
+                  )}
+                </div>
+                {rows}
+              </div>
+            )
+          })}
+          {quotesTokens && (
+            <p className='text-muted-foreground/40 border-t px-3 py-1.5 text-[10px]'>
+              {t('Prices shown per {{unit}} tokens', {
+                unit: tokenUnitLabel,
+              })}
+            </p>
+          )}
+        </div>
+      </section>
+    )
+  }
 
   const tokenUnitLabel = props.tokenUnit === 'K' ? '1K' : '1M'
   const bracketRows = (source: Record<string, number | undefined>) =>
@@ -1992,6 +2177,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
                 model={props.model}
                 discount={originalDiscount}
                 tokenUnit={props.tokenUnit}
+                context={props.originalPrice}
               />
             )}
             <GroupPricingSection

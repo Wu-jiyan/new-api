@@ -2,10 +2,13 @@ package model
 
 import (
 	"errors"
+	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 )
 
 // CatalogModalities 是展示用模态的闭集，与前端 `PricingModel` 的 `Modality`
@@ -135,6 +138,83 @@ func (mi *Model) ValidateOriginalPrice() error {
 	}
 	if configured && currency == "" {
 		return errors.New("original price currency is required when an original price is set")
+	}
+	mi.OriginalPriceExpr = strings.TrimSpace(mi.OriginalPriceExpr)
+	if mi.OriginalPriceExpr != "" {
+		if currency == "" {
+			return errors.New("original price currency is required when an original price is set")
+		}
+		if err := validateOriginalPriceExpr(mi.OriginalPriceExpr); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateOriginalPriceExpr 用与付费模型价格相同的 billingexpr 引擎校验官方价
+// 表达式：必须可编译，且在一组代表性 token / 请求 / 任务用量向量上结果有限、
+// 非负。官方价只用于展示，因此这里不绑定具体插件用量 schema；表达式引用的
+// u("...") 字面量 key 会在 smoke 向量里全部提供数值。
+func validateOriginalPriceExpr(expr string) error {
+	if _, err := billingexpr.CompileFromCache(expr); err != nil {
+		return fmt.Errorf("original_price_expr: %w", err)
+	}
+	usageKeys := billingexpr.UsedUsageKeys(expr)
+	if len(usageKeys) > 0 && billingexpr.UsesChatQuantities(expr) {
+		return errors.New("original_price_expr cannot mix task usage facts u(...) with chat token quantities")
+	}
+
+	tokenVectors := []billingexpr.TokenParams{
+		{P: 0, C: 0, Len: 0},
+		{P: 1000, C: 1000, Len: 1000},
+		{P: 1000000, C: 1000000, Len: 1000000},
+		{P: 300, C: 100, Len: 1000, CR: 100, Img: 400, ImgCR: 200},
+		{P: 800, C: 50, Len: 1000, AI: 200, AO: 50},
+		{Len: math.MaxInt32, ImgCR: math.MaxInt32},
+	}
+	if len(usageKeys) > 0 {
+		tokenVectors = []billingexpr.TokenParams{{}}
+	}
+
+	usageVectors := []map[string]any{nil}
+	if len(usageKeys) > 0 {
+		names := make([]string, 0, len(usageKeys))
+		for key := range usageKeys {
+			names = append(names, key)
+		}
+		sort.Strings(names)
+		usageVectors = usageVectors[:0]
+		for _, amount := range []float64{0, 1, 3600, math.MaxInt32} {
+			usage := make(map[string]any, len(names))
+			for _, name := range names {
+				usage[name] = amount
+			}
+			usageVectors = append(usageVectors, usage)
+		}
+	}
+
+	requests := []billingexpr.RequestInput{
+		{},
+		{
+			Headers: map[string]string{"anthropic-beta": "fast-mode-2026-02-01"},
+			Body:    []byte(`{"service_tier":"fast","quality":"HD","size":"4K","n":4}`),
+		},
+		{Body: []byte(`{"service_tier":"default","quality":"standard","size":"1K","n":1}`)},
+	}
+	for _, params := range tokenVectors {
+		for _, base := range requests {
+			for _, usage := range usageVectors {
+				request := base
+				request.Usage = usage
+				result, _, err := billingexpr.RunExprWithRequest(expr, params, request)
+				if err != nil {
+					return fmt.Errorf("original_price_expr: run failed: %w", err)
+				}
+				if math.IsNaN(result) || math.IsInf(result, 0) || result < 0 {
+					return fmt.Errorf("original_price_expr: result must be finite and non-negative, got %f", result)
+				}
+			}
+		}
 	}
 	return nil
 }

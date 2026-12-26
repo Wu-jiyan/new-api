@@ -58,6 +58,11 @@ export type OriginalPrice = {
   cache_write?: number
   request?: number
   /**
+   * Billing-expression official price in `currency`. Present when the
+   * operator configured one; it takes precedence over the fixed fields.
+   */
+  expr?: string
+  /**
    * Time-of-use models (DeepSeek peak/off-peak) publish a second official price
    * for the off-peak bracket. Present only when the operator configured it.
    */

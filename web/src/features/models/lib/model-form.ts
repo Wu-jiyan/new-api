@@ -53,6 +53,7 @@ export const modelFormSchema = z.object({
   original_price_cache: z.number().finite().min(0).default(0),
   original_price_cache_write: z.number().finite().min(0).default(0),
   original_price_request: z.number().finite().min(0).default(0),
+  original_price_expr: z.string().default(''),
   original_price_input_off_peak: z.number().finite().min(0).default(0),
   original_price_output_off_peak: z.number().finite().min(0).default(0),
   original_price_cache_off_peak: z.number().finite().min(0).default(0),
@@ -84,6 +85,7 @@ export const MODEL_FORM_DEFAULT_VALUES: ModelFormValues = {
   original_price_cache: 0,
   original_price_cache_write: 0,
   original_price_request: 0,
+  original_price_expr: '',
   original_price_input_off_peak: 0,
   original_price_output_off_peak: 0,
   original_price_cache_off_peak: 0,
@@ -147,6 +149,7 @@ export function transformModelToFormDefaults(model: Model): ModelFormValues {
     original_price_request: parseOriginalPriceAmount(
       model.original_price_request
     ),
+    original_price_expr: model.original_price_expr || '',
     original_price_input_off_peak: parseOriginalPriceAmount(
       model.original_price_input_off_peak
     ),
@@ -190,6 +193,7 @@ export function transformFormDataToModelPayload(
     original_price_cache: formData.original_price_cache,
     original_price_cache_write: formData.original_price_cache_write,
     original_price_request: formData.original_price_request,
+    original_price_expr: formData.original_price_expr.trim(),
     original_price_input_off_peak: formData.original_price_input_off_peak,
     original_price_output_off_peak: formData.original_price_output_off_peak,
     original_price_cache_off_peak: formData.original_price_cache_off_peak,

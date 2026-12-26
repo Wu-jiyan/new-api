@@ -144,4 +144,59 @@ describe('model card original price', () => {
 
     expect(screen.queryByText(/Official price/)).not.toBeInTheDocument()
   })
+
+  it('quotes an expression official price tier and its discount on the card', () => {
+    render(
+      <ModelCard
+        model={pricingModel({
+          model_ratio: 0,
+          completion_ratio: 0,
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("base", p * 2 + c * 8)',
+          original_price: {
+            currency: 'USD',
+            input: 999,
+            output: 999,
+            expr: 'tier("base", p * 4 + c * 16)',
+          },
+        })}
+        onClick={vi.fn()}
+        originalPrice={originalPriceContext()}
+      />
+    )
+
+    expect(screen.getByText('50% off')).toBeVisible()
+    expect(screen.getByText(/Official price.*\$4 \/ \$16 \/ 1M/)).toBeVisible()
+  })
+
+  it('quotes a per-second official expression with its usage unit on the card', () => {
+    render(
+      <ModelCard
+        model={pricingModel({
+          model_ratio: 0,
+          completion_ratio: 0,
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("base", u("seconds") * 0.4)',
+          billing_usage_schema: {
+            seconds: {
+              type: 'number',
+              unit: 'second',
+              description: 'Duration',
+            },
+          },
+          original_price: {
+            currency: 'USD',
+            expr: 'tier("base", u("seconds") * 0.8)',
+          },
+        })}
+        onClick={vi.fn()}
+        originalPrice={originalPriceContext()}
+      />
+    )
+
+    expect(screen.getByText('50% off')).toBeVisible()
+    expect(
+      screen.getByText(/Official price.*Duration: \$0\.8 \/ s/)
+    ).toBeVisible()
+  })
 })

@@ -8089,6 +8089,8 @@
     "Off-peak input price": "Prix d'entrée hors pointe",
     "Off-peak output price": "Prix de sortie hors pointe",
     "Official price": "Prix officiel",
+    "Official price expression": "Expression du prix officiel",
+    "Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u(\"seconds\"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.": "Facultatif. Utilise le même moteur d'expressions de facturation que la tarification du modèle, avec des montants dans la devise du prix officiel. Prend en charge les prix par paliers, les paramètres de requête et les unités d'utilisation des tâches telles que u(\"seconds\"). S'il est renseigné, il prime sur les champs de prix officiel fixes ci-dessous, qui restent en repli.",
     "Official price & exchange rate": "Prix officiel et taux de change",
     "Official price currency": "Devise du prix officiel",
     "Only models that can appear in the model square are listed here: a model needs an enabled channel providing it and must not be disabled in metadata. Add or enable a channel first, then it shows up here.": "Seuls les modèles susceptibles d'apparaître dans le carrousel de modèles sont listés ici : un modèle doit être fourni par un canal actif et ne pas être désactivé dans ses métadonnées. Ajoutez ou activez d'abord un canal, il apparaîtra alors ici.",

@@ -865,6 +865,33 @@ export function ModelMutateDrawer(props: {
                           </FormItem>
                         )}
                       />
+                      <FormField
+                        control={form.control}
+                        name='original_price_expr'
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>
+                              {t('Official price expression')}
+                            </FormLabel>
+                            <FormControl>
+                              <Textarea
+                                {...field}
+                                rows={3}
+                                className='font-mono text-xs'
+                                placeholder='tier("base", fixed(0.04))'
+                                disabled={!originalPriceConfigured}
+                                spellCheck={false}
+                              />
+                            </FormControl>
+                            <FormDescription>
+                              {t(
+                                'Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u("seconds"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.'
+                              )}
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
                       <div className='grid gap-4 sm:grid-cols-3'>
                         {ORIGINAL_PRICE_AMOUNT_FIELDS.map((amount) => (
                           <FormField

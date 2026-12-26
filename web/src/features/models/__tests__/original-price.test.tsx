@@ -137,9 +137,34 @@ describe('model original price', () => {
 
     expect(await screen.findByLabelText('Input price')).toBeDisabled()
     expect(screen.getByLabelText('Per-request price')).toBeDisabled()
+    expect(screen.getByLabelText('Official price expression')).toBeDisabled()
     expect(
       screen.getByRole('combobox', { name: 'Official price currency' })
     ).toHaveValue('Not configured')
+    client.clear()
+  })
+
+  it('loads, trims and saves the official price expression', async () => {
+    const priced: Model = {
+      ...model,
+      original_price_currency: 'USD',
+      original_price_expr: 'tier("base", fixed(0.04))',
+    }
+    const put = mockModelRequest(priced)
+    const client = renderDrawer(priced)
+    const user = userEvent.setup()
+
+    const expression = await screen.findByLabelText('Official price expression')
+    expect(expression).toHaveValue('tier("base", fixed(0.04))')
+
+    await user.clear(expression)
+    await user.type(expression, '  tier("base", u("seconds") * 0.4)  ')
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0][1]).toMatchObject({
+      original_price_currency: 'USD',
+      original_price_expr: 'tier("base", u("seconds") * 0.4)',
+    })
     client.clear()
   })
 })

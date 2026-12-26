@@ -76,6 +76,12 @@ export interface Model {
   original_price_cache_write?: number
   original_price_request?: number
   /**
+   * Optional billing-expression official price. When set it takes precedence
+   * over the fixed original price fields above; amounts stay in
+   * `original_price_currency`.
+   */
+  original_price_expr?: string
+  /**
    * Off-peak official price of a time-of-use model (DeepSeek peak/off-peak).
    * `0` or missing means the model charges one price all day; these amounts
    * only affect which baseline the discount is compared against.

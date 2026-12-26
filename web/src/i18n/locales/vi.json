@@ -8089,6 +8089,8 @@
     "Off-peak input price": "Giá đầu vào giờ thấp điểm",
     "Off-peak output price": "Giá đầu ra giờ thấp điểm",
     "Official price": "Giá chính thức",
+    "Official price expression": "Biểu thức giá chính thức",
+    "Optional. Uses the same billing expression engine as model pricing, with amounts in the official price currency. Supports tiered prices, request parameters and task usage units such as u(\"seconds\"). When set, it takes precedence over the fixed official price fields below, which stay as fallback.": "Tùy chọn. Dùng cùng công cụ biểu thức tính phí như giá mô hình, với số tiền theo đơn vị tiền tệ của giá chính thức. Hỗ trợ giá theo bậc, tham số yêu cầu và đơn vị sử dụng tác vụ như u(\"seconds\"). Khi được đặt, trường này được ưu tiên hơn các trường giá chính thức cố định bên dưới, vốn được giữ làm dự phòng.",
     "Official price & exchange rate": "Giá chính thức và tỷ giá",
     "Official price currency": "Đơn vị tiền tệ của giá chính thức",
     "Only models that can appear in the model square are listed here: a model needs an enabled channel providing it and must not be disabled in metadata. Add or enable a channel first, then it shows up here.": "Ở đây chỉ liệt kê các mô hình có thể xuất hiện trong quảng trường mô hình: mô hình cần một kênh đang bật cung cấp và không bị vô hiệu hóa trong siêu dữ liệu. Hãy thêm hoặc bật kênh trước, mô hình sẽ xuất hiện ở đây.",

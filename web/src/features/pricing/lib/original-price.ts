@@ -19,7 +19,18 @@ For commercial licensing, please contact support@quantumnous.com
 import type { CurrencyDisplayType } from '@/stores/system-config-store'
 
 import { FILTER_ALL, QUOTA_TYPE_VALUES } from '../constants'
-import type { OriginalPrice, PricingModel } from '../types'
+import type {
+  BillingUsageSchema,
+  OriginalPrice,
+  PriceType,
+  PricingModel,
+} from '../types'
+import {
+  parseTaskTiersFromExpr,
+  parseTiersFromExpr,
+  type ParsedTaskTier,
+  type ParsedTier,
+} from './billing-expr'
 import {
   getDynamicPricingSummary,
   hasTaskUsageSchema,
@@ -32,6 +43,15 @@ import {
   getConfiguredGroupRatio,
   getGroupForcedPrice,
 } from './model-helpers'
+import {
+  getDefaultOfficialPriceTier,
+  getOfficialPriceExpressionTiers,
+  OFFICIAL_PRICE_TOKEN_FIELDS,
+  tierConditionSignature,
+  type OfficialPriceTier,
+  type OfficialPriceTokenField,
+} from './original-price-expr'
+import { withOrdinaryPricing, withPluginPricing } from './plugin-pricing'
 import { calculateTokenPrice } from './price'
 
 // ----------------------------------------------------------------------------
@@ -58,6 +78,14 @@ export type DiscountPriceType =
   | 'cache'
   | 'create_cache'
   | 'request'
+  | 'create_cache_1h'
+  | 'create_cache_12h'
+  | 'image'
+  | 'image_output'
+  | 'image_cache'
+  | 'audio_input'
+  | 'audio_output'
+  | 'usage'
 
 /** How the site shows money, mirroring `formatBillingCurrencyFromUSD`. */
 export type OriginalPriceDisplay = {
@@ -119,10 +147,12 @@ type DiscountCandidate = {
   ratio: number
   group: string
   priceType: DiscountPriceType
+  /** Official expression tier this candidate was compared against. */
+  officialTierKey?: string
 }
 
-/** Token price types a discount can be computed for. */
-type TokenDiscountPriceType = Exclude<DiscountPriceType, 'request'>
+/** Token price types the legacy fixed official-price fields can compare. */
+type TokenDiscountPriceType = 'input' | 'output' | 'cache' | 'create_cache'
 
 /** Token price types and the official price field each one is compared with. */
 const TOKEN_PRICE_TYPES: {
@@ -144,6 +174,37 @@ const OFFICIAL_FIELD_BY_PRICE_TYPE: Record<
   output: 'output',
   cache: 'cacheRead',
   create_cache: 'cacheWrite',
+}
+
+/** Price type shown for every token field an official expression can quote. */
+const OFFICIAL_TOKEN_PRICE_TYPE: Record<
+  OfficialPriceTokenField,
+  DiscountPriceType
+> = {
+  inputPrice: 'input',
+  outputPrice: 'output',
+  cacheReadPrice: 'cache',
+  cacheCreatePrice: 'create_cache',
+  cacheCreate1hPrice: 'create_cache_1h',
+  cacheCreate12hPrice: 'create_cache_12h',
+  imagePrice: 'image',
+  imageOutputPrice: 'image_output',
+  imageCachePrice: 'image_cache',
+  audioInputPrice: 'audio_input',
+  audioOutputPrice: 'audio_output',
+}
+
+/** Legacy ratio fields that have a paid counterpart for an official token field. */
+const LEGACY_TOKEN_PRICE_TYPE: Partial<
+  Record<OfficialPriceTokenField, PriceType>
+> = {
+  inputPrice: 'input',
+  outputPrice: 'output',
+  cacheReadPrice: 'cache',
+  cacheCreatePrice: 'create_cache',
+  imagePrice: 'image',
+  audioInputPrice: 'audio_input',
+  audioOutputPrice: 'audio_output',
 }
 
 /**
@@ -409,6 +470,431 @@ function getExpressionCandidates(
   return candidates
 }
 
+// ----------------------------------------------------------------------------
+// Official price expressions
+// ----------------------------------------------------------------------------
+//
+// An official price expression uses the same billing-expression language as the
+// paid price, so both sides can be parsed into the same tier shapes (token,
+// request, or task usage) and compared under identical conditions. Amounts stay
+// in the operator-configured currency until conversion, then go through the same
+// display-currency rules as the legacy fixed fields.
+
+type PaidTierSource =
+  | { kind: 'task'; tiers: ParsedTaskTier[]; schema: BillingUsageSchema }
+  | { kind: 'token-request'; tiers: ParsedTier[] }
+
+export function getModelBillingUsageSchema(
+  model: PricingModel
+): BillingUsageSchema | undefined {
+  if (
+    model.billing_usage_schema &&
+    Object.keys(model.billing_usage_schema).length > 0
+  ) {
+    return model.billing_usage_schema
+  }
+  return model.billing_plugin_variants?.find(
+    (variant) =>
+      variant.billing_usage_schema &&
+      Object.keys(variant.billing_usage_schema).length > 0
+  )?.billing_usage_schema
+}
+
+function collectPaidSourcesForModel(model: PricingModel): PaidTierSource[] {
+  if (!isDynamicPricingModel(model) || !model.billing_expr?.trim()) return []
+  const schema = model.billing_usage_schema
+  if (schema && Object.keys(schema).length > 0) {
+    const taskTiers = parseTaskTiersFromExpr(model.billing_expr, schema, true)
+    if (taskTiers.length > 0) {
+      return [{ kind: 'task', tiers: taskTiers, schema }]
+    }
+  }
+  const tokenTiers = parseTiersFromExpr(model.billing_expr)
+  if (tokenTiers.length > 0) {
+    return [{ kind: 'token-request', tiers: tokenTiers }]
+  }
+  return []
+}
+
+/**
+ * Paid price tiers that can be compared with an official expression, one
+ * source per provider variant (plus the ordinary model price when it exists).
+ */
+function collectPaidTierSources(model: PricingModel): {
+  sources: PaidTierSource[]
+  includeLegacy: boolean
+} {
+  const sources: PaidTierSource[] = []
+  let includeLegacy = false
+  const variants = model.billing_plugin_variants
+  if (variants?.length) {
+    for (const variant of variants) {
+      if (variant.billing_mode === 'ratio' || !variant.billing_expr?.trim()) {
+        includeLegacy = true
+        continue
+      }
+      sources.push(
+        ...collectPaidSourcesForModel(withPluginPricing(model, variant))
+      )
+    }
+    if (model.ordinary_pricing) {
+      const ordinarySources = collectPaidSourcesForModel(
+        withOrdinaryPricing(model)
+      )
+      if (ordinarySources.length > 0) sources.push(...ordinarySources)
+      else includeLegacy = true
+    }
+  } else if (isDynamicPricingModel(model)) {
+    sources.push(...collectPaidSourcesForModel(model))
+  } else {
+    includeLegacy = true
+  }
+  return { sources, includeLegacy }
+}
+
+/**
+ * Paid tiers that describe the same request conditions as an official tier.
+ * Exact condition fingerprints win; then labels, a single paid tier, or the
+ * same chain order. An unconditional official price applies to every paid tier.
+ */
+function matchedPaidTiers<T extends ParsedTier | ParsedTaskTier>(
+  officialTier: OfficialPriceTier,
+  officialTiers: OfficialPriceTier[],
+  paidTiers: T[]
+): T[] {
+  if (paidTiers.length === 0) return []
+  const exact = paidTiers.filter(
+    (tier) => tierConditionSignature(tier) === officialTier.signature
+  )
+  if (exact.length > 0) return exact
+  if (
+    officialTier.signature === 'task:' ||
+    officialTier.signature === 'tier:|'
+  ) {
+    return paidTiers
+  }
+  const label = officialTier.label.trim().toLowerCase()
+  if (label) {
+    const byLabel = paidTiers.filter(
+      (tier) => (tier.label || '').trim().toLowerCase() === label
+    )
+    if (byLabel.length > 0) return byLabel
+  }
+  if (paidTiers.length === 1) return paidTiers
+  if (paidTiers.length === officialTiers.length) {
+    const index = officialTiers.findIndex(
+      (tier) => tier.key === officialTier.key
+    )
+    if (index >= 0) return [paidTiers[index]]
+  }
+  return []
+}
+
+export function convertOriginalPriceAmount(
+  amount: number,
+  original: OriginalPrice,
+  context: Pick<OriginalPriceContext, 'display' | 'usdCnyRate'>
+): number | null {
+  if (!Number.isFinite(amount) || amount < 0) return null
+  return toDisplayCurrency(
+    amount,
+    original.currency,
+    context.display,
+    context.usdCnyRate
+  )
+}
+
+function getOfficialExprGroupCandidates(
+  model: PricingModel,
+  group: string,
+  original: OriginalPrice,
+  context: OriginalPriceContext,
+  officialTiers: OfficialPriceTier[],
+  activeTierKeys: Set<string> | null,
+  sources: PaidTierSource[],
+  includeLegacy: boolean
+): DiscountCandidate[] {
+  const candidates: DiscountCandidate[] = []
+  const addCandidate = (
+    paidUSD: number,
+    officialAmount: number | undefined,
+    priceType: DiscountPriceType,
+    officialTierKey: string
+  ) => {
+    if (officialAmount === undefined) return
+    const officialDisplay = convertOriginalPriceAmount(
+      officialAmount,
+      original,
+      context
+    )
+    if (officialDisplay === null) return
+    const ratio = candidateRatio(
+      paidUSD * context.display.usdFactor,
+      officialDisplay
+    )
+    if (ratio === null) return
+    candidates.push({
+      ratio,
+      group,
+      priceType,
+      officialTierKey,
+    })
+  }
+
+  // A forced group price replaces model pricing, so only request-priced
+  // official tiers can be compared with it.
+  const forcedPrice = getGroupForcedPrice(context.groupForcedPrice, group)
+  if (forcedPrice !== undefined) {
+    for (const officialTier of officialTiers) {
+      if (activeTierKeys && !activeTierKeys.has(officialTier.key)) continue
+      if (officialTier.kind !== 'request') continue
+      addCandidate(
+        forcedPrice,
+        officialTier.requestPrice,
+        'request',
+        officialTier.key
+      )
+    }
+    return candidates
+  }
+
+  const groupRatio = getConfiguredGroupRatio(
+    context.groupRatio ?? model.group_ratio ?? {},
+    group
+  )
+  for (const officialTier of officialTiers) {
+    if (activeTierKeys && !activeTierKeys.has(officialTier.key)) continue
+    if (officialTier.kind === 'task') {
+      for (const source of sources) {
+        if (source.kind !== 'task') continue
+        const paidMatches = matchedPaidTiers(
+          officialTier,
+          officialTiers,
+          source.tiers
+        )
+        for (const paidTier of paidMatches) {
+          for (const [field, officialAmount] of Object.entries(
+            officialTier.usagePrices ?? {}
+          )) {
+            const paidAmount = paidTier.unitPrices[field]
+            const officialUnit = officialTier.usageUnits?.[field]
+            if (paidAmount === undefined || !officialUnit) continue
+            const paidUnit = source.schema[field]?.unit
+            if (paidUnit && paidUnit !== officialUnit) continue
+            addCandidate(
+              paidAmount * groupRatio,
+              officialAmount,
+              'usage',
+              officialTier.key
+            )
+          }
+        }
+      }
+      continue
+    }
+
+    for (const source of sources) {
+      if (source.kind !== 'token-request') continue
+      const paidMatches = matchedPaidTiers(
+        officialTier,
+        officialTiers,
+        source.tiers
+      )
+      for (const paidTier of paidMatches) {
+        if (officialTier.kind === 'request') {
+          if (
+            paidTier.billingUnit !== 'request' ||
+            typeof paidTier.fixedPrice !== 'number'
+          ) {
+            continue
+          }
+          addCandidate(
+            paidTier.fixedPrice * groupRatio,
+            officialTier.requestPrice,
+            'request',
+            officialTier.key
+          )
+          continue
+        }
+        if (paidTier.billingUnit === 'request') continue
+        for (const field of OFFICIAL_PRICE_TOKEN_FIELDS) {
+          const officialAmount = officialTier.tokenPrices?.[field]
+          if (officialAmount === undefined) continue
+          const paidValue = Number(paidTier[field])
+          if (!Number.isFinite(paidValue)) continue
+          addCandidate(
+            paidValue * groupRatio,
+            officialAmount,
+            OFFICIAL_TOKEN_PRICE_TYPE[field],
+            officialTier.key
+          )
+        }
+      }
+    }
+
+    if (!includeLegacy) continue
+    if (officialTier.kind === 'request') {
+      if (
+        model.quota_type === QUOTA_TYPE_VALUES.REQUEST &&
+        typeof model.model_price === 'number'
+      ) {
+        addCandidate(
+          model.model_price * groupRatio,
+          officialTier.requestPrice,
+          'request',
+          officialTier.key
+        )
+      }
+      continue
+    }
+    if (model.quota_type === QUOTA_TYPE_VALUES.REQUEST) continue
+    for (const field of OFFICIAL_PRICE_TOKEN_FIELDS) {
+      const officialAmount = officialTier.tokenPrices?.[field]
+      const legacyType = LEGACY_TOKEN_PRICE_TYPE[field]
+      if (officialAmount === undefined || !legacyType) continue
+      const paidValue = calculateTokenPrice(model, legacyType, groupRatio)
+      if (!Number.isFinite(paidValue)) continue
+      addCandidate(
+        paidValue,
+        officialAmount,
+        OFFICIAL_TOKEN_PRICE_TYPE[field],
+        officialTier.key
+      )
+    }
+  }
+  return candidates
+}
+
+/**
+ * Official tiers to use for the aggregate badge: the tier the paid summary
+ * currently quotes (default request branch / current time bracket / base task
+ * tier), so the badge matches the price shown beside it. Legacy paid prices
+ * have no tiered summary, so they use the official expression's default tier.
+ */
+function getActiveOfficialExpressionTiers(
+  model: PricingModel,
+  officialTiers: OfficialPriceTier[]
+): OfficialPriceTier[] {
+  if (officialTiers.length <= 1) return officialTiers
+  if (isDynamicPricingModel(model)) {
+    const paidTier = getDynamicPricingSummary(model, { tokenUnit: 'M' })?.tier
+    if (paidTier) {
+      const signature = tierConditionSignature(paidTier)
+      const matched = officialTiers.filter(
+        (tier) => tier.signature === signature
+      )
+      if (matched.length > 0) return matched
+      const label = (paidTier.label || '').trim().toLowerCase()
+      if (label) {
+        const byLabel = officialTiers.filter(
+          (tier) => (tier.label || '').trim().toLowerCase() === label
+        )
+        if (byLabel.length > 0) return byLabel
+      }
+    }
+  }
+  const defaultTier = getDefaultOfficialPriceTier(officialTiers)
+  return defaultTier ? [defaultTier] : officialTiers
+}
+
+/** Official tier matching the paid summary (default branch / current period). */
+export function getActiveOfficialPriceTier(
+  model: PricingModel,
+  officialTiers: OfficialPriceTier[]
+): OfficialPriceTier | null {
+  return getActiveOfficialExpressionTiers(model, officialTiers)[0] ?? null
+}
+
+function collectOfficialExpressionCandidates(
+  model: PricingModel,
+  context: OriginalPriceContext,
+  allTiers = false
+): DiscountCandidate[] {
+  const original = model.original_price
+  const expression = original?.expr?.trim()
+  if (!original || !expression) return []
+  const officialTiers = getOfficialPriceExpressionTiers(
+    expression,
+    getModelBillingUsageSchema(model)
+  )
+  if (officialTiers.length === 0) return []
+  const activeTierKeys = allTiers
+    ? null
+    : new Set(
+        getActiveOfficialExpressionTiers(model, officialTiers).map(
+          (tier) => tier.key
+        )
+      )
+  const { sources, includeLegacy } = collectPaidTierSources(model)
+  const candidates: DiscountCandidate[] = []
+  for (const group of getDiscountGroups(model, context)) {
+    candidates.push(
+      ...getOfficialExprGroupCandidates(
+        model,
+        group,
+        original,
+        context,
+        officialTiers,
+        activeTierKeys,
+        sources,
+        includeLegacy
+      )
+    )
+  }
+  return candidates
+}
+
+function aggregateDiscountCandidates(
+  candidates: DiscountCandidate[]
+): ModelDiscount | null {
+  if (candidates.length === 0) return null
+  let best = candidates[0]
+  let minRatio = candidates[0].ratio
+  let maxRatio = candidates[0].ratio
+  for (const candidate of candidates) {
+    if (candidate.ratio < best.ratio) best = candidate
+    if (candidate.ratio < minRatio) minRatio = candidate.ratio
+    if (candidate.ratio > maxRatio) maxRatio = candidate.ratio
+  }
+  const ratio = Math.round(best.ratio * 100) / 100
+  if (!(ratio < 1)) return null
+  return {
+    ratio,
+    exact: maxRatio - minRatio <= DISCOUNT_TOLERANCE,
+    group: best.group,
+    priceType: best.priceType,
+  }
+}
+
+/**
+ * Discount per official expression tier, keyed by `OfficialPriceTier.key`.
+ * The details view uses this to quote each tier's own official price and
+ * discount instead of repeating the deepest discount across every row.
+ */
+export function computeOfficialTierDiscounts(
+  model: PricingModel,
+  context: OriginalPriceContext
+): Map<string, ModelDiscount> {
+  const result = new Map<string, ModelDiscount>()
+  if (!model.original_price?.expr?.trim()) return result
+  const byTier = new Map<string, DiscountCandidate[]>()
+  for (const candidate of collectOfficialExpressionCandidates(
+    model,
+    context,
+    true
+  )) {
+    if (!candidate.officialTierKey) continue
+    const list = byTier.get(candidate.officialTierKey) ?? []
+    list.push(candidate)
+    byTier.set(candidate.officialTierKey, list)
+  }
+  for (const [key, candidates] of byTier) {
+    const discount = aggregateDiscountCandidates(candidates)
+    if (discount) result.set(key, discount)
+  }
+  return result
+}
+
 /**
  * Deepest discount of a model in the scope the square currently shows.
  *
@@ -419,6 +905,12 @@ export function computeModelDiscount(
   model: PricingModel,
   context: OriginalPriceContext
 ): ModelDiscount | null {
+  if (model.original_price?.expr?.trim()) {
+    return aggregateDiscountCandidates(
+      collectOfficialExpressionCandidates(model, context)
+    )
+  }
+
   // Task-plugin usage prices are quoted per unit of a usage schema (seconds,
   // credits, images), not per token or per request, so the ratio math below
   // cannot describe their discount.

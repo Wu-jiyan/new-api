@@ -182,4 +182,42 @@ describe('model details original price', () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByText('20% off')).not.toBeInTheDocument()
   })
+
+  it('lists every official expression tier with its own discount', () => {
+    renderDetails(
+      pricingModel({
+        model_ratio: 0,
+        completion_ratio: 0,
+        enable_groups: ['default'],
+        group_ratio: { default: 1 },
+        billing_mode: 'tiered_expr',
+        billing_expr:
+          'param("quality") == "HD" ? tier("HD", fixed(0.08)) : tier("standard", fixed(0.04))',
+        original_price: {
+          currency: 'USD',
+          expr: 'param("quality") == "HD" ? tier("HD", fixed(0.16)) : tier("standard", fixed(0.05))',
+        },
+      }),
+      originalPriceContext()
+    )
+
+    const heading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Official price',
+    })
+    const section = heading.closest('section')
+    if (!section) throw new Error('Missing original price section')
+
+    expect(within(section).getByText('HD')).toBeVisible()
+    expect(within(section).getByText('$0.16')).toBeVisible()
+    expect(within(section).getByText('standard')).toBeVisible()
+    expect(within(section).getByText('$0.05')).toBeVisible()
+    // HD is 50% off and standard is 20% off; the card header follows the
+    // default branch (standard), while each tier row quotes its own discount.
+    expect(within(section).getByText('50% off')).toBeVisible()
+    expect(
+      within(section).getAllByText('20% off').length
+    ).toBeGreaterThanOrEqual(2)
+    expect(within(section).queryByText('From 50% off')).not.toBeInTheDocument()
+  })
 })
