@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -268,4 +270,119 @@ func TestGetAndValidOpenAIImageRequestNBounds(t *testing.T) {
 		require.Error(t, err)
 		require.Contains(t, err.Error(), boundErr)
 	})
+}
+
+// Midjourney 的 speed 只由客户端提供,缺省按上游默认的 relax 计费。
+func TestMidjourneySpeedTiersThroughModelPriceHelper(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+	})
+
+	const exprStr = `lower(string(param("speed") ?? "relax")) == "fast" ? tier("fast", fixed(1.300000)) : tier("relax", fixed(0.950000))`
+	modeJSON, err := common.Marshal(map[string]string{"midjourney": "tiered_expr"})
+	require.NoError(t, err)
+	exprJSON, err := common.Marshal(map[string]string{"midjourney": exprStr})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode":    string(modeJSON),
+		"billing_setting.billing_expr":    string(exprJSON),
+		"group_ratio_setting.group_ratio": `{"default":1}`,
+	}))
+
+	for _, tc := range []struct {
+		name, body, wantTier string
+		wantPrice            float64
+	}{
+		{"fast", `{"model":"midjourney","prompt":"a cat","speed":"fast"}`, "fast", 1.3},
+		{"relax", `{"model":"midjourney","prompt":"a cat","speed":"relax"}`, "relax", 0.95},
+		{"omitted defaults to relax", `{"model":"midjourney","prompt":"a cat"}`, "relax", 0.95},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", bytes.NewBufferString(tc.body))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+			ctx.Set("group", "default")
+			t.Cleanup(func() { common.CleanupBodyStorage(ctx) })
+
+			request, err := GetAndValidOpenAIImageRequest(ctx, relayconstant.RelayModeImagesGenerations)
+			require.NoError(t, err)
+			info := &relaycommon.RelayInfo{
+				OriginModelName: "midjourney",
+				UserGroup:       "default",
+				UsingGroup:      "default",
+				Request:         request,
+				RequestHeaders:  map[string]string{"Content-Type": "application/json"},
+			}
+
+			priceData, err := ModelPriceHelper(ctx, info, 0, request.GetTokenCountMeta())
+			require.NoError(t, err)
+			require.NotNil(t, info.TieredBillingSnapshot)
+			assert.Equal(t, tc.wantTier, info.TieredBillingSnapshot.EstimatedTier)
+			assert.Equal(t, billingexpr.BillingUnitRequest, info.TieredBillingSnapshot.EstimatedBillingUnit)
+			require.NotNil(t, info.TieredBillingSnapshot.EstimatedFixedPrice)
+			assert.InDelta(t, tc.wantPrice, *info.TieredBillingSnapshot.EstimatedFixedPrice, 1e-9)
+			require.NotNil(t, info.BillingRequestInput)
+			assert.Equal(t, tc.body, string(info.BillingRequestInput.Body))
+
+			wantQuota, err := billingexpr.QuotaRoundStrict(tc.wantPrice * common.QuotaPerUnit)
+			require.NoError(t, err)
+			assert.Equal(t, wantQuota, priceData.QuotaToPreConsume)
+		})
+	}
+}
+
+// image_count 表达式会用合成 body 覆盖原始请求, speed 仍须保留并按 n 计价。
+func TestImageSpeedSurvivesImageCountBillingInput(t *testing.T) {
+	const exprStr = `(lower(string(param("speed") ?? "relax")) == "fast" ? tier("fast", fixed(1.300000)) : tier("relax", fixed(0.950000))) * image_count`
+	usedVars := billingexpr.UsedVarsByHash(exprStr, billingexpr.ExprHashString(exprStr))
+	require.True(t, usedVars["param"])
+	require.True(t, usedVars["image_count"])
+
+	for _, tc := range []struct {
+		name, body, wantTier, wantSpeed string
+		wantCount                       int
+		wantCost                        float64
+	}{
+		{"fast n=2", `{"model":"midjourney","prompt":"a cat","n":2,"speed":"fast"}`, "fast", "fast", 2, 2_600_000},
+		{"relax n=3", `{"model":"midjourney","prompt":"a cat","n":3,"speed":"relax"}`, "relax", "relax", 3, 2_850_000},
+		{"omitted speed n=2 defaults to relax", `{"model":"midjourney","prompt":"a cat","n":2}`, "relax", "", 2, 1_900_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", bytes.NewBufferString(tc.body))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+			t.Cleanup(func() { common.CleanupBodyStorage(ctx) })
+
+			request, err := GetAndValidOpenAIImageRequest(ctx, relayconstant.RelayModeImagesGenerations)
+			require.NoError(t, err)
+			info := &relaycommon.RelayInfo{
+				Request:        request,
+				RequestHeaders: map[string]string{"Content-Type": "application/json"},
+			}
+
+			input, err := ResolveIncomingBillingExprRequestInput(ctx, info, usedVars["param"])
+			require.NoError(t, err)
+			input, err = ResolveImageBillingRequestInput(ctx, info, input)
+			require.NoError(t, err)
+			require.True(t, ojson.GetBytes(input.Body, "speed").Exists())
+			assert.Equal(t, tc.wantSpeed, ojson.GetBytes(input.Body, "speed").String())
+			assert.False(t, ojson.GetBytes(input.Body, "prompt").Exists())
+			require.NotNil(t, input.ImageCount)
+			assert.Equal(t, tc.wantCount, *input.ImageCount)
+
+			cost, trace, err := billingexpr.RunExprWithRequest(exprStr, billingexpr.TokenParams{}, input)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantTier, trace.MatchedTier)
+			require.NotNil(t, trace.ImageCount)
+			assert.Equal(t, tc.wantCount, *trace.ImageCount)
+			assert.InDelta(t, tc.wantCost, cost, 1e-6)
+		})
+	}
 }

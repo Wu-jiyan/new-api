@@ -41,3 +41,26 @@ func TestDeepSeekToolRoutingNamesReportTheirEndpoint(t *testing.T) {
 		constant.EndpointTypeAnthropic,
 	}, common.GetEndpointTypesByChannelType(constant.ChannelTypeDeepSeek, "deepseek-flash"))
 }
+
+func TestImageGenerationEndpointsCoverCurrentImageFamilies(t *testing.T) {
+	for _, name := range []string{
+		"midjourney", "midjourney-niji8",
+		"gemini-nano-banana-2.1", "gemini-nano-banana-3", "gemini-nano-banana-pro", "gemini-nano-banana-2",
+		"nano-banana-4",
+		"grok-imagine-image",
+		"doubao-seedream-5-5", "doubao-seedream-5-0-pro",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, []constant.EndpointType{
+				constant.EndpointTypeImageGeneration,
+				constant.EndpointTypeOpenAI,
+			}, common.GetEndpointTypesByChannelType(constant.ChannelTypeOpenAI, name))
+		})
+	}
+
+	for _, name := range []string{"gpt-4o", "deepseek-flash"} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, []constant.EndpointType{constant.EndpointTypeOpenAI}, common.GetEndpointTypesByChannelType(constant.ChannelTypeOpenAI, name))
+		})
+	}
+}

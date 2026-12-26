@@ -68,6 +68,7 @@ func ResolveImageBillingRequestInput(c *gin.Context, info *relaycommon.RelayInfo
 		"n":          count,
 		"size":       request.Size,
 		"quality":    request.Quality,
+		"speed":      request.Speed,
 		"resolution": resolution,
 	}
 	if request.BillingParameters != nil {

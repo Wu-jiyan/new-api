@@ -14,6 +14,10 @@ var (
 		"dall-e-2",
 		"prefix:dall-e", // Deprecated upstream models; retained for compatible routes.
 		"gpt-image-",
+		"nano-banana",
+		"grok-imagine-image",
+		"seedream",
+		"midjourney",
 		"qwen-image",
 		"z-image",
 		"wan2.7-image-pro",

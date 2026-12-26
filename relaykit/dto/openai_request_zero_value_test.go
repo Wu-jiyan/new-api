@@ -339,3 +339,25 @@ func TestImageRequestPreserveGPTImage26Fields(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, string(raw), string(encoded))
 }
+
+// 契约: midjourney 的 speed 是已知可选字段,原样往返且不落入 Extra。
+func TestImageRequestPreservesSpeed(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, wantSpeed string
+	}{
+		{"fast", `{"model":"midjourney","prompt":"a cat","speed":"fast"}`, "fast"},
+		{"relax", `{"model":"midjourney","prompt":"a cat","speed":"relax"}`, "relax"},
+		{"omitted", `{"model":"midjourney","prompt":"a cat"}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var req ImageRequest
+			require.NoError(t, kitutil.Unmarshal([]byte(tc.raw), &req))
+			assert.Equal(t, tc.wantSpeed, req.Speed)
+			assert.NotContains(t, req.Extra, "speed")
+
+			encoded, err := kitutil.Marshal(req)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.raw, string(encoded))
+		})
+	}
+}

@@ -106,3 +106,31 @@ func TestConvertImageEditRequestMultipart(t *testing.T) {
 		convertAndReplay(t, c, prompt)
 	})
 }
+
+func TestConvertImageRequestJSONForwardsSpeed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name, path, body string
+		mode             int
+	}{
+		{"generations fast", "/v1/images/generations", `{"model":"midjourney","prompt":"a cat","speed":"fast"}`, relayconstant.RelayModeImagesGenerations},
+		{"generations relax", "/v1/images/generations", `{"model":"midjourney","prompt":"a cat","speed":"relax"}`, relayconstant.RelayModeImagesGenerations},
+		{"edits fast", "/v1/images/edits", `{"model":"midjourney","prompt":"a cat","speed":"fast"}`, relayconstant.RelayModeImagesEdits},
+		{"generations omitted stays omitted", "/v1/images/generations", `{"model":"midjourney","prompt":"a cat"}`, relayconstant.RelayModeImagesGenerations},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var request dto.ImageRequest
+			require.NoError(t, common.Unmarshal([]byte(tc.body), &request))
+
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, tc.path, bytes.NewBufferString(tc.body))
+			c.Request.Header.Set("Content-Type", "application/json")
+
+			converted, err := (&Adaptor{}).ConvertImageRequest(c, &relaycommon.RelayInfo{RelayMode: tc.mode}, request)
+			require.NoError(t, err)
+			encoded, err := common.Marshal(converted)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.body, string(encoded))
+		})
+	}
+}
