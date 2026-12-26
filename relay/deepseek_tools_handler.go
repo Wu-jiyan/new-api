@@ -44,8 +44,12 @@ func toolsRequestRejectedStatus(status int) bool {
 func DeepSeekToolsHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
 
+	// An OpenAI-compatible relay can expose the DeepSeek Tools paths under its
+	// own base URL; the model listing decides whether the channel is selected.
+	// Upstreams that lack the endpoint return their own error and keep it.
 	switch info.ChannelType {
 	case constant.ChannelTypeDeepSeek,
+		constant.ChannelTypeOpenAI,
 		constant.ChannelTypeNewAPI,
 		constant.ChannelTypeSub2API,
 		constant.ChannelTypeAdvancedCustom:

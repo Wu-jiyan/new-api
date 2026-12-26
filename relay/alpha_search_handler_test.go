@@ -127,7 +127,12 @@ func TestDeepSeekToolsHelper(t *testing.T) {
 			channelType: constant.ChannelTypeDeepSeek, status: http.StatusNotFound},
 		{name: "search through a New API channel", path: search, body: `{"query":"deepseek"}`,
 			response: results, channelType: constant.ChannelTypeNewAPI, status: http.StatusOK, settled: []int{375}},
-		{name: "channel without the endpoint", path: search, body: `{"query":"deepseek"}`, channelType: constant.ChannelTypeOpenAI},
+		{name: "search through an OpenAI-compatible channel", path: search, body: `{"query":"deepseek"}`,
+			response: results, channelType: constant.ChannelTypeOpenAI, status: http.StatusOK, settled: []int{375}},
+		{name: "OpenAI-compatible channel keeps its upstream tools error", path: fetch, body: `{"url":"https://example.com/missing"}`,
+			response:    `{"error":{"message":"Model deepseek-fetch is not supported by any configured account in this group","type":"model_not_found"}}`,
+			channelType: constant.ChannelTypeOpenAI, status: http.StatusNotFound},
+		{name: "channel without the endpoint", path: search, body: `{"query":"deepseek"}`, channelType: constant.ChannelTypeAnthropic},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -177,6 +182,7 @@ func TestDeepSeekToolsHelper(t *testing.T) {
 			if tc.status != http.StatusOK {
 				require.NotNil(t, apiErr)
 				assert.Equal(t, tc.status, apiErr.StatusCode)
+				assert.True(t, types.IsSkipRetryError(apiErr))
 				return
 			}
 			require.Nil(t, apiErr)
