@@ -107,13 +107,13 @@ func ParseAAEloResponse(body []byte) (map[string]AAEloScore, error) {
 // aaMediaLookupNames 一致的归一化模型名（小写、. 与 _ 转短横线）。
 // 只收录已核对与站内模型同款的显式别名，绝不按前缀推导：
 // HappyWan 在 AA 四个视频榜上都只写 happywan，站内上架的是
-// happywan-480p-gl、happywan-720p-ref-gl 与 happywan-jr；Gemini Nano Banana 与豆包
+// happywan-480p-gl、happywan-ref-gl 与 happywan-jr；Gemini Nano Banana 与豆包
 // Seedream 在站内带厂商前缀，AA 使用去掉前缀后的 slug；muse-video-2.0-gl 对应
 // AA 的 muse-video-2-720p。站内模型名已对齐官方风格（如
 // doubao-seedance-2-6-mc、kling-4.5-yb、muse-video-2.0-gl、wan3.0-video-jr，
 // 归一化后点换成短横线）；别名键使用归一化后的站内名。Seedance 只给同代标准版
-// 做显式别名参考：doubao-seedance-2-0-720p-ref-gl 与 doubao-seedance-2-0-mc
-// 对应 AA 的 seedance-2-0-1080p，doubao-seedance-2-5-720p-gl 对应
+// 做显式别名参考：doubao-seedance-2-0-ref-gl 与 doubao-seedance-2-0-mc
+// 对应 AA 的 seedance-2-0-1080p，doubao-seedance-2-5-gl 对应
 // seedance-2-5-1080p，doubao-seedance-2-6-mc 与 doubao-seedance-2-6-jr 对应
 // seedance-2-6-1080p；AA 以 1080p 测评标准版，站内是 720p ref 或更低分辨率的同代
 // 标准版，这里引用的是同代标准版官方 Elo 参考。AA 没有 Seedance 2.0 Fast、2.0 Mini、
@@ -123,25 +123,25 @@ func ParseAAEloResponse(body []byte) (map[string]AAEloScore, error) {
 // minimax-h3-768p，viduq4-ts 引用 Vidu Q4 唯一发布的 preview 行，Wan 3.0 与
 // Grok Imagine 1.5 使用对应的同代 slug。
 var aaMediaAliases = map[string][]string{
-	"gemini-nano-banana-2-1":          {"nano-banana-2-1"},
-	"gemini-nano-banana-3":            {"nano-banana-3"},
-	"gemini-nano-banana-2":            {"nano-banana-2"},
-	"doubao-seedream-5-5":             {"seedream-5-5"},
-	"doubao-seedream-5-0-pro":         {"seedream-5-0-pro"},
-	"happywan-480p-gl":                {"happywan"},
-	"happywan-720p-ref-gl":            {"happywan"},
-	"happywan-jr":                     {"happywan"},
-	"muse-video-2-0-gl":               {"muse-video-2-720p"},
-	"doubao-seedance-2-0-720p-ref-gl": {"seedance-2-0-1080p"},
-	"doubao-seedance-2-0-mc":          {"seedance-2-0-1080p"},
-	"doubao-seedance-2-5-720p-gl":     {"seedance-2-5-1080p"},
-	"doubao-seedance-2-6-mc":          {"seedance-2-6-1080p"},
-	"doubao-seedance-2-6-jr":          {"seedance-2-6-1080p"},
-	"kling-4-5-yb":                    {"kling-4-5-preview"},
-	"minimax-h3-lz":                   {"minimax-h3-768p"},
-	"viduq4-ts":                       {"vidu-q4-preview"},
-	"wan3-0-video-jr":                 {"wan-3-0"},
-	"grok-imagine-video-1-5-ts":       {"grok-imagine-video-1-5"},
+	"gemini-nano-banana-2-1":     {"nano-banana-2-1"},
+	"gemini-nano-banana-3":       {"nano-banana-3"},
+	"gemini-nano-banana-2":       {"nano-banana-2"},
+	"doubao-seedream-5-5":        {"seedream-5-5"},
+	"doubao-seedream-5-0-pro":    {"seedream-5-0-pro"},
+	"happywan-480p-gl":           {"happywan"},
+	"happywan-ref-gl":            {"happywan"},
+	"happywan-jr":                {"happywan"},
+	"muse-video-2-0-gl":          {"muse-video-2-720p"},
+	"doubao-seedance-2-0-ref-gl": {"seedance-2-0-1080p"},
+	"doubao-seedance-2-0-mc":     {"seedance-2-0-1080p"},
+	"doubao-seedance-2-5-gl":     {"seedance-2-5-1080p"},
+	"doubao-seedance-2-6-mc":     {"seedance-2-6-1080p"},
+	"doubao-seedance-2-6-jr":     {"seedance-2-6-1080p"},
+	"kling-4-5-yb":               {"kling-4-5-preview"},
+	"minimax-h3-lz":              {"minimax-h3-768p"},
+	"viduq4-ts":                  {"vidu-q4-preview"},
+	"wan3-0-video-jr":            {"wan-3-0"},
+	"grok-imagine-video-1-5-ts":  {"grok-imagine-video-1-5"},
 }
 
 // aaMediaLookupNames 返回模型在媒体榜单上可精确匹配的 slug，依次为归一化后的

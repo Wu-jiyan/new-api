@@ -279,7 +279,7 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		},
 		{
 			name:      "happywan 720p alias gets all four video boards",
-			modelName: "happywan-720p-ref-gl",
+			modelName: "happywan-ref-gl",
 			want:      happyWanAll,
 		},
 		{
@@ -343,32 +343,32 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		},
 		{
 			name:      "seedance 2.0 standard 720p ref uses seedance-2-0-1080p reference score",
-			modelName: "doubao-seedance-2-0-720p-ref-gl",
+			modelName: "doubao-seedance-2-0-ref-gl",
 			want:      seedance20All,
 		},
 		{
 			name:      "seedance 2.5 standard 720p uses seedance-2-5-1080p reference score",
-			modelName: "doubao-seedance-2-5-720p-gl",
+			modelName: "doubao-seedance-2-5-gl",
 			want:      seedance25All,
 		},
 		{
 			name:      "seedance 2.0 fast is not aliased to seedance 2.0 standard",
-			modelName: "doubao-seedance-2-0-fast-720p-ref-gl",
+			modelName: "doubao-seedance-2-0-fast-ref-gl",
 			want:      map[string]AAEloScore{},
 		},
 		{
 			name:      "seedance 2.0 mini is not aliased to seedance 2.0 standard",
-			modelName: "doubao-seedance-2-0-mini-720p-ref-gl",
+			modelName: "doubao-seedance-2-0-mini-ref-gl",
 			want:      map[string]AAEloScore{},
 		},
 		{
 			name:      "seedance 2.6 flash 480p is not aliased to 2.5 flash or 2.6 flagship",
-			modelName: "doubao-seedance-2-6-flash-480p-ref-gl",
+			modelName: "doubao-seedance-2-6-flash-ref-gl",
 			want:      map[string]AAEloScore{},
 		},
 		{
 			name:      "seedance 2.6 flash 720p call is not aliased to 2.5 flash or 2.6 flagship",
-			modelName: "doubao-seedance-2-6-flash-720p-ref-call-gl",
+			modelName: "doubao-seedance-2-6-flash-ref-call-gl",
 			want:      map[string]AAEloScore{},
 		},
 		{
