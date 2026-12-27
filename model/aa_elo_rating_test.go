@@ -156,7 +156,8 @@ func TestAAEloScoresMatchExactSlugsAndHappyWanAlias(t *testing.T) {
 // 新增媒体模型只通过已核对的显式别名命中 AA 榜单：模型名中的点先归一化为
 // 短横线，绝不跨型号做前缀/后缀匹配；HappyWan 新旧站内名都保留，Seedance
 // 只有同代标准版引用 AA 的官方 Elo 参考分，Fast/Mini/2.6 Flash 不得套用
-// 其它档位或 2.5 Flash 的分数，midjourney 不在快照中，均不得拿到分数。
+// 其它档位或 2.5 Flash 的分数，Kling 4.0 Flash 不得套用 Kling 4.0 标准版，
+// midjourney 不在快照中，均不得拿到分数。
 func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 	nano21 := AAEloScore{Elo: 1281, CI95: 11}
 	nano3 := AAEloScore{Elo: 1295, CI95: 10}
@@ -177,12 +178,17 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		"grok-imagine-image":     grokImage,
 	}
 	videoBoard := map[string]AAEloScore{
-		"happywan":           happyWan,
-		"muse-video-2-720p":  museVideo,
-		"seedance-2-0-1080p": {Elo: 1180, CI95: 12},
-		"seedance-2-5-1080p": {Elo: 1210, CI95: 12},
-		"seedance-2-5-flash": {Elo: 1150, CI95: 13},
-		"seedance-2-6-1080p": {Elo: 1240, CI95: 11},
+		"happywan":               happyWan,
+		"muse-video-2-720p":      museVideo,
+		"seedance-2-0-1080p":     {Elo: 1180, CI95: 12},
+		"seedance-2-5-1080p":     {Elo: 1210, CI95: 12},
+		"seedance-2-5-flash":     {Elo: 1150, CI95: 13},
+		"seedance-2-6-1080p":     {Elo: 1240, CI95: 11},
+		"kling-4-5-preview":      {Elo: 1239, CI95: 15},
+		"minimax-h3-768p":        {Elo: 1127, CI95: 13},
+		"vidu-q4-preview":        {Elo: 990, CI95: 13},
+		"wan-3-0":                {Elo: 1138, CI95: 13},
+		"grok-imagine-video-1-5": {Elo: 1043, CI95: 13},
 	}
 	snapshot := AAEloSnapshot{
 		AAEloDimensionImageTextToImage:       imageBoard,
@@ -217,6 +223,14 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		AAEloDimensionVideoTextToVideoAudio:  seedance25,
 		AAEloDimensionVideoImageToVideo:      seedance25,
 		AAEloDimensionVideoImageToVideoAudio: seedance25,
+	}
+	videoScoreAll := func(score AAEloScore) map[string]AAEloScore {
+		return map[string]AAEloScore{
+			AAEloDimensionVideoTextToVideo:       score,
+			AAEloDimensionVideoTextToVideoAudio:  score,
+			AAEloDimensionVideoImageToVideo:      score,
+			AAEloDimensionVideoImageToVideoAudio: score,
+		}
 	}
 	cases := []struct {
 		name      string
@@ -355,6 +369,66 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		{
 			name:      "seedance 2.6 flash 720p call is not aliased to 2.5 flash or 2.6 flagship",
 			modelName: "seedance2.6-flash-720p-ref-call-gl",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "seedance 2.6 standard mc uses the 2.6 standard reference score",
+			modelName: "seedance2.6-mc",
+			want:      videoScoreAll(videoBoard["seedance-2-6-1080p"]),
+		},
+		{
+			name:      "seedance 2.6 standard jr uses the 2.6 standard reference score",
+			modelName: "seedance2.6-jr",
+			want:      videoScoreAll(videoBoard["seedance-2-6-1080p"]),
+		},
+		{
+			name:      "seedance 2.0 standard mc uses the 2.0 standard reference score",
+			modelName: "seedance2.0-mc",
+			want:      seedance20All,
+		},
+		{
+			name:      "kling 4.5 yb uses the kling 4.5 preview reference score",
+			modelName: "kling4.5-yb",
+			want:      videoScoreAll(videoBoard["kling-4-5-preview"]),
+		},
+		{
+			name:      "hailuo 3 lz uses the minimax h3 768p reference score",
+			modelName: "hailuo3-lz",
+			want:      videoScoreAll(videoBoard["minimax-h3-768p"]),
+		},
+		{
+			name:      "happywan jr uses the happywan reference score",
+			modelName: "happywan-jr",
+			want:      happyWanAll,
+		},
+		{
+			name:      "vidu q4 ts uses the vidu q4 preview reference score",
+			modelName: "vidu-q4-ts",
+			want:      videoScoreAll(videoBoard["vidu-q4-preview"]),
+		},
+		{
+			name:      "wan 3.0 jr uses the wan 3.0 reference score",
+			modelName: "wan3.0-jr",
+			want:      videoScoreAll(videoBoard["wan-3-0"]),
+		},
+		{
+			name:      "grok imagine 1.5 ts uses the standard 1.5 reference score",
+			modelName: "grok1.5-ts",
+			want:      videoScoreAll(videoBoard["grok-imagine-video-1-5"]),
+		},
+		{
+			name:      "seedance 2.6 flash mc is not aliased to 2.6 standard",
+			modelName: "seedance2.6-flash-mc",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "seedance 2.6 flash ts is not aliased to 2.6 standard",
+			modelName: "seedance2.6-flash-ts",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "kling 4.0 flash is not aliased to kling 4.0 standard",
+			modelName: "kling4.0-flash-kk",
 			want:      map[string]AAEloScore{},
 		},
 		{

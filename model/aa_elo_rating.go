@@ -110,11 +110,15 @@ func ParseAAEloResponse(body []byte) (map[string]AAEloScore, error) {
 // happywan-480p-gl 与 happywan-720p-ref-gl；Gemini Nano Banana 与豆包
 // Seedream 在站内带厂商前缀，AA 使用去掉前缀后的 slug；muse2.0-gl 对应
 // AA 的 muse-video-2-720p。Seedance 只给同代标准版做显式别名参考：
-// seedance2.0-720p-ref-gl 对应 AA 的 seedance-2-0-1080p，seedance2.5-720p-gl
-// 对应 seedance-2-5-1080p；AA 以 1080p 测评标准版，站内是 720p ref 规格，
-// 这里引用的是同代标准版官方 Elo 参考。AA 没有 Seedance 2.0 Fast、2.0 Mini、
-// 2.6 Flash 的独立行，2.5 Flash 也不是 2.6 Flash，这些型号不做别名，也不
-// 回退到旗舰版或其他档位。
+// seedance2.0-720p-ref-gl 与 seedance2.0-mc 对应 AA 的 seedance-2-0-1080p，
+// seedance2.5-720p-gl 对应 seedance-2-5-1080p，seedance2.6-mc 与 seedance2.6-jr
+// 对应 seedance-2-6-1080p；AA 以 1080p 测评标准版，站内是 720p ref 或更低分辨率
+// 的同代标准版，这里引用的是同代标准版官方 Elo 参考。AA 没有 Seedance 2.0 Fast、
+// 2.0 Mini、2.6 Flash 的独立行，2.5 Flash 也不是 2.6 Flash，这些型号不做别名，
+// 也不回退到旗舰版或其他档位。Kling 4.5 只有 preview 行，kling4.5-yb 引用它；
+// Kling 4.0 Flash 不是 AA 的 kling-4-0 标准版，不做别名。海螺 3 的 768p 线路对应
+// minimax-h3-768p，Vidu Q4 只有 preview 行，Wan 3.0 与 Grok Imagine 1.5 使用
+// 对应的同代 slug；HappyWan 的新旧线路都引用 AA 的 happywan。
 var aaMediaAliases = map[string][]string{
 	"gemini-nano-banana-2-1":  {"nano-banana-2-1"},
 	"gemini-nano-banana-3":    {"nano-banana-3"},
@@ -123,9 +127,18 @@ var aaMediaAliases = map[string][]string{
 	"doubao-seedream-5-0-pro": {"seedream-5-0-pro"},
 	"happywan-480p-gl":        {"happywan"},
 	"happywan-720p-ref-gl":    {"happywan"},
+	"happywan-jr":             {"happywan"},
 	"muse2-0-gl":              {"muse-video-2-720p"},
 	"seedance2-0-720p-ref-gl": {"seedance-2-0-1080p"},
+	"seedance2-0-mc":          {"seedance-2-0-1080p"},
 	"seedance2-5-720p-gl":     {"seedance-2-5-1080p"},
+	"seedance2-6-mc":          {"seedance-2-6-1080p"},
+	"seedance2-6-jr":          {"seedance-2-6-1080p"},
+	"kling4-5-yb":             {"kling-4-5-preview"},
+	"hailuo3-lz":              {"minimax-h3-768p"},
+	"vidu-q4-ts":              {"vidu-q4-preview"},
+	"wan3-0-jr":               {"wan-3-0"},
+	"grok1-5-ts":              {"grok-imagine-video-1-5"},
 }
 
 // aaMediaLookupNames 返回模型在媒体榜单上可精确匹配的 slug，依次为归一化后的
