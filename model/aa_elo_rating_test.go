@@ -155,7 +155,8 @@ func TestAAEloScoresMatchExactSlugsAndHappyWanAlias(t *testing.T) {
 
 // 新增媒体模型只通过已核对的显式别名命中 AA 榜单：模型名中的点先归一化为
 // 短横线，绝不跨型号做前缀/后缀匹配；HappyWan 新旧站内名都保留，Seedance
-// 与 AA 不同款、midjourney 不在快照中，均不得拿到分数。
+// 只有同代标准版引用 AA 的官方 Elo 参考分，Fast/Mini/2.6 Flash 不得套用
+// 其它档位或 2.5 Flash 的分数，midjourney 不在快照中，均不得拿到分数。
 func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 	nano21 := AAEloScore{Elo: 1281, CI95: 11}
 	nano3 := AAEloScore{Elo: 1295, CI95: 10}
@@ -202,6 +203,20 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		AAEloDimensionVideoTextToVideoAudio:  museVideo,
 		AAEloDimensionVideoImageToVideo:      museVideo,
 		AAEloDimensionVideoImageToVideoAudio: museVideo,
+	}
+	seedance20 := videoBoard["seedance-2-0-1080p"]
+	seedance25 := videoBoard["seedance-2-5-1080p"]
+	seedance20All := map[string]AAEloScore{
+		AAEloDimensionVideoTextToVideo:       seedance20,
+		AAEloDimensionVideoTextToVideoAudio:  seedance20,
+		AAEloDimensionVideoImageToVideo:      seedance20,
+		AAEloDimensionVideoImageToVideoAudio: seedance20,
+	}
+	seedance25All := map[string]AAEloScore{
+		AAEloDimensionVideoTextToVideo:       seedance25,
+		AAEloDimensionVideoTextToVideoAudio:  seedance25,
+		AAEloDimensionVideoImageToVideo:      seedance25,
+		AAEloDimensionVideoImageToVideoAudio: seedance25,
 	}
 	cases := []struct {
 		name      string
@@ -313,17 +328,32 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 			want:      map[string]AAEloScore{},
 		},
 		{
-			name:      "seedance 2.0 720p is not aliased to 1080p board entry",
+			name:      "seedance 2.0 standard 720p ref uses seedance-2-0-1080p reference score",
 			modelName: "seedance2.0-720p-ref-gl",
-			want:      map[string]AAEloScore{},
+			want:      seedance20All,
 		},
 		{
-			name:      "seedance 2.5 720p is not aliased to 1080p board entry",
+			name:      "seedance 2.5 standard 720p uses seedance-2-5-1080p reference score",
 			modelName: "seedance2.5-720p-gl",
+			want:      seedance25All,
+		},
+		{
+			name:      "seedance 2.0 fast is not aliased to seedance 2.0 standard",
+			modelName: "seedance2.0-fast-720p-ref-gl",
 			want:      map[string]AAEloScore{},
 		},
 		{
-			name:      "seedance 2.6 flash is not aliased to flash board entry",
+			name:      "seedance 2.0 mini is not aliased to seedance 2.0 standard",
+			modelName: "seedance2.0-mini-720p-ref-gl",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "seedance 2.6 flash 480p is not aliased to 2.5 flash or 2.6 flagship",
+			modelName: "seedance2.6-flash-480p-ref-gl",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "seedance 2.6 flash 720p call is not aliased to 2.5 flash or 2.6 flagship",
 			modelName: "seedance2.6-flash-720p-ref-call-gl",
 			want:      map[string]AAEloScore{},
 		},

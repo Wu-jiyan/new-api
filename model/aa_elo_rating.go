@@ -109,8 +109,12 @@ func ParseAAEloResponse(body []byte) (map[string]AAEloScore, error) {
 // HappyWan 在 AA 四个视频榜上都只写 happywan，站内上架的是
 // happywan-480p-gl 与 happywan-720p-ref-gl；Gemini Nano Banana 与豆包
 // Seedream 在站内带厂商前缀，AA 使用去掉前缀后的 slug；muse2.0-gl 对应
-// AA 的 muse-video-2-720p。Seedance 站内型号与 AA 的分辨率/版本不同款，
-// 不做别名。
+// AA 的 muse-video-2-720p。Seedance 只给同代标准版做显式别名参考：
+// seedance2.0-720p-ref-gl 对应 AA 的 seedance-2-0-1080p，seedance2.5-720p-gl
+// 对应 seedance-2-5-1080p；AA 以 1080p 测评标准版，站内是 720p ref 规格，
+// 这里引用的是同代标准版官方 Elo 参考。AA 没有 Seedance 2.0 Fast、2.0 Mini、
+// 2.6 Flash 的独立行，2.5 Flash 也不是 2.6 Flash，这些型号不做别名，也不
+// 回退到旗舰版或其他档位。
 var aaMediaAliases = map[string][]string{
 	"gemini-nano-banana-2-1":  {"nano-banana-2-1"},
 	"gemini-nano-banana-3":    {"nano-banana-3"},
@@ -120,6 +124,8 @@ var aaMediaAliases = map[string][]string{
 	"happywan-480p-gl":        {"happywan"},
 	"happywan-720p-ref-gl":    {"happywan"},
 	"muse2-0-gl":              {"muse-video-2-720p"},
+	"seedance2-0-720p-ref-gl": {"seedance-2-0-1080p"},
+	"seedance2-5-720p-gl":     {"seedance-2-5-1080p"},
 }
 
 // aaMediaLookupNames 返回模型在媒体榜单上可精确匹配的 slug，依次为归一化后的
