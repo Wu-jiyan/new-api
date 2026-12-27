@@ -81,7 +81,7 @@ import {
   getApiKey,
   getTokenAutoGroups,
 } from '../api'
-import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
+import { DEFAULT_GROUP, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
 import {
   getApiKeyFormSchema,
   type ApiKeyFormValues,
@@ -294,6 +294,18 @@ export function ApiKeysMutateDrawer({
     isUpdate && currentRow ? `update:${currentRow.id}` : 'create'
   const isFormInitialized = initializedTarget === formTarget
   const selectedGroup = form.watch('group')
+  // The empty sentinel reverts a concrete selection to the user's own group.
+  // While Auto routing is selected it is omitted, so the group ordering only
+  // sees routable groups; empty and concrete selections still offer it.
+  const groupSelectOptions = useMemo<ApiKeyGroupOption[]>(
+    () => [
+      ...(selectedGroup === 'auto'
+        ? []
+        : [{ value: DEFAULT_GROUP, label: t('Follow user group') }]),
+      ...groups,
+    ],
+    [groups, selectedGroup, t]
+  )
 
   // Correct group after groups load: if the form value is not in available groups, fall back
   useEffect(() => {
@@ -448,7 +460,7 @@ export function ApiKeysMutateDrawer({
                     <FormLabel>{t('Group')}</FormLabel>
                     <FormControl>
                       <ApiKeyGroupCombobox
-                        options={groups}
+                        options={groupSelectOptions}
                         value={field.value}
                         onValueChange={(group) => {
                           field.onChange(group)

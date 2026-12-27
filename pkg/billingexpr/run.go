@@ -67,6 +67,13 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 		trace.ImageCount = &imageCount
 	}
 
+	// All calendar and clock predicates in this evaluation see the same instant.
+	// A non-zero request.Now pins it, so a re-evaluation after the request
+	// finished observes the same instant as the original pricing.
+	now := request.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
 	env := map[string]any{
 		"image_count": float64(imageCount),
 		"p":           params.P,
@@ -135,11 +142,12 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 			}
 			return strings.Contains(fmt.Sprint(source), substr)
 		},
-		"hour":    func(tz string) int { return timeInZone(tz, request.Now).Hour() },
-		"minute":  func(tz string) int { return timeInZone(tz, request.Now).Minute() },
-		"weekday": func(tz string) int { return int(timeInZone(tz, request.Now).Weekday()) },
-		"month":   func(tz string) int { return int(timeInZone(tz, request.Now).Month()) },
-		"day":     func(tz string) int { return timeInZone(tz, request.Now).Day() },
+		"hour":    func(tz string) int { return timeInZone(now, tz).Hour() },
+		"minute":  func(tz string) int { return timeInZone(now, tz).Minute() },
+		"weekday": func(tz string) int { return int(timeInZone(now, tz).Weekday()) },
+		"month":   func(tz string) int { return int(timeInZone(now, tz).Month()) },
+		"day":     func(tz string) int { return timeInZone(now, tz).Day() },
+		"holiday": func(region string) bool { return region == "CN" && chinaHoliday(now) },
 		"max":     math.Max,
 		"min":     math.Min,
 		"abs":     math.Abs,
@@ -158,16 +166,15 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 	return f, trace, nil
 }
 
-// timeInZone resolves the wall clock a time probe sees. A non-zero now pins
-// the clock so a re-evaluation after the request finished observes the same
-// instant as the original pricing.
-func timeInZone(tz string, now time.Time) time.Time {
-	if now.IsZero() {
-		now = time.Now()
-	}
+// timeInZone resolves the wall clock a time probe sees; runProgram pins that
+// instant, so this only maps it into the requested zone.
+func timeInZone(now time.Time, tz string) time.Time {
 	tz = strings.TrimSpace(tz)
 	if tz == "" {
 		return now.UTC()
+	}
+	if tz == "Asia/Shanghai" {
+		return now.In(shanghai)
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil {

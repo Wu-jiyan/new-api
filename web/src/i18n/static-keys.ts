@@ -114,6 +114,9 @@ export const STATIC_I18N_KEYS = [
   'TypeSafe SystemOne',
   'Evaluate states against typed questions with TypeSafe System One models such as Jev',
   'TypeSafe API key',
+  'OpenCode',
+  'OpenCode API Key',
+  'Connect to OpenCode model inference services',
 
   'Price per image',
   'Per image',

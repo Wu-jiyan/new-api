@@ -81,6 +81,8 @@ func ChannelType2APIType(channelType int) (int, bool) {
 		apiType = constant.APITypeSub2API
 	case constant.ChannelTypeNewAPI:
 		apiType = constant.APITypeNewAPI
+	case constant.ChannelTypeOpenCode:
+		apiType = constant.APITypeOpenCode
 	case constant.ChannelTypeTypeSafe:
 		apiType = constant.APITypeTypeSafe
 	}
