@@ -393,7 +393,7 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		},
 		{
 			name:      "hailuo 3 lz uses the minimax h3 768p reference score",
-			modelName: "minimax-h3",
+			modelName: "minimax-h3-lz",
 			want:      videoScoreAll(videoBoard["minimax-h3-768p"]),
 		},
 		{

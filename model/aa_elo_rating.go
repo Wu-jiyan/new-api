@@ -119,7 +119,7 @@ func ParseAAEloResponse(body []byte) (map[string]AAEloScore, error) {
 // 标准版，这里引用的是同代标准版官方 Elo 参考。AA 没有 Seedance 2.0 Fast、2.0 Mini、
 // 2.6 Flash 的独立行，2.5 Flash 也不是 2.6 Flash，这些型号不做别名，也不回退到
 // 旗舰版或其他档位。Kling 4.5 只有 preview 行，kling-4.5-yb 引用它；Kling 4.0 Flash
-// 不是 AA 的 kling-4-0 标准版，不做别名。minimax-h3（海螺 3 的 768p 线路）对应 AA 的
+// 不是 AA 的 kling-4-0 标准版，不做别名。minimax-h3-lz（海螺 3 的 768p 线路）对应 AA 的
 // minimax-h3-768p，viduq4-ts 引用 Vidu Q4 唯一发布的 preview 行，Wan 3.0 与
 // Grok Imagine 1.5 使用对应的同代 slug。
 var aaMediaAliases = map[string][]string{
@@ -138,7 +138,7 @@ var aaMediaAliases = map[string][]string{
 	"doubao-seedance-2-6-mc":          {"seedance-2-6-1080p"},
 	"doubao-seedance-2-6-jr":          {"seedance-2-6-1080p"},
 	"kling-4-5-yb":                    {"kling-4-5-preview"},
-	"minimax-h3":                      {"minimax-h3-768p"},
+	"minimax-h3-lz":                   {"minimax-h3-768p"},
 	"viduq4-ts":                       {"vidu-q4-preview"},
 	"wan3-0-video-jr":                 {"wan-3-0"},
 	"grok-imagine-video-1-5-ts":       {"grok-imagine-video-1-5"},
