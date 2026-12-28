@@ -1026,4 +1026,19 @@ describe('shared plugin price summaries', () => {
     })
     expect(summary?.primaryEntries[0].formattedRange).toContain('$0.2')
   })
+
+  test('does not quote a fallback request constant for mixed per-second task pricing', () => {
+    const model = pricingModel({
+      billing_mode: 'tiered_expr',
+      billing_expr:
+        'u("resolution") == "1080p" ? tier("base", u("seconds") * 2.2) : u("seconds") == 4 ? tier("base", 2.5) : tier("base", 20)',
+      billing_usage_schema: {
+        seconds: { type: 'number', unit: 'second' },
+        resolution: { enum: ['480p', '1080p'] },
+      },
+    })
+    const summary = getDynamicPricingSummary(model, summaryOptions)
+    expect(summary?.isSpecialExpression).toBe(false)
+    expect(summary?.primaryEntries).toEqual([])
+  })
 })

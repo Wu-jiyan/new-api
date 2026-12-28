@@ -558,6 +558,7 @@ export function getDynamicPricingSummary(
   }
   let entries = getDynamicPriceEntries(tier, priceOptions)
   let isMixedBilling = false
+  let constantOnlyTask = false
   if (!isTaskUsage) {
     const tokenTier = summaryTiers.find(
       (item) => !isTaskPricingTier(item) && item.billingUnit !== 'request'
@@ -618,6 +619,7 @@ export function getDynamicPricingSummary(
     if (!hasUnitPrices && constantPrices.length > 0) {
       const min = Math.min(...constantPrices)
       const max = Math.max(...constantPrices)
+      constantOnlyTask = true
       entries = [
         {
           key: 'constant',
@@ -655,9 +657,12 @@ export function getDynamicPricingSummary(
             (entry) => entry.unit !== 'request' && entry.unit !== 'image'
           )
           if (unitEntries.length > 0) return unitEntries
-          return entries.filter(
-            (entry) => entry.field === 'constant' && entry.unit === 'request'
-          )
+          return constantOnlyTask
+            ? entries.filter(
+                (entry) =>
+                  entry.field === 'constant' && entry.unit === 'request'
+              )
+            : []
         })()
       : entries.filter(
           (entry) =>
