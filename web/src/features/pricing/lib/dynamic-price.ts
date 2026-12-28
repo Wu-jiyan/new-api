@@ -602,6 +602,42 @@ export function getDynamicPricingSummary(
             : `${formatTaskUsageUnitPrice(range.min, options)} – ${formatTaskUsageUnitPrice(range.max, options)}`,
       }
     })
+    // Task prices whose amount depends only on the requested facts (for
+    // example seconds and resolution) carry the whole price in `constant`.
+    // The fallback tier only describes one combination, so quote the full
+    // constant range on the card when every tier is a fixed request price.
+    const taskTiers = tiers.filter(isTaskPricingTier)
+    const hasUnitPrices = taskTiers.some(
+      (taskTier) =>
+        Number(taskTier.unitPrices.seconds) > 0 ||
+        Object.values(taskTier.unitPrices).some((value) => value > 0)
+    )
+    const constantPrices = taskTiers
+      .map((taskTier) => taskTier.constant)
+      .filter((value) => Number.isFinite(value) && value > 0)
+    if (!hasUnitPrices && constantPrices.length > 0) {
+      const min = Math.min(...constantPrices)
+      const max = Math.max(...constantPrices)
+      entries = [
+        {
+          key: 'constant',
+          field: 'constant',
+          label: 'Price per request',
+          shortLabel: 'Per-call',
+          labelKind: 'i18n',
+          value: min,
+          minValue: min,
+          maxValue: max,
+          formatted: formatTaskUsageUnitPrice(min, options),
+          formattedRange:
+            min === max
+              ? undefined
+              : `${formatTaskUsageUnitPrice(min, options)} – ${formatTaskUsageUnitPrice(max, options)}`,
+          unit: 'request',
+        },
+        ...entries.filter((entry) => entry.field !== 'constant'),
+      ]
+    }
   }
   const rawExpression = model.billing_expr || ''
 
@@ -614,9 +650,15 @@ export function getDynamicPricingSummary(
     rawExpression,
     entries,
     primaryEntries: isTaskUsage
-      ? entries.filter(
-          (entry) => entry.unit !== 'request' && entry.unit !== 'image'
-        )
+      ? (() => {
+          const unitEntries = entries.filter(
+            (entry) => entry.unit !== 'request' && entry.unit !== 'image'
+          )
+          if (unitEntries.length > 0) return unitEntries
+          return entries.filter(
+            (entry) => entry.field === 'constant' && entry.unit === 'request'
+          )
+        })()
       : entries.filter(
           (entry) =>
             entry.unit === 'request' ||

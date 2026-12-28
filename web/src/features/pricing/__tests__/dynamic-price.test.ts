@@ -1003,4 +1003,27 @@ describe('shared plugin price summaries', () => {
       formatted: '$3',
     })
   })
+
+  test('quotes the full request range for task prices driven only by request facts', () => {
+    const model = pricingModel({
+      billing_mode: 'tiered_expr',
+      billing_expr:
+        'u("resolution") == "up720p" ? u("seconds") == 4 ? tier("base", 0.2) : tier("base", 0.5) : u("seconds") == 4 ? tier("base", 0.45) : tier("base", 1)',
+      billing_usage_schema: {
+        seconds: { type: 'number', unit: 'second' },
+        resolution: { enum: ['720p', 'up720p'] },
+      },
+    })
+    const summary = getDynamicPricingSummary(model, summaryOptions)
+    expect(summary?.isSpecialExpression).toBe(false)
+    expect(summary?.tierCount).toBe(4)
+    expect(summary?.primaryEntries).toHaveLength(1)
+    expect(summary?.primaryEntries[0]).toMatchObject({
+      field: 'constant',
+      unit: 'request',
+      minValue: 0.2,
+      maxValue: 1,
+    })
+    expect(summary?.primaryEntries[0].formattedRange).toContain('$0.2')
+  })
 })
