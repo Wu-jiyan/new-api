@@ -189,6 +189,8 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		"vidu-q4-preview":        {Elo: 990, CI95: 13},
 		"wan-3-0":                {Elo: 1138, CI95: 13},
 		"grok-imagine-video-1-5": {Elo: 1043, CI95: 13},
+		"magi-2":                 {Elo: 1139, CI95: 13},
+		"gemini-omni-flash-1-2":  {Elo: 1109, CI95: 14},
 	}
 	snapshot := AAEloSnapshot{
 		AAEloDimensionImageTextToImage:       imageBoard,
@@ -429,6 +431,191 @@ func TestAAEloScoresExplicitMediaAliases(t *testing.T) {
 		{
 			name:      "kling 4.0 flash is not aliased to kling 4.0 standard",
 			modelName: "kling-4.0-flash-kk",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-0-sx",
+			modelName: "doubao-seedance-2-0-sx",
+			want:      videoScoreAll(videoBoard["seedance-2-0-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-0-ts",
+			modelName: "doubao-seedance-2-0-ts",
+			want:      videoScoreAll(videoBoard["seedance-2-0-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-0-jr",
+			modelName: "doubao-seedance-2-0-jr",
+			want:      videoScoreAll(videoBoard["seedance-2-0-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-mc",
+			modelName: "doubao-seedance-2-5-mc",
+			want:      videoScoreAll(videoBoard["seedance-2-5-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-sx",
+			modelName: "doubao-seedance-2-5-sx",
+			want:      videoScoreAll(videoBoard["seedance-2-5-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-mt",
+			modelName: "doubao-seedance-2-5-mt",
+			want:      videoScoreAll(videoBoard["seedance-2-5-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-kk2",
+			modelName: "doubao-seedance-2-5-kk2",
+			want:      videoScoreAll(videoBoard["seedance-2-5-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-flash-jr",
+			modelName: "doubao-seedance-2-5-flash-jr",
+			want:      videoScoreAll(videoBoard["seedance-2-5-flash"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-flash-mc",
+			modelName: "doubao-seedance-2-5-flash-mc",
+			want:      videoScoreAll(videoBoard["seedance-2-5-flash"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-flash-sx",
+			modelName: "doubao-seedance-2-5-flash-sx",
+			want:      videoScoreAll(videoBoard["seedance-2-5-flash"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-flash-ts",
+			modelName: "doubao-seedance-2-5-flash-ts",
+			want:      videoScoreAll(videoBoard["seedance-2-5-flash"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-5-flash-hx",
+			modelName: "doubao-seedance-2-5-flash-hx",
+			want:      videoScoreAll(videoBoard["seedance-2-5-flash"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-6-sy",
+			modelName: "doubao-seedance-2-6-sy",
+			want:      videoScoreAll(videoBoard["seedance-2-6-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-6-ts",
+			modelName: "doubao-seedance-2-6-ts",
+			want:      videoScoreAll(videoBoard["seedance-2-6-1080p"]),
+		},
+		{
+			name:      "batch2 alias doubao-seedance-2-6-jr2",
+			modelName: "doubao-seedance-2-6-jr2",
+			want:      videoScoreAll(videoBoard["seedance-2-6-1080p"]),
+		},
+		{
+			name:      "batch2 alias kling-4.5-jr",
+			modelName: "kling-4.5-jr",
+			want:      videoScoreAll(videoBoard["kling-4-5-preview"]),
+		},
+		{
+			name:      "batch2 alias kling-4.5-jr2",
+			modelName: "kling-4.5-jr2",
+			want:      videoScoreAll(videoBoard["kling-4-5-preview"]),
+		},
+		{
+			name:      "batch2 alias kling-4.5-ts",
+			modelName: "kling-4.5-ts",
+			want:      videoScoreAll(videoBoard["kling-4-5-preview"]),
+		},
+		{
+			name:      "batch2 alias kling-4.5-ts2",
+			modelName: "kling-4.5-ts2",
+			want:      videoScoreAll(videoBoard["kling-4-5-preview"]),
+		},
+		{
+			name:      "batch2 alias minimax-h3-lz2",
+			modelName: "minimax-h3-lz2",
+			want:      videoScoreAll(videoBoard["minimax-h3-768p"]),
+		},
+		{
+			name:      "batch2 alias minimax-h3-ts",
+			modelName: "minimax-h3-ts",
+			want:      videoScoreAll(videoBoard["minimax-h3-768p"]),
+		},
+		{
+			name:      "batch2 alias minimax-h3-wb",
+			modelName: "minimax-h3-wb",
+			want:      videoScoreAll(videoBoard["minimax-h3-768p"]),
+		},
+		{
+			name:      "batch2 alias minimax-h3-yb",
+			modelName: "minimax-h3-yb",
+			want:      videoScoreAll(videoBoard["minimax-h3-768p"]),
+		},
+		{
+			name:      "batch2 alias happywan-mc",
+			modelName: "happywan-mc",
+			want:      videoScoreAll(videoBoard["happywan"]),
+		},
+		{
+			name:      "batch2 alias happywan-sy",
+			modelName: "happywan-sy",
+			want:      videoScoreAll(videoBoard["happywan"]),
+		},
+		{
+			name:      "batch2 alias magi-2-kk",
+			modelName: "magi-2-kk",
+			want:      videoScoreAll(videoBoard["magi-2"]),
+		},
+		{
+			name:      "batch2 alias magi-2-sy",
+			modelName: "magi-2-sy",
+			want:      videoScoreAll(videoBoard["magi-2"]),
+		},
+		{
+			name:      "batch2 alias magi-2-yb",
+			modelName: "magi-2-yb",
+			want:      videoScoreAll(videoBoard["magi-2"]),
+		},
+		{
+			name:      "batch2 alias muse-video-2.0-fb",
+			modelName: "muse-video-2.0-fb",
+			want:      videoScoreAll(videoBoard["muse-video-2-720p"]),
+		},
+		{
+			name:      "batch2 alias muse-video-2.0-jr",
+			modelName: "muse-video-2.0-jr",
+			want:      videoScoreAll(videoBoard["muse-video-2-720p"]),
+		},
+		{
+			name:      "batch2 alias wan3.0-video-hx",
+			modelName: "wan3.0-video-hx",
+			want:      videoScoreAll(videoBoard["wan-3-0"]),
+		},
+		{
+			name:      "batch2 alias wan3.0-video-ts",
+			modelName: "wan3.0-video-ts",
+			want:      videoScoreAll(videoBoard["wan-3-0"]),
+		},
+		{
+			name:      "batch2 alias wan3.0-video-yb3",
+			modelName: "wan3.0-video-yb3",
+			want:      videoScoreAll(videoBoard["wan-3-0"]),
+		},
+		{
+			name:      "batch2 alias gemini-omni-flash-1.2",
+			modelName: "gemini-omni-flash-1.2",
+			want:      videoScoreAll(videoBoard["gemini-omni-flash-1-2"]),
+		},
+		{
+			name:      "batch2 alias gemini-omni-flash-1.2-extend",
+			modelName: "gemini-omni-flash-1.2-extend",
+			want:      videoScoreAll(videoBoard["gemini-omni-flash-1-2"]),
+		},
+		{
+			name:      "grok pro has no AA pro row and must not inherit standard 1.5",
+			modelName: "grok-imagine-video-1.5-pro-fb",
+			want:      map[string]AAEloScore{},
+		},
+		{
+			name:      "kling 4.0 flash ts is not aliased to kling 4.0 standard",
+			modelName: "kling-4.0-flash-ts",
 			want:      map[string]AAEloScore{},
 		},
 		{
