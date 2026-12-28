@@ -467,6 +467,8 @@ function taskConditions(
     }
     if (definition.type === 'boolean') {
       if (!includeBoolean || typeof value !== 'boolean') return null
+    } else if (definition.type === 'number') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return null
     } else if (typeof value !== 'string' || !definition.enum) {
       return null
     } else if (!definition.enum.includes(value)) {
@@ -533,8 +535,65 @@ function taskTier(
     if ((definition.unit === 'token') !== scaled) return null
     unitPrices[field] = nonnegativePriceLiteral(term.right) ?? 0
   }
-  if (Object.keys(unitPrices).length === 0) return null
+  if (!hasConstant && Object.keys(unitPrices).length === 0) return null
   return { label: node.args[0].value, conditions, constant, unitPrices }
+}
+
+function readTaskTierBranches(
+  node: ExpressionNode,
+  schema: BillingUsageSchema,
+  includeBoolean: boolean,
+  inherited: TaskTier['conditions'],
+  tiers: TaskTier[]
+): TaskTier[] | null {
+  if (node.kind !== 'conditional') {
+    const fallback = taskTier(node, inherited, schema)
+    if (!fallback) return null
+    return [...tiers, fallback]
+  }
+  const conditions = taskConditions(node.condition, schema, includeBoolean)
+  if (conditions === null) return null
+  let collected = tiers
+  if (conditions !== 'unreachable') {
+    const combined = [...inherited, ...conditions]
+    const shadowed = collected.some((earlier) =>
+      earlier.conditions.every((condition) =>
+        combined.some(
+          ({ field, value }) =>
+            field === condition.field && value === condition.value
+        )
+      )
+    )
+    if (!shadowed) {
+      if (combined.length === 0) {
+        const tier = taskTier(node.yes, combined, schema)
+        if (!tier) return null
+        return [...collected, tier]
+      }
+      if (node.yes.kind === 'conditional') {
+        const nested = readTaskTierBranches(
+          node.yes,
+          schema,
+          includeBoolean,
+          combined,
+          collected
+        )
+        if (!nested) return null
+        collected = nested
+      } else {
+        const tier = taskTier(node.yes, combined, schema)
+        if (!tier) return null
+        collected = [...collected, tier]
+      }
+    }
+  }
+  return readTaskTierBranches(
+    node.no,
+    schema,
+    includeBoolean,
+    inherited,
+    collected
+  )
 }
 
 /** Keep task summaries limited to schema-backed enum tiers and canonical scaled units.
@@ -546,34 +605,5 @@ export function readTaskTierChain(
   schema: BillingUsageSchema,
   includeBoolean: boolean
 ): TaskTier[] | null {
-  const tiers: TaskTier[] = []
-  let remaining = node
-  while (remaining.kind === 'conditional') {
-    const conditions = taskConditions(
-      remaining.condition,
-      schema,
-      includeBoolean
-    )
-    if (conditions === null) return null
-    const reachable =
-      conditions !== 'unreachable' &&
-      !tiers.some((earlier) =>
-        earlier.conditions.every((condition) =>
-          conditions.some(
-            ({ field, value }) =>
-              field === condition.field && value === condition.value
-          )
-        )
-      )
-    if (reachable) {
-      const tier = taskTier(remaining.yes, conditions, schema)
-      if (!tier) return null
-      if (conditions.length === 0) return [...tiers, tier]
-      tiers.push(tier)
-    }
-    remaining = remaining.no
-  }
-  const fallback = taskTier(remaining, [], schema)
-  if (!fallback) return null
-  return [...tiers, fallback]
+  return readTaskTierBranches(node, schema, includeBoolean, [], [])
 }

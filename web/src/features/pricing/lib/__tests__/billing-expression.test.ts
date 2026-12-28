@@ -23,8 +23,10 @@ import { getTieredBillingSummary } from '@/features/usage-logs/lib/format'
 import zh from '@/i18n/locales/zh.json'
 
 import contract from '../../../../../../pkg/billingexpr/testdata/frontend_simulation.json'
+import type { BillingUsageSchema } from '../../types'
 import {
   combineBillingExpr,
+  parseTaskTiersFromExpr,
   parseTiersFromExpr,
   splitBillingExprAndRequestRules,
 } from '../billing-expr'
@@ -42,6 +44,7 @@ import {
   visualNodeId,
   type VisualCondition,
 } from '../billing-expression/visual'
+import { getTaskPricingDisplayTiers } from '../task-matrix-display'
 import {
   buildEstimatorTokens,
   evalExprLocally,
@@ -786,5 +789,137 @@ describe('visual billing document', () => {
         'hour("UTC") > 9 ? max(p * 2, 1) : tier("off", p * 1)'
       )
     ).toBeNull()
+  })
+})
+
+describe('conditional task price display', () => {
+  const videoSchema: BillingUsageSchema = {
+    resolution: { enum: ['480p', '720p', '1080p', 'up720p', 'up1080p'] },
+    seconds: { type: 'number', unit: 'second' },
+  }
+
+  test('parses nested resolution and seconds tiers for gemini-omni-flash-1.2', () => {
+    const expression =
+      'u("resolution") == "up720p" ? u("seconds") == 4 ? tier("base", 0.2) : u("seconds") == 6 ? tier("base", 0.25) : tier("base", 0.3) : u("seconds") == 4 ? tier("base", 0.45) : u("seconds") == 6 ? tier("base", 0.5) : tier("base", 0.55)'
+
+    const tiers = getTaskPricingDisplayTiers(expression, videoSchema)
+
+    expect(tiers).toHaveLength(6)
+    expect(tiers.map((tier) => tier.conditions)).toEqual([
+      [
+        { field: 'resolution', value: 'up720p' },
+        { field: 'seconds', value: '4' },
+      ],
+      [
+        { field: 'resolution', value: 'up720p' },
+        { field: 'seconds', value: '6' },
+      ],
+      [{ field: 'resolution', value: 'up720p' }],
+      [{ field: 'seconds', value: '4' }],
+      [{ field: 'seconds', value: '6' }],
+      [],
+    ])
+    expect(tiers.map((tier) => tier.constant)).toEqual([
+      0.2, 0.25, 0.3, 0.45, 0.5, 0.55,
+    ])
+    expect(
+      tiers.every((tier) => Object.keys(tier.unitPrices).length === 0)
+    ).toBe(true)
+  })
+
+  test('parses mixed per-second and nested seconds tiers for doubao-seedance-2-5-mt', () => {
+    const expression =
+      'u("resolution") == "1080p" ? tier("base", u("seconds") * 2.2) : u("resolution") == "480p" ? u("seconds") == 4 ? tier("base", u("seconds") * 0.9) : tier("base", u("seconds") * 1.1) : u("seconds") == 4 ? tier("base", u("seconds") * 1.4) : tier("base", u("seconds") * 1.8)'
+
+    const tiers = getTaskPricingDisplayTiers(expression, videoSchema)
+
+    expect(tiers).toHaveLength(5)
+    expect(tiers.map((tier) => tier.conditions)).toEqual([
+      [{ field: 'resolution', value: '1080p' }],
+      [
+        { field: 'resolution', value: '480p' },
+        { field: 'seconds', value: '4' },
+      ],
+      [{ field: 'resolution', value: '480p' }],
+      [{ field: 'seconds', value: '4' }],
+      [],
+    ])
+    expect(tiers.map((tier) => tier.unitPrices)).toEqual([
+      { seconds: 2.2 },
+      { seconds: 0.9 },
+      { seconds: 1.1 },
+      { seconds: 1.4 },
+      { seconds: 1.8 },
+    ])
+    expect(tiers.every((tier) => tier.constant === 0)).toBe(true)
+  })
+
+  test('parses nested resolution to seconds tiers for grok-imagine-video-1.5-pro-fb', () => {
+    const expression =
+      'u("resolution") == "720p" ? u("seconds") == 6 ? tier("base", u("seconds") * 0.5) : tier("base", u("seconds") * 0.6) : u("resolution") == "480p" ? u("seconds") == 6 ? tier("base", u("seconds") * 0.3) : tier("base", u("seconds") * 0.35) : tier("base", u("seconds") * 0.7)'
+
+    const tiers = getTaskPricingDisplayTiers(expression, videoSchema)
+
+    expect(tiers).toHaveLength(5)
+    expect(tiers.map((tier) => tier.conditions)).toEqual([
+      [
+        { field: 'resolution', value: '720p' },
+        { field: 'seconds', value: '6' },
+      ],
+      [{ field: 'resolution', value: '720p' }],
+      [
+        { field: 'resolution', value: '480p' },
+        { field: 'seconds', value: '6' },
+      ],
+      [{ field: 'resolution', value: '480p' }],
+      [],
+    ])
+    expect(tiers.map((tier) => tier.unitPrices)).toEqual([
+      { seconds: 0.5 },
+      { seconds: 0.6 },
+      { seconds: 0.3 },
+      { seconds: 0.35 },
+      { seconds: 0.7 },
+    ])
+  })
+
+  test('keeps simple enum and numeric equal-condition chains unchanged', () => {
+    const schema: BillingUsageSchema = {
+      mode: { enum: ['std', 'pro'] },
+      seconds: { type: 'number', unit: 'second' },
+    }
+    const enumExpression =
+      'u("mode") == "pro" ? tier("pro", u("seconds") * 0.8) : tier("std", u("seconds") * 0.4)'
+    const numericExpression =
+      'u("seconds") == 4 ? tier("base", 0.4) : tier("base", 0.8)'
+
+    expect(parseTaskTiersFromExpr(enumExpression, schema)).toEqual([
+      {
+        label: 'pro',
+        conditions: [{ field: 'mode', value: 'pro' }],
+        constant: 0,
+        unitPrices: { seconds: 0.8 },
+      },
+      {
+        label: 'std',
+        conditions: [],
+        constant: 0,
+        unitPrices: { seconds: 0.4 },
+      },
+    ])
+    expect(parseTaskTiersFromExpr(numericExpression, schema)).toEqual([
+      {
+        label: 'base',
+        conditions: [{ field: 'seconds', value: '4' }],
+        constant: 0.4,
+        unitPrices: {},
+      },
+      {
+        label: 'base',
+        conditions: [],
+        constant: 0.8,
+        unitPrices: {},
+      },
+    ])
   })
 })
