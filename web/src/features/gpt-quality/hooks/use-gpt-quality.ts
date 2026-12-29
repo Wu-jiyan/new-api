@@ -22,13 +22,13 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getGptQuality } from '../api'
 
-const REFETCH_INTERVAL_MS = 60_000
+const POLL_INTERVAL_MS = 12_000
 
 export function useGptQuality() {
   return useQuery({
     queryKey: ['gpt-quality'],
     queryFn: async () => requireServerSuccess(await getGptQuality()),
-    refetchInterval: REFETCH_INTERVAL_MS,
-    staleTime: 30_000,
+    refetchInterval: POLL_INTERVAL_MS,
+    staleTime: 8_000,
   })
 }

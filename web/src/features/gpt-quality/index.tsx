@@ -16,149 +16,195 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ImageOff } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ChevronRight, ImageOff } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { PublicLayout } from '@/components/layout'
+import { Footer } from '@/components/layout/components/footer'
 import { PageTransition } from '@/components/page-transition'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
 
-import { QualityArtworkCard } from './components/quality-artwork-card'
-import { QualityGroupTabs } from './components/quality-group-tabs'
-import { QualityRecordsSheet } from './components/quality-records-sheet'
-import { QualityRunList } from './components/quality-run-list'
+import { QualityFrameDialog } from './components/quality-frame-dialog'
+import { QualityGalleryDialog } from './components/quality-gallery-dialog'
+import { QualityGroupCard } from './components/quality-group-card'
+import { QualityHeader } from './components/quality-header'
+import { QualityReportDialog } from './components/quality-report-dialog'
+import { QualityRulesDialog } from './components/quality-rules-dialog'
+import { QualitySummary } from './components/quality-summary'
+import { QualityToolbar } from './components/quality-toolbar'
 import { useGptQuality } from './hooks/use-gpt-quality'
+import { useNow } from './hooks/use-now'
+import { formatInterval } from './lib/format'
 import {
-  resolveActiveGroup,
-  resolveRunNeighbors,
-  resolveSelectedRun,
-} from './lib/runs'
+  buildDisplayGroups,
+  computeSummary,
+  filterGroups,
+  resolveIntervals,
+  type DisplayGroup,
+  type GroupFilter,
+} from './lib/quality'
+import type { ReportTab } from './types'
+
+type ModalState =
+  | { kind: 'report'; groupId: string; index: number; tab: ReportTab }
+  | { kind: 'gallery'; groupId: string }
+  | { kind: 'frame'; groupId: string; index: number }
+  | { kind: 'rules' }
+  | null
 
 export function QualityPage() {
   const { t } = useTranslation()
   const qualityQuery = useGptQuality()
-  const snapshot = qualityQuery.data?.data
-  const groups = snapshot?.groups ?? []
-  const [activeGroupId, setActiveGroupId] = useState<string | null>(null)
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const now = useNow()
+  const snapshot = qualityQuery.data?.data ?? null
+  const groups = useMemo(() => buildDisplayGroups(snapshot), [snapshot])
+  const summary = useMemo(() => computeSummary(groups), [groups])
+  const intervals = useMemo(
+    () => resolveIntervals(snapshot?.upstream_meta ?? null),
+    [snapshot]
+  )
+  const threshold = Number(snapshot?.upstream_meta?.jev_threshold ?? 0.6)
+  const pelicanInterval = Number(snapshot?.config?.interval_minutes || 60)
+  const configEnabled = snapshot?.config?.enabled !== false
 
-  const activeGroup = resolveActiveGroup(groups, activeGroupId)
-  const runs = activeGroup?.runs ?? []
-  const selectedRun = resolveSelectedRun(runs, selectedRunId)
-  const neighbors = resolveRunNeighbors(runs, selectedRun?.id ?? null)
+  const [filter, setFilter] = useState<GroupFilter>('all')
+  const [query, setQuery] = useState('')
+  const [modal, setModal] = useState<ModalState>(null)
+  const [refreshing, setRefreshing] = useState(false)
 
-  const selectGroup = (groupId: string) => {
-    setActiveGroupId(groupId)
-    setSelectedRunId(null)
+  const visibleGroups = useMemo(
+    () => filterGroups(groups, filter, query),
+    [groups, filter, query]
+  )
+  const automatorRunning = Boolean(snapshot?.running)
+
+  const groupById = (id: string): DisplayGroup | null =>
+    groups.find((group) => group.id === id) ?? null
+
+  const openReport = (
+    group: DisplayGroup,
+    roundIndex: number | null,
+    tab: ReportTab
+  ) => {
+    const rounds = group.sync?.rounds ?? []
+    const index =
+      roundIndex == null
+        ? Math.max(0, rounds.length - 1)
+        : Math.max(0, Math.min(roundIndex, Math.max(0, rounds.length - 1)))
+    setModal({ kind: 'report', groupId: group.id, index, tab })
   }
-  const selectRun = (runId: string) => setSelectedRunId(runId)
 
-  let statusLabel = t('Checks every {{minutes}} minutes', {
-    minutes: snapshot?.interval_minutes ?? 60,
-  })
-  let statusDot = 'bg-emerald-500'
-  if (qualityQuery.isLoading) {
-    statusLabel = t('Reading detection configuration…')
-    statusDot = 'bg-muted-foreground animate-pulse'
-  } else if (snapshot?.config_enabled === false) {
-    statusLabel = t('Automatic detection is paused')
-    statusDot = 'bg-amber-500'
+  const refresh = () => {
+    setRefreshing(true)
+    void qualityQuery
+      .refetch()
+      .catch(() => toast.error(t('Refresh failed, please try again later')))
+      .finally(() => setRefreshing(false))
   }
 
-  let workspace: ReactNode
-  if (qualityQuery.isLoading) {
-    workspace = <QualityWorkspaceSkeleton />
+  const reportGroup = modal?.kind === 'report' ? groupById(modal.groupId) : null
+  const galleryGroup =
+    modal?.kind === 'gallery' ? groupById(modal.groupId) : null
+  const frameGroup = modal?.kind === 'frame' ? groupById(modal.groupId) : null
+
+  let content: ReactNode
+  if (qualityQuery.isLoading && !snapshot) {
+    content = <QualityPageSkeleton />
   } else if (!snapshot) {
-    workspace = (
+    content = (
       <Card className='py-0'>
         <ErrorState
-          title={t('Unable to load detection records')}
+          title={t('Unable to load the observation data')}
           description={
             qualityQuery.error instanceof Error
               ? qualityQuery.error.message
               : t('Please try again in a moment.')
           }
-          onRetry={() => void qualityQuery.refetch()}
-        />
-      </Card>
-    )
-  } else if (!activeGroup) {
-    workspace = (
-      <Card className='py-0'>
-        <EmptyState
-          icon={ImageOff}
-          title={t('No detection records in the last 24 hours.')}
-          description={t('Records appear here once the next check finishes.')}
+          onRetry={refresh}
         />
       </Card>
     )
   } else {
-    workspace = (
-      <div className='space-y-4'>
-        <div className='flex items-center justify-between gap-2'>
-          <QualityGroupTabs
-            groups={groups}
-            activeGroupId={activeGroup.id}
-            onSelect={selectGroup}
-          />
-          <QualityRecordsSheet
-            className='lg:hidden'
-            runs={runs}
-            selectedRunId={selectedRun?.id ?? null}
-            onSelectRun={selectRun}
-          />
-        </div>
+    content = (
+      <>
+        <QualitySummary
+          stats={summary}
+          intervals={intervals}
+          threshold={threshold}
+          nextRunAt={snapshot.next_run_at ?? null}
+          running={automatorRunning}
+          configEnabled={configEnabled}
+          now={now}
+        />
+        <QualityToolbar
+          filter={filter}
+          onFilterChange={setFilter}
+          query={query}
+          onQueryChange={setQuery}
+          counts={{
+            all: summary.count,
+            normal: summary.good,
+            bad: summary.bad,
+          }}
+          lastSyncAt={
+            snapshot.upstream_meta?.synced_at ?? snapshot.server_time ?? null
+          }
+        />
 
-        <div className='grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start'>
-          <aside className='hidden lg:block'>
-            <Card size='sm' className='gap-0 py-0'>
-              <CardHeader className='flex flex-row items-center justify-between gap-2 border-b py-2.5'>
-                <CardTitle className='text-xs font-medium'>
-                  {t('Detection records')}
-                </CardTitle>
-                <span className='text-muted-foreground text-[11px] tabular-nums'>
-                  {t('{{count}} records', { count: runs.length })}
-                </span>
-              </CardHeader>
-              <CardContent className='py-2'>
-                <div className='max-h-[min(68vh,640px)] overflow-y-auto overscroll-contain pr-2'>
-                  <QualityRunList
-                    runs={runs}
-                    selectedRunId={selectedRun?.id ?? null}
-                    onSelect={selectRun}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          </aside>
-
-          <div className='min-w-0'>
-            {selectedRun ? (
-              <QualityArtworkCard
-                group={activeGroup}
-                run={selectedRun}
-                neighbors={neighbors}
-                onSelectRun={selectRun}
+        {visibleGroups.length > 0 ? (
+          <div className='space-y-4'>
+            {visibleGroups.map((group) => (
+              <QualityGroupCard
+                key={group.id}
+                group={group}
+                intervals={intervals}
+                threshold={threshold}
+                pelicanInterval={pelicanInterval}
+                now={now}
+                onOpenReport={openReport}
+                onOpenGallery={(target) =>
+                  setModal({ kind: 'gallery', groupId: target.id })
+                }
+                onOpenFrame={(target, index) =>
+                  setModal({ kind: 'frame', groupId: target.id, index })
+                }
               />
-            ) : (
-              <Card className='py-0'>
-                <EmptyState
-                  icon={ImageOff}
-                  title={t('No detection records in the last 24 hours.')}
-                  description={t(
-                    'Records appear here once the next check finishes.'
-                  )}
-                />
-              </Card>
-            )}
+            ))}
           </div>
-        </div>
-      </div>
+        ) : (
+          <Card className='py-0'>
+            <EmptyState
+              icon={ImageOff}
+              title={
+                summary.count > 0
+                  ? t('No matching group')
+                  : t('No monitored group enabled')
+              }
+              action={
+                summary.count > 0 ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    onClick={() => {
+                      setFilter('all')
+                      setQuery('')
+                    }}
+                  >
+                    {t('Clear filters')}
+                  </Button>
+                ) : null
+              }
+            />
+          </Card>
+        )}
+      </>
     )
   }
 
@@ -180,56 +226,123 @@ export function QualityPage() {
           }}
         />
 
-        <PageTransition className='relative mx-auto w-full max-w-[1280px] space-y-6 px-3 pt-16 pb-10 sm:px-6 sm:pt-20 sm:pb-12 xl:px-8'>
-          <header className='flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'>
-            <div className='space-y-2'>
-              <h1 className='text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.15] font-bold tracking-tight'>
-                {t('Degradation check')}
-              </h1>
-              <p className='text-muted-foreground/80 max-w-2xl text-sm'>
-                {t('Same prompt, same pelican, observed over time.')}
-              </p>
-            </div>
-            <div className='flex flex-col gap-1 sm:items-end sm:text-right'>
-              <span className='text-muted-foreground inline-flex items-center gap-1.5 text-xs'>
-                <span
-                  aria-hidden
-                  className={cn('size-1.5 rounded-full', statusDot)}
-                />
-                {statusLabel}
-              </span>
-              {snapshot && (
-                <span className='text-muted-foreground/80 text-xs tabular-nums'>
-                  {t('{{model}} · Last 24 hours', { model: snapshot.model })}
-                </span>
-              )}
-            </div>
-          </header>
+        <PageTransition className='relative mx-auto w-full max-w-[1440px] space-y-4 px-3 pt-16 pb-8 sm:px-6 sm:pt-20 xl:px-8'>
+          <QualityHeader
+            unifiedInterval={intervals.unified}
+            pelicanInterval={pelicanInterval}
+            refreshing={refreshing}
+            onOpenRules={() => setModal({ kind: 'rules' })}
+            onRefresh={refresh}
+          />
 
-          {workspace}
+          {content}
 
-          <footer className='text-muted-foreground flex flex-col gap-1 border-t pt-4 text-xs sm:flex-row sm:items-center sm:justify-between'>
+          <div className='text-muted-foreground flex flex-col gap-2 border-t pt-3 text-[11px] sm:flex-row sm:items-center sm:justify-between'>
             <p>
               {t(
-                "One artwork is only an observation and does not determine a model's identity or capability."
+                'Live observation · jev / candy / fingerprint every {{interval}} · pelican SVG every {{pelicanInterval}} on the hour',
+                {
+                  interval: formatInterval(intervals.unified, t),
+                  pelicanInterval: formatInterval(pelicanInterval, t),
+                }
               )}
             </p>
-            <p className='shrink-0'>{t('二五云SI · 输出质量观察')}</p>
-          </footer>
+            <Button
+              type='button'
+              variant='ghost'
+              size='xs'
+              className='shrink-0 gap-0.5 self-start sm:self-auto'
+              onClick={() => setModal({ kind: 'rules' })}
+            >
+              {t('Check rules & question bank')}
+              <ChevronRight aria-hidden />
+            </Button>
+          </div>
         </PageTransition>
       </main>
+
+      <Footer />
+
+      <QualityRulesDialog
+        open={modal?.kind === 'rules'}
+        onClose={() => setModal(null)}
+        intervals={intervals}
+        pelicanInterval={pelicanInterval}
+        threshold={threshold}
+      />
+      <QualityReportDialog
+        open={modal?.kind === 'report'}
+        group={reportGroup}
+        index={modal?.kind === 'report' ? modal.index : 0}
+        tab={modal?.kind === 'report' ? modal.tab : 'jev'}
+        intervals={intervals}
+        threshold={threshold}
+        onTabChange={(tab) =>
+          setModal((current) =>
+            current?.kind === 'report' ? { ...current, tab } : current
+          )
+        }
+        onIndexChange={(index) =>
+          setModal((current) =>
+            current?.kind === 'report' ? { ...current, index } : current
+          )
+        }
+        onClose={() => setModal(null)}
+      />
+      <QualityGalleryDialog
+        open={modal?.kind === 'gallery'}
+        group={galleryGroup}
+        configEnabled={configEnabled}
+        pelicanInterval={pelicanInterval}
+        onClose={() => setModal(null)}
+        onOpenFrame={(index) =>
+          setModal((current) =>
+            current?.kind === 'gallery'
+              ? { kind: 'frame', groupId: current.groupId, index }
+              : current
+          )
+        }
+      />
+      <QualityFrameDialog
+        open={modal?.kind === 'frame'}
+        group={frameGroup}
+        index={modal?.kind === 'frame' ? modal.index : 0}
+        pelicanPrompt={snapshot?.pelican_prompt ?? ''}
+        onClose={() => setModal(null)}
+        onIndexChange={(index) =>
+          setModal((current) =>
+            current?.kind === 'frame' ? { ...current, index } : current
+          )
+        }
+        onOpenGallery={() =>
+          setModal((current) =>
+            current?.kind === 'frame'
+              ? { kind: 'gallery', groupId: current.groupId }
+              : current
+          )
+        }
+      />
     </PublicLayout>
   )
 }
 
-function QualityWorkspaceSkeleton() {
+function QualityPageSkeleton() {
   return (
     <div className='space-y-4'>
-      <Skeleton className='h-9 w-72 max-w-full rounded-full' />
-      <div className='grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start'>
-        <Skeleton className='hidden h-[420px] rounded-xl lg:block' />
-        <Skeleton className='h-[min(48vh,420px)] rounded-xl' />
+      <div className='grid grid-cols-2 gap-0 overflow-hidden rounded-xl border sm:grid-cols-4'>
+        {[0, 1, 2, 3].map((cell) => (
+          <div key={cell} className='space-y-2 px-4 py-4'>
+            <Skeleton className='h-3 w-16' />
+            <Skeleton className='h-6 w-12' />
+            <Skeleton className='h-3 w-24' />
+          </div>
+        ))}
       </div>
+      <div className='flex items-center justify-between gap-3'>
+        <Skeleton className='h-8 w-56 rounded-full' />
+        <Skeleton className='h-8 w-48' />
+      </div>
+      <Skeleton className='h-[320px] rounded-xl' />
     </div>
   )
 }

@@ -26,96 +26,359 @@ import { api } from '@/lib/api'
 
 import { QualityPage } from '..'
 import type {
-  GptQualityGroup,
-  GptQualityRun,
-  GptQualitySnapshot,
+  CandyBank,
+  GroupSync,
+  IntelligenceTarget,
+  PelicanResult,
+  QualityRound,
+  QualitySnapshot,
+  RoundDetail,
 } from '../types'
 
-// The page only needs its own body here; the public shell pulls router and
-// status context that is irrelevant to the behaviour under test.
 vi.mock('@/components/layout', () => ({
   PublicLayout: (props: { children: ReactNode }) => <div>{props.children}</div>,
 }))
 
-function makeRun(
-  overrides: Partial<GptQualityRun> & { id: string }
-): GptQualityRun {
-  return {
-    status: 'success',
-    has_result: true,
-    created_at: '2026-12-29T05:00:00Z',
-    expires_at: '2026-12-30T05:00:00Z',
-    model: 'gpt-6.3-astra',
-    ttft_ms: 96920,
-    duration_ms: 310534,
-    output_tokens: 36900,
-    format: 'svg',
-    artwork_url: `/api/quality/gpt/runs/${overrides.id}/artwork`,
-    thumb_url: `/api/quality/gpt/runs/${overrides.id}/thumb`,
-    ...overrides,
-  }
-}
+vi.mock('@/components/layout/components/footer', () => ({
+  Footer: () => <footer data-testid='site-footer' />,
+}))
 
-const proRuns: GptQualityRun[] = [
-  makeRun({
-    id: 'gpt-pro_20261229_1300',
-    judge: {
-      score: 18,
-      confidence: 91,
-      status: 'passed',
-      reason: 'The pelican keeps its shape and shading.',
-      model: 'gpt-6.2-sol',
+vi.mock('@/lib/lobe-icon', () => ({
+  getLobeIcon: (name: string) => (
+    <svg data-testid='brand-icon' data-icon={name} />
+  ),
+}))
+
+function makeRounds(prefix: string, titles: string[]): QualityRound[] {
+  return titles.map((tile, index) => ({
+    round_token: `tok-${prefix}-${index + 1}`,
+    checked_at: `2026-12-29T0${index + 1}:00:00Z`,
+    tile_status: tile,
+    jev: {
+      score: 0.9 - index * 0.05,
+      passed: tile !== 'red',
+      threshold: 0.6,
+      latency_ms: 12000 + index * 100,
+      summary: 'Composite score',
     },
-  }),
-  makeRun({
-    id: 'gpt-pro_20261229_1200',
-    status: 'failed',
-    has_result: false,
-    created_at: '2026-12-29T04:00:00Z',
-    artwork_url: '',
-    thumb_url: '',
-    ttft_ms: 0,
-    duration_ms: 1200,
-  }),
-]
+    candy: {
+      passed: tile !== 'red',
+      answer: tile === 'red' ? '19' : '21',
+      expected: '21',
+      confidence: 0.99,
+      latency_ms: 13422,
+    },
+    dubias: {
+      passed: tile !== 'red',
+      detected_model: 'gpt-6.3-astra',
+      probability: tile === 'red' ? 0.21 : 0.99,
+      min_prob: 0.35,
+      used_outputs: 3,
+    },
+  }))
+}
 
-const enterpriseRuns: GptQualityRun[] = [
-  makeRun({
-    id: 'gpt-enterprise_20261229_1305',
-    created_at: '2026-12-29T05:05:00Z',
-  }),
-]
-
-function makeGroup(
-  overrides: Partial<GptQualityGroup> & { id: string; name: string }
-): GptQualityGroup {
+function makePelican(
+  id: string,
+  targetId: string,
+  slotKey: string,
+  slotAt: string,
+  score: number
+): PelicanResult {
   return {
-    subtitle: '',
+    id,
+    target_id: targetId,
+    slot_key: slotKey,
+    slot_at: slotAt,
+    benchmark: 'pelican',
     model: 'gpt-6.3-astra',
-    stats: { passed: 1, total: 2, avg_score: 18.2, grade_label: 'Watch' },
-    runs: [],
-    ...overrides,
+    status: 'passed',
+    duration_ms: 340054,
+    judge_score: score,
+    judge_confidence: 88,
+    judge_scores: {
+      pelican: 4,
+      bicycle: 4,
+      contact: 3,
+      animation: 3,
+      polish: 4,
+    },
+    judge_reason: 'Clear pelican silhouette, vintage red frame.',
+    judge_model: 'gpt-6.2-sol',
+    thumb_url: `/api/quality/gpt/runs/${id}/thumb`,
+    artwork_url: `/api/quality/gpt/runs/${id}/artwork`,
   }
 }
 
-const snapshot: GptQualitySnapshot = {
-  updated_at: '2026-12-29T06:00:00Z',
-  model: 'gpt-6.3-astra',
-  interval_minutes: 60,
-  config_enabled: true,
-  groups: [
-    makeGroup({ id: 'gpt-pro', name: 'GPT Pro #1', runs: proRuns }),
-    makeGroup({
+const proPelicans: PelicanResult[] = [
+  makePelican(
+    'gpt-pro_20261229_1300_pelican',
+    'gpt-pro',
+    '2026-12-29 13:00',
+    '2026-12-29T05:00:00Z',
+    18
+  ),
+  makePelican(
+    'gpt-pro_20261229_1200_pelican',
+    'gpt-pro',
+    '2026-12-29 12:00',
+    '2026-12-29T04:00:00Z',
+    17
+  ),
+  makePelican(
+    'gpt-pro_20261229_1100_pelican',
+    'gpt-pro',
+    '2026-12-29 11:00',
+    '2026-12-29T03:00:00Z',
+    16
+  ),
+]
+
+function makeSync(
+  id: number,
+  name: string,
+  options: {
+    degraded?: boolean
+    jev?: number
+    passed?: boolean
+    answer?: string
+    probability?: number
+    detected?: string
+    tiles?: string[]
+  }
+): GroupSync {
+  const passed = options.passed !== false
+  return {
+    group_id: id,
+    group_name: name,
+    platform: 'openai',
+    synced: true,
+    auto_schedule_active: true,
+    status: options.degraded ? 'degraded' : 'healthy',
+    last_checked_at: '2026-12-29T05:50:39Z',
+    latest_round_token: 'tok-pro-3',
+    jev: {
+      score: options.jev ?? 0.92,
+      passed,
+      threshold: 0.6,
+      latency_ms: 18787,
+      summary: 'Composite score',
+    },
+    candy: {
+      passed,
+      answer: options.answer ?? '21',
+      expected: '21',
+      confidence: 0.99,
+      latency_ms: 13422,
+    },
+    dubias: {
+      passed,
+      detected_model: options.detected ?? 'gpt-6.3-astra',
+      probability: options.probability ?? 0.996,
+      min_prob: 0.35,
+      used_outputs: 3,
+    },
+    rounds: makeRounds('pro', options.tiles ?? ['green', 'yellow', 'green']),
+  }
+}
+
+const snapshot: QualitySnapshot = {
+  server_time: '2026-12-29T06:00:27Z',
+  timezone: 'Asia/Shanghai',
+  current_slot: '2026-12-29 14:00',
+  next_run_at: '2026-12-29T07:00:00Z',
+  running: false,
+  is_admin: false,
+  config: {
+    enabled: true,
+    interval_minutes: 60,
+    judge_model: 'gpt-6.2-sol',
+  },
+  pelican_prompt: 'Draw an animated pelican riding a bicycle in SVG.',
+  upstream_meta: {
+    target_model: 'gpt-6.3-astra',
+    reasoning_effort: 'medium',
+    jev_threshold: 0.6,
+    jev_interval_min: 10,
+    candy_interval_min: 10,
+    dubias_interval_min: 10,
+    synced_at: '2026-12-29T06:00:27Z',
+  },
+  targets: [
+    {
+      id: 'gpt-pro',
+      display_name: 'GPT Pro #1',
+      platform: 'openai',
+      family: 'OpenAI',
+      model: 'gpt-6.3-astra',
+      enabled: true,
+      stats: { pelican_avg_score: 18.2, pelican_passed: 3, pelican_total: 3 },
+      upstream_sync: makeSync(1, 'GPT Pro #1', { jev: 0.92 }),
+    },
+    {
       id: 'gpt-enterprise',
-      name: 'GPT 企业',
+      display_name: 'GPT 企业',
       subtitle: 'Fast / UltraFast',
-      runs: enterpriseRuns,
-    }),
+      platform: 'openai',
+      family: 'OpenAI',
+      model: 'gpt-6.3-astra',
+      enabled: true,
+      stats: { pelican_avg_score: 17.5 },
+      upstream_sync: makeSync(2, 'GPT 企业', { jev: 0.9 }),
+    },
+    {
+      id: 'gpt-discount',
+      display_name: 'GPT 不降智特惠',
+      platform: 'openai',
+      family: 'OpenAI',
+      model: 'gpt-6.3-astra',
+      enabled: true,
+      stats: { pelican_avg_score: 12 },
+      upstream_sync: makeSync(3, 'GPT 不降智特惠', {
+        degraded: true,
+        jev: 0.72,
+        passed: false,
+        answer: '19',
+        probability: 0.21,
+        detected: 'gpt-5.5',
+        tiles: ['green', 'red', 'yellow'],
+      }),
+    },
+    {
+      id: 'gpt-stable',
+      display_name: 'GPT 稳定',
+      platform: 'openai',
+      family: 'OpenAI',
+      model: 'gpt-6.3-astra',
+      enabled: true,
+      stats: { pelican_avg_score: 16 },
+      upstream_sync: makeSync(4, 'GPT 稳定', { jev: 0.95 }),
+    },
+  ] satisfies IntelligenceTarget[],
+  results: [
+    ...proPelicans,
+    makePelican(
+      'gpt-enterprise_20261229_1300_pelican',
+      'gpt-enterprise',
+      '2026-12-29 13:00',
+      '2026-12-29T05:00:00Z',
+      18
+    ),
   ],
 }
 
-function successPayload(data: GptQualitySnapshot = snapshot) {
-  return { data: { success: true, data } }
+const roundDetail: RoundDetail = {
+  round_token: 'tok-pro-2',
+  target_model: 'gpt-6.3-astra',
+  reasoning_effort: 'medium',
+  checked_at: '2026-12-29T02:00:00Z',
+  tile_status: 'yellow',
+  jev: {
+    score: 0.85,
+    passed: true,
+    threshold: 0.6,
+    latency_ms: 18787,
+    summary: 'Composite score 0.85',
+  },
+  candy: {
+    passed: true,
+    answer: '21',
+    expected: '21',
+    confidence: 0.99,
+    latency_ms: 13422,
+    question: {
+      intro: 'Bag puzzle: round and star candies.',
+      note: 'Two different shapes and flavours.',
+      table: [
+        ['shape', 'apple', 'peach'],
+        ['round', 7, 9],
+        ['star', 7, 6],
+      ],
+    },
+    reasoning:
+      '**21 candies** are needed.\n\n| shape | count |\n|---|---|\n| round | 24 |',
+  },
+  dubias: {
+    probability: 0.9965,
+    passed: true,
+    detected_model: 'gpt-6.3-astra',
+    min_prob: 0.35,
+    used_outputs: 3,
+    built_at: '2026-12-22T07:32:45Z',
+    summary: 'Fingerprint authentic: gpt-6.3-astra',
+    evidence_reason: 'Closed-set probability',
+    sequence: {
+      model_like: true,
+      autocorrelation: -0.5422,
+      small_step_share: 0,
+    },
+    top_candidates: [
+      {
+        model: 'gpt-6.3-astra',
+        display_name: 'gpt-6.3-astra',
+        family_name: 'GPT',
+        score: 4.0981,
+        probability: 0.99649,
+      },
+      {
+        model: 'gpt-6-astra',
+        display_name: 'gpt-6-astra',
+        score: 2.7469,
+        probability: 0.00298,
+      },
+    ],
+    diagnostics: [
+      {
+        index: 0,
+        accepted: true,
+        parsed_numbers: 327,
+        minimum_numbers: 180,
+        raw_out_of_range_count: 0,
+      },
+    ],
+    samples: [
+      {
+        index: 1,
+        header: 'parsed=327/327',
+        preview: '247, 83, 316, 142',
+        truncated: false,
+      },
+    ],
+  },
+}
+
+const bank: CandyBank = {
+  pelican_prompt: 'Draw an animated pelican riding a bicycle in SVG.',
+  candy_bank: [
+    {
+      id: 'q1',
+      category: 'Category A',
+      title: 'Question one',
+      answer: 21,
+      prompt: 'Prompt one',
+      proof: 'Proof one',
+    },
+    {
+      id: 'q2',
+      category: 'Category B',
+      title: 'Question two',
+      answer: 12,
+      prompt: 'Prompt two',
+      proof: 'Proof two',
+    },
+  ],
+}
+
+function mockApi() {
+  return vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
+    if (url === '/api/quality/gpt/round-detail') {
+      return { data: { success: true, data: roundDetail } }
+    }
+    if (url === '/api/quality/gpt/bank') {
+      return { data: { success: true, data: bank } }
+    }
+    return { data: { success: true, data: snapshot } }
+  })
 }
 
 function renderPage() {
@@ -130,130 +393,211 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  vi.spyOn(api, 'get').mockResolvedValue(successPayload())
+  mockApi()
 })
 
 describe('GPT quality page', () => {
-  it('shows the newest run of the first group by default', async () => {
+  it('computes the four summary tiles from the enabled groups', async () => {
     renderPage()
 
-    const frame = await screen.findByTitle('Artwork')
-    expect(frame).toHaveAttribute(
-      'src',
-      '/api/quality/gpt/runs/gpt-pro_20261229_1300/artwork'
-    )
-    expect(screen.getByRole('tab', { name: /GPT Pro #1/ })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
-    expect(screen.getByText('2026-12-29 13:00')).toBeInTheDocument()
-    expect(screen.getByText(/Judge observation/)).toBeInTheDocument()
+    expect(await screen.findByText('1 degraded')).toBeInTheDocument()
+    expect(screen.getByText('0.87')).toBeInTheDocument()
+    expect(screen.getByText('75%')).toBeInTheDocument()
+    expect(screen.getByText(/6 \/ 8/)).toBeInTheDocument()
+    expect(screen.getByText('15.9')).toBeInTheDocument()
+    expect(screen.getByText(/Synced with the scheduler/)).toBeInTheDocument()
   })
 
-  it('switches the record list when another group tab is selected', async () => {
-    const user = userEvent.setup()
+  it('shows metric values per group, including the degraded warnings', async () => {
     renderPage()
-    await screen.findByTitle('Artwork')
+    await screen.findByText('1 degraded')
 
-    await user.click(screen.getByRole('tab', { name: /GPT 企业/ }))
-
-    const frame = screen.getByTitle('Artwork')
-    expect(frame).toHaveAttribute(
-      'src',
-      '/api/quality/gpt/runs/gpt-enterprise_20261229_1305/artwork'
+    const discount = screen
+      .getByRole('heading', { name: 'GPT 不降智特惠' })
+      .closest('[data-slot=card]') as HTMLElement
+    const jevButton = within(discount).getByTitle('View jev check details')
+    expect(jevButton).toHaveTextContent('0.72')
+    expect(jevButton).toHaveTextContent('Below threshold')
+    const candyButton = within(discount).getByTitle('View Candy logic details')
+    expect(candyButton).toHaveTextContent('19')
+    expect(candyButton).toHaveTextContent('Wrong answer')
+    const fingerprintButton = within(discount).getByTitle(
+      'View Fingerprint details'
     )
-    expect(screen.getByRole('tab', { name: /GPT 企业/ })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
+    expect(fingerprintButton).toHaveTextContent('21.0%')
+    expect(fingerprintButton).toHaveTextContent('Fingerprint mismatch')
+    expect(fingerprintButton).toHaveTextContent('gpt-5.5')
   })
 
-  it('moves to older and newer records and stops at the boundaries', async () => {
+  it('renders one bar per round, opens the report from a bar and walks the rounds', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByTitle('Artwork')
-    expect(screen.getByRole('button', { name: 'Newer record' })).toBeDisabled()
+    await screen.findByText('1 degraded')
 
-    await user.click(screen.getByRole('button', { name: 'Older record' }))
+    const pro = screen
+      .getByRole('heading', { name: 'GPT Pro #1' })
+      .closest('[data-slot=card]') as HTMLElement
+    const ticks = within(pro).getAllByRole('button', {
+      name: /open the round report/,
+    })
+    expect(ticks).toHaveLength(3)
 
+    await user.click(ticks[1])
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Round 2 \/ 3/)).toBeInTheDocument()
+    expect(within(dialog).getByText('Score details')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('tab', { name: 'Candy logic' }))
     expect(
-      screen.getByText(/This request failed and produced no artwork/)
+      await within(dialog).findByText(/Bag puzzle: round and star candies\./)
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Older record' })).toBeDisabled()
+    expect(await within(dialog).findByText('21 candies')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Newer record' }))
+    await user.click(within(dialog).getByRole('tab', { name: 'Fingerprint' }))
+    expect(
+      await within(dialog).findByText('Candidate probability distribution')
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Matches the real distribution')
+    ).toBeInTheDocument()
 
-    expect(await screen.findByTitle('Artwork')).toHaveAttribute(
-      'src',
-      '/api/quality/gpt/runs/gpt-pro_20261229_1300/artwork'
-    )
+    await user.click(within(dialog).getByRole('button', { name: /Next round/ }))
+    expect(await within(dialog).findByText(/Round 3 \/ 3/)).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: /Next round/ })
+    ).toBeDisabled()
+    expect(dialog.className).toContain('overflow-y-auto')
   })
 
-  it('loads the SVG source text and offers a download when the source view is selected', async () => {
+  it('opens the gallery and a single-frame studio with scores, source and download', async () => {
     const user = userEvent.setup()
-    const source = '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      text: async () => source,
+      text: async () => '<svg id="frame-svg"></svg>',
     })
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    await screen.findByTitle('Artwork')
+    await screen.findByText('1 degraded')
 
-    await user.click(screen.getByRole('tab', { name: 'Artwork source' }))
-
-    expect(await screen.findByText(source)).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/quality/gpt/runs/gpt-pro_20261229_1300/artwork',
-      expect.anything()
+    await user.click(
+      within(
+        screen
+          .getByRole('heading', { name: 'GPT Pro #1' })
+          .closest('[data-slot=card]') as HTMLElement
+      ).getByRole('button', { name: /All 3 frames/ })
     )
-    expect(screen.getByRole('button', { name: 'Download SVG' })).toBeEnabled()
-  })
 
-  it('shows the empty state when no record is available', async () => {
-    vi.spyOn(api, 'get').mockResolvedValue(
-      successPayload({ ...snapshot, groups: [] })
-    )
-    renderPage()
-
+    let dialog = await screen.findByRole('dialog')
     expect(
-      await screen.findByText('No detection records in the last 24 hours.')
+      within(dialog).getByText(/3 frames · average 18\.2 \/ 20/)
     ).toBeInTheDocument()
-    expect(screen.queryByTitle('Artwork')).not.toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: /View the 13:00 pelican SVG/ })
+    )
+
+    dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(/Visual review 18 \/ 20/)
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Five-dimension score')).toBeInTheDocument()
+    expect(within(dialog).getByText('Pelican features')).toBeInTheDocument()
+    expect(within(dialog).getAllByText('4 / 4').length).toBeGreaterThan(0)
+    expect(
+      within(dialog).getByText(/Judge note \(gpt-6\.2-sol\)/)
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Show the creation prompt')
+    ).toBeInTheDocument()
+
+    const frame = within(dialog).getByTitle('Pelican riding a bicycle')
+    expect(frame.tagName).toBe('IFRAME')
+    expect(frame).toHaveAttribute('sandbox', '')
+    expect(frame).toHaveAttribute(
+      'src',
+      '/api/quality/gpt/runs/gpt-pro_20261229_1300_pelican/artwork'
+    )
+
+    await user.click(within(dialog).getByRole('tab', { name: 'SVG source' }))
+    expect(
+      await within(dialog).findByText('<svg id="frame-svg"></svg>')
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Download the real SVG' })
+    ).toBeInTheDocument()
   })
 
-  it('retries after the request fails', async () => {
+  it('opens the rules dialog with the candy bank and filters questions by category', async () => {
     const user = userEvent.setup()
-    vi.spyOn(api, 'get')
-      .mockRejectedValueOnce(new Error('Network error'))
-      .mockResolvedValueOnce(successPayload())
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    await user.click(screen.getByRole('button', { name: 'How checks work' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Full score is 1\.00/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Question one/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/Question two/)).toBeInTheDocument()
+
+    await user.selectOptions(
+      within(dialog).getByLabelText('Question category'),
+      'Category B'
+    )
+    expect(within(dialog).getByText(/Question two/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Question one/)).not.toBeInTheDocument()
+  })
+
+  it('filters groups by status and searches by group name', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    await user.click(screen.getByRole('button', { name: /Degraded\s*1/ }))
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    expect(
+      screen.getByRole('heading', { name: 'GPT 不降智特惠' })
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^All groups/ }))
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search group or model' }),
+      'Pro'
+    )
+    expect(
+      screen.getByRole('heading', { name: 'GPT Pro #1' })
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+
+    await user.clear(
+      screen.getByRole('searchbox', { name: 'Search group or model' })
+    )
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search group or model' }),
+      'no-such-group'
+    )
+    expect(screen.getByText('No matching group')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4)
+  })
+
+  it('shows the site footer and retries after a failed load', async () => {
+    const user = userEvent.setup()
+    const getSpy = vi.spyOn(api, 'get')
+    getSpy.mockRejectedValueOnce(new Error('Network down'))
     renderPage()
 
     expect(
-      await screen.findByText('Unable to load detection records')
+      await screen.findByText('Unable to load the observation data')
     ).toBeInTheDocument()
-    expect(screen.getByText('Network error')).toBeInTheDocument()
+    expect(screen.getByText('Network down')).toBeInTheDocument()
+    expect(screen.getByTestId('site-footer')).toBeInTheDocument()
+    expect(screen.queryByText(/二五云SI/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
-    expect(await screen.findByTitle('Artwork')).toBeInTheDocument()
-  })
-
-  it('opens the detection records sheet on a phone and selects a record from it', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByTitle('Artwork')
-
-    await user.click(screen.getByRole('button', { name: 'Detection records' }))
-
-    const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: /12:00/ }))
-
-    expect(
-      screen.getByText(/This request failed and produced no artwork/)
-    ).toBeInTheDocument()
     await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByText('1 degraded')).toBeInTheDocument()
     )
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4)
   })
 })

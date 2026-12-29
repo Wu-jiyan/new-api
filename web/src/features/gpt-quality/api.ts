@@ -18,15 +18,34 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
-import type { GptQualityResponse } from './types'
+import type { CandyBank, QualityResponse, RoundDetail } from './types'
 
-export async function getGptQuality(): Promise<GptQualityResponse> {
+export async function getGptQuality(): Promise<QualityResponse> {
   const res = await api.get('/api/quality/gpt', { optionalAuth: true })
   return res.data
 }
 
-/** Read the generated SVG markup of one run for the source view and download. */
-export async function fetchArtworkSource(url: string): Promise<string> {
+export async function getRoundDetail(
+  token: string
+): Promise<{ success: boolean; message?: string; data: RoundDetail }> {
+  const res = await api.get('/api/quality/gpt/round-detail', {
+    params: { token },
+    optionalAuth: true,
+  })
+  return res.data
+}
+
+export async function getCandyBank(): Promise<{
+  success: boolean
+  message?: string
+  data: CandyBank
+}> {
+  const res = await api.get('/api/quality/gpt/bank', { optionalAuth: true })
+  return res.data
+}
+
+/** Read the generated SVG markup of one result for the code view and download. */
+export async function fetchSvgMarkup(url: string): Promise<string> {
   const res = await fetch(url, {
     credentials: 'same-origin',
     headers: { Accept: 'image/svg+xml' },
