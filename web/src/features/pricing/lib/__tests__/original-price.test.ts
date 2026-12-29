@@ -723,6 +723,13 @@ describe('resolution-priced task tiers', () => {
     ).toBe(true)
   })
 
+  it('uses the deepest resolution discount for the task summary badge', () => {
+    const discount = computeModelDiscount(happywan, context())
+
+    expect(discount?.ratio).toBe(0.5)
+    expect(discount?.exact).toBe(false)
+  })
+
   it.each([
     {
       name: 'happywan-mc',

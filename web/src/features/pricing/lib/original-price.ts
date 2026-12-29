@@ -780,6 +780,15 @@ function getActiveOfficialExpressionTiers(
   officialTiers: OfficialPriceTier[]
 ): OfficialPriceTier[] {
   if (officialTiers.length <= 1) return officialTiers
+  // Task-usage models quote several resolutions/durations at once; their
+  // summary badge must reflect the deepest discount across all of them rather
+  // than whichever resolution happens to be the default branch.
+  if (
+    getModelBillingUsageSchema(model) &&
+    officialTiers.some((tier) => tier.kind === 'task')
+  ) {
+    return officialTiers
+  }
   if (isDynamicPricingModel(model)) {
     const paidTier = getDynamicPricingSummary(model, { tokenUnit: 'M' })?.tier
     if (paidTier) {
