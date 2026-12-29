@@ -240,7 +240,7 @@ func TestGptQualitySnapshot(t *testing.T) {
 		groupID  float64
 		rounds   int
 	}{
-		{"gpt-pro", "GPT Pro #1", "", 9, 2},
+		{"gpt-pro", "GPT Pro", "", 9, 2},
 		{"gpt-enterprise", "GPT 企业", "Fast / UltraFast", 10, 1},
 		{"gpt-discount", "GPT 不降智特惠", "", 44, 0},
 		{"gpt-stable", "GPT 稳定", "", 410, 1},
@@ -377,7 +377,7 @@ func TestGptQualityDoesNotLeakUpstreamNaming(t *testing.T) {
 	}
 
 	roundBody := gptQualityTestGet(t, router, paths[2]).Body.String()
-	assert.Contains(t, roundBody, "GPT Pro #1")
+	assert.Contains(t, roundBody, "GPT Pro")
 	assert.Contains(t, roundBody, "gpt-6.3-astra")
 }
 
@@ -423,7 +423,7 @@ func TestGptQualityRoundDetail(t *testing.T) {
 
 	assert.Equal(t, "tok-pro-1", data["round_token"])
 	assert.Equal(t, float64(9), data["group_id"])
-	assert.Equal(t, "GPT Pro #1", data["group_name"])
+	assert.Equal(t, "GPT Pro", data["group_name"])
 	assert.Equal(t, "openai", data["platform"])
 	assert.Equal(t, true, data["auto_schedule_active"])
 	assert.Equal(t, "gpt-6.3-astra", data["target_model"])
@@ -518,7 +518,7 @@ func TestGptQualityUpstreamFailure(t *testing.T) {
 
 		detail := gptQualityTestGet(t, router, "/api/quality/gpt/round-detail?token=tok-pro-1")
 		require.Equal(t, http.StatusOK, detail.Code)
-		assert.Equal(t, "GPT Pro #1", gptQualityTestDecodeData(t, detail)["group_name"])
+		assert.Equal(t, "GPT Pro", gptQualityTestDecodeData(t, detail)["group_name"])
 
 		bank := gptQualityTestGet(t, router, "/api/quality/gpt/bank")
 		require.Equal(t, http.StatusOK, bank.Code)

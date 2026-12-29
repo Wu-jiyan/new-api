@@ -65,14 +65,14 @@ var (
 	// gptQualityGroupMappings fixes the published group order, names and the
 	// upstream target each one stands for.
 	gptQualityGroupMappings = []gptQualityGroupMapping{
-		{upstreamID: "codex-pro", localID: "gpt-pro", name: "GPT Pro #1", groupID: 9},
+		{upstreamID: "codex-pro", localID: "gpt-pro", name: "GPT Pro", groupID: 9},
 		{upstreamID: "codex-enterprise", localID: "gpt-enterprise", name: "GPT 企业", subtitle: "Fast / UltraFast", groupID: 10},
 		{upstreamID: "codex-discount", localID: "gpt-discount", name: "GPT 不降智特惠", groupID: 44},
 		{upstreamID: "codex-", localID: "gpt-stable", name: "GPT 稳定", groupID: 410},
 	}
 	// gptQualityLocalNamesByGroupID names the group a round belongs to.
 	gptQualityLocalNamesByGroupID = map[int]string{
-		9:   "GPT Pro #1",
+		9:   "GPT Pro",
 		10:  "GPT 企业",
 		44:  "GPT 不降智特惠",
 		410: "GPT 稳定",
