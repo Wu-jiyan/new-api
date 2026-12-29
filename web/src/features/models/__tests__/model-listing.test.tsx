@@ -697,7 +697,7 @@ it('opens the effective expression breakdown from the price without creating met
   expect(write).not.toHaveBeenCalled()
 })
 
-it('shows an unrecognized expression as special and retains its full source in pricing details', async () => {
+it('hides an unrecognized expression behind friendly dynamic pricing text', async () => {
   const expression = 'tier("custom", max(p * 2 + c * 8, 100))'
   await renderList([channel], {
     pricing: [
@@ -715,12 +715,13 @@ it('shows an unrecognized expression as special and retains its full source in p
   const button = screen.getByRole('button', {
     name: 'View pricing for channel-only',
   })
-  expect(button).toHaveTextContent('Special billing expression')
+  expect(button).toHaveTextContent('Dynamic Pricing')
   expect(button).not.toHaveTextContent('$2')
   expect(button).not.toHaveTextContent(expression)
   await userEvent.click(button)
   const preview = await screen.findByRole('region', { name: 'Current Billing' })
-  expect(preview).toHaveTextContent(expression)
+  expect(preview).toHaveTextContent('Dynamic Pricing')
+  expect(preview).not.toHaveTextContent(expression)
 })
 
 it('distinguishes pending and failed pricing requests from an unset price', async () => {

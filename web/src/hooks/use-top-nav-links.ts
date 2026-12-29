@@ -86,6 +86,17 @@ export function useTopNavLinks(): TopNavLink[] {
     links.push({ title: t('Rankings'), href: '/rankings', requiresAuth })
   }
 
+  // GPT quality observation
+  const quality = modules?.quality
+  if (quality && typeof quality === 'object' && quality.enabled) {
+    const requiresAuth = quality.requireAuth && !isAuthed
+    links.push({
+      title: t('Degradation check'),
+      href: '/quality',
+      requiresAuth,
+    })
+  }
+
   // Docs (supports external links)
   if (modules?.docs !== false) {
     if (docsLink) {
