@@ -198,7 +198,7 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
                   degraded ? 'bg-destructive' : 'bg-emerald-500'
                 )}
               />
-              {degraded ? t('Degraded') : t('Healthy')}
+              {degraded ? t('Abnormal degradation') : t('Clear and healthy')}
             </Badge>
           </div>
           <div className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]'>
