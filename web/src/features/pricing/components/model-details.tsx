@@ -87,6 +87,7 @@ import {
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
 import { sortGroups, type GroupSortMode } from '../lib/group-sort'
+import { buildMediaPriceMatrix } from '../lib/media-pricing'
 import {
   getAvailableGroups,
   getConfiguredGroupRatio,
@@ -129,8 +130,12 @@ import {
   taskPriceLabel,
   taskUsageUnitLabel,
   taskTierConditions,
-  pricingDisplayFallbackKey,
 } from '../lib/task-price-display'
+import {
+  displayTierLabel,
+  inferFallbackTaskConditions,
+  sortTiersForDisplay,
+} from '../lib/tier-display'
 import type {
   ModelCapability,
   PriceType,
@@ -139,6 +144,7 @@ import type {
 } from '../types'
 import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { GroupSortControl } from './group-sort-control'
+import { MediaPricingTable } from './media-pricing-table'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 import { ModelDetailsApi } from './model-details-api'
 import { ModelDetailsPerformance } from './model-details-performance'
@@ -827,27 +833,9 @@ function PriceSection(props: {
       return (
         <section>
           <SectionTitle>{t('Base Price')}</SectionTitle>
-          <div className='rounded-lg border border-amber-200/70 bg-amber-50/70 p-3 dark:border-amber-500/20 dark:bg-amber-500/10'>
-            <div className='text-sm font-medium text-amber-800 dark:text-amber-200'>
-              {t('Special billing expression')}
-            </div>
-            <p className='text-muted-foreground mt-1 text-xs'>
-              {t(
-                pricingDisplayFallbackKey(
-                  dynamicSummary.rawExpression,
-                  props.model.billing_usage_schema
-                )
-              )}
-            </p>
-            <div className='mt-3'>
-              <div className='text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase'>
-                {t('Raw expression')}
-              </div>
-              <code className='text-muted-foreground bg-background/80 block max-h-28 overflow-auto rounded-md border px-2 py-1.5 font-mono text-xs break-all'>
-                {dynamicSummary.rawExpression}
-              </code>
-            </div>
-          </div>
+          <p className='text-muted-foreground text-sm'>
+            {t('Prices vary by usage tier and request conditions')}
+          </p>
         </section>
       )
     }
@@ -1057,21 +1045,8 @@ function OriginalPriceSection(props: {
   if (expression) {
     const schema = getModelBillingUsageSchema(props.model)
     const tiers = getOfficialPriceExpressionTiers(expression, schema)
-    if (tiers.length === 0) {
-      return (
-        <section>
-          <SectionTitle>{t('Official price')}</SectionTitle>
-          <div className='space-y-1 rounded-lg border px-3 py-2.5'>
-            <span className='text-muted-foreground font-mono text-xs'>
-              {original.currency}
-            </span>
-            <code className='text-muted-foreground block font-mono text-xs break-all'>
-              {expression}
-            </code>
-          </div>
-        </section>
-      )
-    }
+    if (tiers.length === 0) return null
+    const displayTiers = sortTiersForDisplay(tiers)
     const tierDiscounts = computeOfficialTierDiscounts(
       props.model,
       props.context
@@ -1090,7 +1065,7 @@ function OriginalPriceSection(props: {
             </span>
             {props.discount && <OriginalPriceBadge discount={props.discount} />}
           </div>
-          {tiers.map((tier) => {
+          {displayTiers.map((tier) => {
             const tierDiscount = tierDiscounts.get(tier.key)
             const rows: React.ReactNode[] = []
             if (tier.kind === 'task') {
@@ -1202,13 +1177,8 @@ function OriginalPriceSection(props: {
                 <div className='flex items-start justify-between gap-2'>
                   <div className='min-w-0'>
                     <p className='text-sm font-medium break-words'>
-                      {tier.label}
+                      {displayTierLabel(tier, language) || t('Default')}
                     </p>
-                    {tier.conditionText ? (
-                      <p className='text-muted-foreground/60 font-mono text-[10px] break-words'>
-                        {tier.conditionText}
-                      </p>
-                    ) : null}
                   </div>
                   {tierDiscount && (
                     <OriginalPriceBadge discount={tierDiscount} />
@@ -1634,12 +1604,17 @@ function ProviderGroupPricingSection(
   )
 
   if (isDynamicPricingModel(props.model)) {
-    const dynamicTiers = props.model.billing_usage_schema
-      ? getTaskPricingDisplayTiers(
-          props.model.billing_expr,
-          props.model.billing_usage_schema
-        )
-      : getDynamicPricingTiers(props.model)
+    const dynamicTiers = sortTiersForDisplay(
+      props.model.billing_usage_schema
+        ? inferFallbackTaskConditions(
+            getTaskPricingDisplayTiers(
+              props.model.billing_expr,
+              props.model.billing_usage_schema
+            ),
+            props.model.billing_usage_schema
+          )
+        : getDynamicPricingTiers(props.model)
+    )
     const hasRequestPrice = dynamicTiers.some(
       (tier) => !('unitPrices' in tier) && tier.billingUnit === 'request'
     )
@@ -1655,27 +1630,9 @@ function ProviderGroupPricingSection(
             />
           )}
           <AutoGroupChain model={props.model} autoGroups={props.autoGroups} />
-          <div className='rounded-lg border border-amber-200/70 bg-amber-50/70 p-3 dark:border-amber-500/20 dark:bg-amber-500/10'>
-            <div className='text-sm font-medium text-amber-800 dark:text-amber-200'>
-              {t('Special billing expression')}
-            </div>
-            <p className='text-muted-foreground mt-1 text-xs'>
-              {t(
-                pricingDisplayFallbackKey(
-                  props.model.billing_expr || '',
-                  props.model.billing_usage_schema
-                )
-              )}
-            </p>
-            <div className='mt-3'>
-              <div className='text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase'>
-                {t('Raw expression')}
-              </div>
-              <code className='text-muted-foreground bg-background/80 block max-h-28 overflow-auto rounded-md border px-2 py-1.5 font-mono text-xs break-all'>
-                {props.model.billing_expr}
-              </code>
-            </div>
-          </div>
+          <p className='text-muted-foreground text-sm'>
+            {t('Prices vary by usage tier and request conditions')}
+          </p>
         </section>
       )
     }
@@ -1785,10 +1742,24 @@ function ProviderGroupPricingSection(
                                   )
                                 )
                               }
+                              const label = displayTierLabel(
+                                tier,
+                                i18n.language
+                              )
+                              if (label) return label
                               if (tier.conditionText) {
-                                return `${tier.label}: ${formatBillingCondition(tier.conditionText, t, i18n.language) ?? tier.conditionText}`
+                                return (
+                                  formatBillingCondition(
+                                    tier.conditionText,
+                                    t,
+                                    i18n.language
+                                  ) || t('Default')
+                                )
                               }
-                              return tier.label || t('Default')
+                              if (tier.label && tier.label !== 'base') {
+                                return tier.label
+                              }
+                              return t('Default')
                             },
                           },
                         ]),
@@ -2092,7 +2063,8 @@ export interface ModelDetailsContentProps {
 }
 
 export function ModelDetailsContent(props: ModelDetailsContentProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage || i18n.language
   const showRechargePrice = props.showRechargePrice ?? false
   const scoreDimension = props.dimension ?? DEFAULT_SCORE_DIMENSION
   // 「全部分组」不带 group，让后端按自动分组链统计；选中某分组时只看该分组。
@@ -2124,6 +2096,14 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   const originalDiscount = props.originalPrice
     ? computeModelDiscount(props.model, props.originalPrice)
     : null
+  const mediaMatrix = useMemo(
+    () => buildMediaPriceMatrix(baseModel, props.originalPrice, language),
+    [baseModel, props.originalPrice, language]
+  )
+  const showMediaMatrix = Boolean(
+    mediaMatrix &&
+    (mediaMatrix.rows.length > 1 || mediaMatrix.summaryRows.length > 1)
+  )
 
   return (
     <div className='@container/details space-y-4'>
@@ -2151,7 +2131,22 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
 
           <section className='bg-card/60 space-y-5 rounded-xl border p-4 shadow-sm'>
             <SectionTitle>{t('Pricing')}</SectionTitle>
-            {showBasePrices && (
+            {showMediaMatrix && mediaMatrix && (
+              <MediaPricingTable
+                model={baseModel}
+                matrix={mediaMatrix}
+                context={props.originalPrice}
+                options={{
+                  tokenUnit: props.tokenUnit,
+                  showRechargePrice,
+                  priceRate: props.priceRate,
+                  usdExchangeRate: props.usdExchangeRate,
+                  groupRatioMultiplier: 1,
+                }}
+                variant='detail'
+              />
+            )}
+            {!showMediaMatrix && showBasePrices && (
               <PriceSection
                 model={baseModel}
                 priceRate={props.priceRate}
@@ -2160,7 +2155,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
                 showRechargePrice={showRechargePrice}
               />
             )}
-            {isDynamic && !simpleTaskPricing && (
+            {!showMediaMatrix && isDynamic && !simpleTaskPricing && (
               <DynamicPricingBreakdown
                 modelName={baseModel.model_name}
                 billingExpr={baseModel.billing_expr}
@@ -2172,7 +2167,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
                 }}
               />
             )}
-            {props.originalPrice && (
+            {!showMediaMatrix && props.originalPrice && (
               <OriginalPriceSection
                 model={props.model}
                 discount={originalDiscount}

@@ -62,8 +62,12 @@ import {
   taskPriceLabel,
   taskUsageUnitLabel,
   taskTierConditions,
-  pricingDisplayFallbackKey,
 } from '../lib/task-price-display'
+import {
+  displayTierLabel,
+  inferFallbackTaskConditions,
+  sortTiersForDisplay,
+} from '../lib/tier-display'
 import type { BillingUsageSchema, BillingUsageUnit } from '../types'
 
 type DynamicPricingBreakdownProps = {
@@ -186,13 +190,19 @@ function formatBreakdownConditionSummary(
   tierCount: number
 ): string {
   if (!isTaskBreakdownTier(tier)) {
+    if (tier.billingUnit === 'request') {
+      const label = displayTierLabel(tier, language)
+      if (label) return label
+    }
     if (tier.conditionText) {
       return (
-        formatBillingCondition(tier.conditionText, t, language) ??
-        t(tier.conditionText)
+        formatBillingCondition(tier.conditionText, t, language) ?? t('Default')
       )
     }
-    return formatConditionSummary(tier.conditions, t)
+    return (
+      formatConditionSummary(tier.conditions, t) ||
+      t(tierCount > 1 ? 'Other cases' : 'All requests')
+    )
   }
   return (
     taskTierConditions(tier, schema, language, t) ||
@@ -317,9 +327,14 @@ export function DynamicPricingBreakdown({
 
   const { tiers, ruleGroups } = useMemo(() => {
     const split = splitBillingExprAndRequestRules(expr)
-    const parsedTiers = usageSchema
-      ? getTaskPricingDisplayTiers(split.billingExpr, usageSchema)
-      : parseTiersFromExpr(split.billingExpr)
+    const parsedTiers: BreakdownTier[] = usageSchema
+      ? sortTiersForDisplay(
+          inferFallbackTaskConditions(
+            getTaskPricingDisplayTiers(split.billingExpr, usageSchema),
+            usageSchema
+          )
+        )
+      : sortTiersForDisplay<ParsedTier>(parseTiersFromExpr(split.billingExpr))
     let parsedRules =
       requestRules != null
         ? requestRuleGroupsFromTrace(requestRules)
@@ -350,27 +365,9 @@ export function DynamicPricingBreakdown({
   if (!hasTiers) {
     return (
       <section className={cn('min-w-0', !compact && 'py-4')}>
-        {!compact && (
-          <div className='mb-3 flex items-center gap-2'>
-            <span className='inline-flex size-6 items-center justify-center rounded-lg bg-amber-100 text-amber-700 shadow-sm dark:bg-amber-500/20 dark:text-amber-300'>
-              <TagIcon className='size-3.5' />
-            </span>
-            <div>
-              <div className='text-foreground text-base font-medium'>
-                {t('Special billing expression')}
-              </div>
-              <div className='text-muted-foreground text-xs'>
-                {t(pricingDisplayFallbackKey(expr, usageSchema))}
-              </div>
-            </div>
-          </div>
-        )}
-        <div className='text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase'>
-          {t('Raw expression')}
-        </div>
-        <code className='text-muted-foreground block text-xs break-all'>
-          {expr}
-        </code>
+        <p className='text-muted-foreground text-sm'>
+          {t('Prices vary by usage tier and request conditions')}
+        </p>
       </section>
     )
   }
@@ -653,7 +650,8 @@ export function DynamicPricingBreakdown({
                             variant='secondary'
                             className='bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'
                           >
-                            {tier.label || t('Default')}
+                            {displayTierLabel(tier, i18n.language) ||
+                              t('Default')}
                           </Badge>
                         )}
                         {isMatched && (

@@ -23,11 +23,13 @@ import { describe, expect, test } from 'vitest'
 import { parseTaskTiersFromExpr } from '../lib/billing-expr'
 import { evaluateBillingExpression } from '../lib/billing-expression/runtime'
 import { getDynamicPriceEntries } from '../lib/dynamic-price'
+import { buildMediaPriceMatrix } from '../lib/media-pricing'
+import { createOriginalPriceDisplay } from '../lib/original-price'
 import {
   getTaskMatrixDisplayTiers,
   getTaskPricingDisplayTiers,
 } from '../lib/task-matrix-display'
-import type { BillingUsageSchema } from '../types'
+import type { BillingUsageSchema, PricingModel } from '../types'
 
 const resolutionSchema: BillingUsageSchema = {
   seconds: { type: 'number', unit: 'second' },
@@ -364,4 +366,171 @@ describe('task matrix marketplace display rows', () => {
     ])
     expect(tiers.every((tier) => tier.constant === 0)).toBe(true)
   })
+})
+
+describe('media price matrix', () => {
+  const originalContext = {
+    display: createOriginalPriceDisplay({
+      quotaDisplayType: 'USD',
+      usdExchangeRate: 7,
+      customCurrencyExchangeRate: 0.9,
+    }),
+    usdCnyRate: 7.2,
+  }
+  const mediaModel = (overrides: Partial<PricingModel>): PricingModel => ({
+    id: 1,
+    model_name: 'media-model',
+    quota_type: 0,
+    model_ratio: 0,
+    completion_ratio: 0,
+    enable_groups: ['default'],
+    group_ratio: { default: 1 },
+    billing_mode: 'tiered_expr',
+    ...overrides,
+  })
+
+  test.each([
+    {
+      name: 'gemini-nano-banana-pro',
+      expression:
+        '(lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.200000)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.080000)) : tier("1K", fixed(0.080000))) * image_count',
+      expected: [
+        { label: '1K', amount: 0.08 },
+        { label: '2K', amount: 0.08 },
+        { label: '4K', amount: 0.2 },
+      ],
+    },
+    {
+      name: 'gemini-nano-banana-3',
+      expression:
+        '(lower(string(param("quality") ?? "1K")) == "8k" ? tier("8K", fixed(0.270000)) : lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.120000)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.090000)) : tier("1K", fixed(0.090000))) * image_count',
+      expected: [
+        { label: '1K', amount: 0.09 },
+        { label: '2K', amount: 0.09 },
+        { label: '4K', amount: 0.12 },
+        { label: '8K', amount: 0.27 },
+      ],
+    },
+  ])(
+    'lists $name quality tiers in ascending order with per-image prices',
+    ({ name, expression, expected }) => {
+      const matrix = buildMediaPriceMatrix(
+        mediaModel({
+          model_name: name,
+          tags: '图片',
+          billing_expr: expression,
+        })
+      )
+
+      expect(matrix?.kind).toBe('image')
+      expect(
+        matrix?.rows.map((row) => [row.label, row.paidAmount, row.paidUnit])
+      ).toEqual(expected.map((row) => [row.label, row.amount, 'image']))
+      expect(
+        matrix?.summaryRows.map((row) => [
+          row.label,
+          row.paidMin,
+          row.paidMax,
+          row.paidUnit,
+        ])
+      ).toEqual(
+        expected.map((row) => [row.label, row.amount, row.amount, 'image'])
+      )
+    }
+  )
+
+  test('keeps per-image units and the image kind for a schema-priced image model', () => {
+    const matrix = buildMediaPriceMatrix(
+      mediaModel({
+        model_name: 'gemini-image-schema',
+        tags: '图片',
+        billing_expr:
+          '(param("quality") == "4k" ? tier("4K", fixed(0.16)) : param("quality") == "2k" ? tier("2K", fixed(0.12)) : tier("1K", fixed(0.06))) * image_count',
+        billing_usage_schema: {
+          image_count: {
+            type: 'number',
+            unit: 'count',
+            unitLabel: { en: 'image' },
+          },
+        } as BillingUsageSchema,
+      })
+    )
+
+    expect(matrix?.kind).toBe('image')
+    expect(
+      matrix?.rows.map((row) => [row.label, row.paidAmount, row.paidUnit])
+    ).toEqual([
+      ['1K', 0.06, 'image'],
+      ['2K', 0.12, 'image'],
+      ['4K', 0.16, 'image'],
+    ])
+  })
+
+  test.each([
+    {
+      name: 'happywan-mc',
+      resolutionEnum: ['480p', '720p', '1080p'],
+      paid: 'u("resolution") == "1080p" ? tier("base", u("seconds") * 0.6) : u("resolution") == "480p" ? tier("base", u("seconds") * 0.15) : tier("base", u("seconds") * 0.35)',
+      official:
+        'u("resolution") == "480p" ? tier("base", u("seconds") * 0.30) : u("resolution") == "720p" ? tier("base", u("seconds") * 0.60) : tier("base", u("seconds") * 1.20)',
+      expected: [
+        { label: '480p', paid: 0.15, official: 0.3, ratio: 0.5 },
+        { label: '720p', paid: 0.35, official: 0.6, ratio: 0.58 },
+        { label: '1080p', paid: 0.6, official: 1.2, ratio: 0.5 },
+      ],
+    },
+    {
+      name: 'doubao-seedance-2-6-mc',
+      resolutionEnum: ['720p', '1080p', '4k'],
+      paid: 'u("resolution") == "1080p" ? tier("base", u("seconds") * 2.6) : u("resolution") == "4k" ? tier("base", u("seconds") * 3.95) : tier("base", u("seconds") * 0.7)',
+      official:
+        'u("resolution") == "4k" ? tier("base", u("seconds") * 6.03) : u("resolution") == "1080p" ? tier("base", u("seconds") * 3.74) : tier("base", u("seconds") * 1.51)',
+      expected: [
+        { label: '720p', paid: 0.7, official: 1.51, ratio: 0.46 },
+        { label: '1080p', paid: 2.6, official: 3.74, ratio: 0.7 },
+        { label: '4K', paid: 3.95, official: 6.03, ratio: 0.66 },
+      ],
+    },
+  ])(
+    'lists $name resolution tiers in ascending order with each tier paired to its own official price and discount',
+    ({ name, resolutionEnum, paid, official, expected }) => {
+      const matrix = buildMediaPriceMatrix(
+        mediaModel({
+          model_name: name,
+          tags: '视频',
+          billing_expr: paid,
+          billing_usage_schema: {
+            resolution: { enum: resolutionEnum },
+            seconds: { type: 'number', unit: 'second' },
+          } as BillingUsageSchema,
+          original_price: { currency: 'USD', expr: official },
+        }),
+        originalContext
+      )
+
+      expect(matrix?.kind).toBe('video')
+      expect(
+        matrix?.rows.map((row) => [
+          row.label,
+          row.paidAmount,
+          row.paidUnit,
+          row.officialAmount,
+          row.officialUnit,
+          row.discount?.ratio,
+        ])
+      ).toEqual(
+        expected.map((row) => [
+          row.label,
+          row.paid,
+          'second',
+          row.official,
+          'second',
+          row.ratio,
+        ])
+      )
+      expect(matrix?.summaryRows.map((row) => row.label)).toEqual(
+        expected.map((row) => row.label)
+      )
+    }
+  )
 })

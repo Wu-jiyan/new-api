@@ -48,6 +48,7 @@ import {
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
+import { buildMediaPriceMatrix } from '../lib/media-pricing'
 import {
   getDisplayGroupForcedPrice,
   isTokenBasedModel,
@@ -65,6 +66,7 @@ import {
 } from '../lib/scores'
 import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
 import type { PricingModel, PriceType, TokenUnit } from '../types'
+import { MediaPricingTable } from './media-pricing-table'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 import { ModelPerfBadge, type ModelPerfBadgeData } from './model-perf-badge'
 import { ModelScores } from './model-scores'
@@ -113,6 +115,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const tags = parseTags(props.model.tags)
   const groups = props.model.enable_groups || []
   const endpoints = props.model.supported_endpoint_types || []
+  const language = i18n.resolvedLanguage || i18n.language
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const contextLabel = formatCatalogTokenCount(
     props.model.context_length,
@@ -179,20 +182,34 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         : null,
     [props.model, props.originalPrice]
   )
+  const mediaMatrix = useMemo(
+    () => buildMediaPriceMatrix(model, props.originalPrice, language),
+    [model, props.originalPrice, language]
+  )
+  const showMediaMatrix = Boolean(
+    mediaMatrix && mediaMatrix.summaryRows.length >= 2
+  )
   let priceSummary: ReactNode
-  if (dynamicSummary) {
+  if (showMediaMatrix && mediaMatrix) {
+    priceSummary = (
+      <div className='col-span-full min-w-0'>
+        <MediaPricingTable
+          model={model}
+          matrix={mediaMatrix}
+          context={props.originalPrice}
+          options={dynamicPriceOptions}
+          variant='card'
+        />
+      </div>
+    )
+  } else if (dynamicSummary) {
     const cacheReadEntries = dynamicSummary.secondaryEntries.filter(
       (entry) => entry.field === 'cacheReadPrice' && entry.unit === 'token'
     )
     if (dynamicSummary.isSpecialExpression) {
       priceSummary = (
         <div className='col-span-full min-w-0'>
-          <span className='text-warning'>
-            {t('Special billing expression')}
-          </span>
-          <code className='text-muted-foreground mt-1 line-clamp-2 block font-mono text-xs break-all'>
-            {dynamicSummary.rawExpression}
-          </code>
+          <span className='text-muted-foreground'>{t('Dynamic Pricing')}</span>
         </div>
       )
     } else if (
@@ -271,16 +288,6 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
               {cardExamplePrice.label} ≈ {cardExamplePrice.formatted}
             </span>
           )}
-          {dynamicSummary.isTaskUsage &&
-            dynamicSummary.tierCount > 1 &&
-            dynamicSummary.tier?.label &&
-            !dynamicSummary.primaryEntries.some(
-              (entry) => entry.formattedRange
-            ) && (
-              <span className='text-muted-foreground col-span-full text-xs break-words'>
-                ({dynamicSummary.tier.label})
-              </span>
-            )}
         </>
       )
     } else {
@@ -523,7 +530,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           <div className='grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-x-3 gap-y-2'>
             {priceSummary}
           </div>
-          {props.originalPrice && (
+          {props.originalPrice && !showMediaMatrix && (
             <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 empty:hidden'>
               {originalDiscount && (
                 <OriginalPriceBadge discount={originalDiscount} />

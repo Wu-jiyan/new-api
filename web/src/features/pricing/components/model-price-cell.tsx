@@ -135,8 +135,8 @@ export function ModelPriceCell(props: {
     if (dynamic.isSpecialExpression) {
       return (
         <span className='block max-w-full min-w-0'>
-          <span className='text-muted-foreground block truncate text-sm'>
-            {t('Special billing expression')}
+          <span className='text-muted-foreground block text-sm'>
+            {t('Dynamic Pricing')}
           </span>
           {providerCaption && (
             <span className='text-muted-foreground block text-xs'>
@@ -144,11 +144,6 @@ export function ModelPriceCell(props: {
                 .filter(Boolean)
                 .join(' · ')}
             </span>
-          )}
-          {props.showExpression !== false && (
-            <code className='text-muted-foreground mt-1 line-clamp-2 block text-xs break-all whitespace-normal'>
-              {dynamic.rawExpression}
-            </code>
           )}
         </span>
       )

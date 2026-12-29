@@ -95,7 +95,7 @@ export function CachedPriceCell(props: {
     if (dynamicSummary.isSpecialExpression) {
       return (
         <span className='text-muted-foreground/50 text-xs'>
-          {t('Special billing expression')}
+          {t('Dynamic Pricing')}
         </span>
       )
     }

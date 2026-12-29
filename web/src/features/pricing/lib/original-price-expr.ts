@@ -23,6 +23,10 @@ import {
   type ParsedTaskTier,
   type ParsedTier,
 } from './billing-expr'
+import {
+  inferFallbackTaskConditions,
+  type DisplayCondition,
+} from './tier-display'
 
 /**
  * Token fields an official price expression can quote. The names match the
@@ -80,6 +84,8 @@ export type OfficialPriceTier = {
   key: string
   label: string
   conditionText?: string
+  /** Concrete task conditions; inferred fallback keeps the trailing branch pair-able. */
+  conditions?: DisplayCondition[]
   /** Canonical condition fingerprint used to pair with the paid expression. */
   signature: string
   kind: 'token' | 'request' | 'task'
@@ -142,7 +148,10 @@ function parseOfficialTaskTiers(
   expression: string,
   schema: BillingUsageSchema
 ): OfficialPriceTier[] {
-  const tiers = parseTaskTiersFromExpr(expression, schema, true)
+  const tiers = inferFallbackTaskConditions(
+    parseTaskTiersFromExpr(expression, schema, true),
+    schema
+  )
   const official: OfficialPriceTier[] = []
   for (const [index, tier] of tiers.entries()) {
     const usagePrices: Record<string, number> = {}
@@ -153,19 +162,28 @@ function parseOfficialTaskTiers(
       usagePrices[field] = price
       usageUnits[field] = unit
     }
-    if (Object.keys(usagePrices).length === 0) continue
+    if (Object.keys(usagePrices).length === 0 && !(tier.constant > 0)) continue
     const signature = tierConditionSignature(tier)
-    const conditionText = tier.conditions
+    const conditions = tier.conditions.map(
+      (condition) =>
+        ({
+          field: condition.field,
+          value: String(condition.value),
+        }) as DisplayCondition
+    )
+    const conditionText = conditions
       .map((condition) => `${condition.field} == ${condition.value}`)
       .join(' && ')
     official.push({
       key: `${index}:${signature}`,
       label: tier.label,
+      ...(conditions.length > 0 ? { conditions } : {}),
       ...(conditionText ? { conditionText } : {}),
       signature,
       kind: 'task',
-      usagePrices,
-      usageUnits,
+      ...(Object.keys(usagePrices).length > 0
+        ? { usagePrices, usageUnits }
+        : {}),
       ...(tier.constant > 0 ? { constant: tier.constant } : {}),
     })
   }

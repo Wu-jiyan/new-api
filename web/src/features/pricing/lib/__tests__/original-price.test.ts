@@ -29,6 +29,13 @@ import {
   type OriginalPriceContext,
 } from '../original-price'
 import { getOfficialPriceExpressionTiers } from '../original-price-expr'
+import { getTaskPricingDisplayTiers } from '../task-matrix-display'
+import {
+  displayTierLabel,
+  inferFallbackTaskConditions,
+  sortTiersForDisplay,
+  type DisplayTierLike,
+} from '../tier-display'
 
 // model_ratio 1 with completion_ratio 3 prices input at 2 USD / 1M and output
 // at 6 USD / 1M before the group ratio, which keeps the expectations readable.
@@ -663,4 +670,97 @@ describe('official price expressions', () => {
     )
     expect(computeModelDiscount(model, context())).toBeNull()
   })
+})
+
+describe('resolution-priced task tiers', () => {
+  const resolutionSchema = {
+    resolution: { enum: ['480p', '720p', '1080p'] },
+    seconds: { type: 'number' as const, unit: 'second' as const },
+  }
+  const taskModel = (billingExpr: string, officialExpr: string) =>
+    pricingModel({
+      model_ratio: 0,
+      completion_ratio: 0,
+      billing_mode: 'tiered_expr',
+      billing_expr: billingExpr,
+      billing_usage_schema: resolutionSchema,
+      original_price: { currency: 'USD', expr: officialExpr },
+    })
+
+  // happywan-mc: paid lists 1080p and 480p and leaves the 720p fallback
+  // unconditional; official lists the three resolutions in a different order.
+  const happywan = taskModel(
+    'u("resolution") == "1080p" ? tier("base", u("seconds") * 0.6) : u("resolution") == "480p" ? tier("base", u("seconds") * 0.15) : tier("base", u("seconds") * 0.35)',
+    'u("resolution") == "480p" ? tier("base", u("seconds") * 0.30) : u("resolution") == "720p" ? tier("base", u("seconds") * 0.60) : tier("base", u("seconds") * 1.20)'
+  )
+  // doubao-seedance-2-0-sx: the official fallback is the 1080p tier.
+  const seedance = taskModel(
+    'u("resolution") == "1080p" ? tier("base", u("seconds") * 0.6) : u("resolution") == "480p" ? tier("base", u("seconds") * 0.15) : tier("base", u("seconds") * 0.25)',
+    'u("resolution") == "480p" ? tier("base", u("seconds") * 0.46) : u("resolution") == "720p" ? tier("base", u("seconds") * 0.99) : tier("base", u("seconds") * 2.48)'
+  )
+
+  it('labels paid and official task tiers with their resolution and ascending order, never generic base', () => {
+    const model = happywan
+    const schema = model.billing_usage_schema
+    const officialTiers = getOfficialPriceExpressionTiers(
+      model.original_price?.expr,
+      schema
+    )
+    const paidTiers = sortTiersForDisplay(
+      inferFallbackTaskConditions(
+        getTaskPricingDisplayTiers(model.billing_expr || '', schema),
+        schema
+      )
+    )
+    const labelsOf = (tiers: DisplayTierLike[]) =>
+      sortTiersForDisplay(tiers).map((tier) => displayTierLabel(tier, 'en'))
+
+    expect(officialTiers).toHaveLength(3)
+    expect(labelsOf(officialTiers)).toEqual(['480p', '720p', '1080p'])
+    expect(labelsOf(paidTiers)).toEqual(['480p', '720p', '1080p'])
+    expect(
+      labelsOf(officialTiers).every((label) => label && label !== 'base')
+    ).toBe(true)
+  })
+
+  it.each([
+    {
+      name: 'happywan-mc',
+      model: happywan,
+      expectedRatios: { '480p': 0.5, '720p': 0.58, '1080p': 0.5 },
+      expectedOfficial: { '480p': 0.3, '720p': 0.6, '1080p': 1.2 },
+    },
+    {
+      name: 'doubao-seedance-2-0-sx',
+      model: seedance,
+      expectedRatios: { '480p': 0.33, '720p': 0.25, '1080p': 0.24 },
+      expectedOfficial: { '480p': 0.46, '720p': 0.99, '1080p': 2.48 },
+    },
+  ])(
+    'quotes every $name resolution tier its own discount from the same-resolution official price',
+    ({ model, expectedRatios, expectedOfficial }) => {
+      const officialTiers = getOfficialPriceExpressionTiers(
+        model.original_price?.expr,
+        model.billing_usage_schema
+      )
+      const perTier = computeOfficialTierDiscounts(model, context())
+
+      expect(
+        Object.fromEntries(
+          officialTiers.map((tier) => [
+            displayTierLabel(tier, 'en'),
+            perTier.get(tier.key)?.ratio,
+          ])
+        )
+      ).toEqual(expectedRatios)
+      expect(
+        Object.fromEntries(
+          officialTiers.map((tier) => [
+            displayTierLabel(tier, 'en'),
+            tier.usagePrices?.seconds,
+          ])
+        )
+      ).toEqual(expectedOfficial)
+    }
+  )
 })

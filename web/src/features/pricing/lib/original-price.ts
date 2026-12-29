@@ -53,6 +53,7 @@ import {
 } from './original-price-expr'
 import { withOrdinaryPricing, withPluginPricing } from './plugin-pricing'
 import { calculateTokenPrice } from './price'
+import { inferFallbackTaskConditions, isGenericTierLabel } from './tier-display'
 
 // ----------------------------------------------------------------------------
 // Original (official) price and discount
@@ -504,7 +505,10 @@ function collectPaidSourcesForModel(model: PricingModel): PaidTierSource[] {
   if (!isDynamicPricingModel(model) || !model.billing_expr?.trim()) return []
   const schema = model.billing_usage_schema
   if (schema && Object.keys(schema).length > 0) {
-    const taskTiers = parseTaskTiersFromExpr(model.billing_expr, schema, true)
+    const taskTiers = inferFallbackTaskConditions(
+      parseTaskTiersFromExpr(model.billing_expr, schema, true),
+      schema
+    )
     if (taskTiers.length > 0) {
       return [{ kind: 'task', tiers: taskTiers, schema }]
     }
@@ -567,21 +571,21 @@ function matchedPaidTiers<T extends ParsedTier | ParsedTaskTier>(
     (tier) => tierConditionSignature(tier) === officialTier.signature
   )
   if (exact.length > 0) return exact
-  if (
-    officialTier.signature === 'task:' ||
-    officialTier.signature === 'tier:|'
-  ) {
+  const officialIsUnconditional =
+    officialTier.signature === 'task:' || officialTier.signature === 'tier:|'
+  if (officialIsUnconditional && officialTiers.length === 1) {
     return paidTiers
   }
   const label = officialTier.label.trim().toLowerCase()
-  if (label) {
+  if (label && !isGenericTierLabel(label)) {
     const byLabel = paidTiers.filter(
       (tier) => (tier.label || '').trim().toLowerCase() === label
     )
     if (byLabel.length > 0) return byLabel
   }
   if (paidTiers.length === 1) return paidTiers
-  if (paidTiers.length === officialTiers.length) {
+  const paidTaskTiers = paidTiers.some((tier) => 'unitPrices' in tier)
+  if (!paidTaskTiers && paidTiers.length === officialTiers.length) {
     const index = officialTiers.findIndex(
       (tier) => tier.key === officialTier.key
     )

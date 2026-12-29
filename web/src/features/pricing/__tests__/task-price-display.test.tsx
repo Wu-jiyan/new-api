@@ -32,6 +32,10 @@ import { DynamicPricingBreakdown } from '../components/dynamic-pricing-breakdown
 import { ModelCard } from '../components/model-card'
 import { ModelDetailsContent } from '../components/model-details'
 import { ModelPriceCell } from '../components/model-price-cell'
+import {
+  createOriginalPriceDisplay,
+  type OriginalPriceContext,
+} from '../lib/original-price'
 import { getTaskPricingDisplayTiers } from '../lib/task-matrix-display'
 import {
   hasSimpleTaskPricing,
@@ -152,15 +156,18 @@ it('shows nested task conditions and prices in detail and group tables without a
   expect(screen.queryByText('Matched')).not.toBeInTheDocument()
 })
 
-it('explains missing task metadata while retaining the original expression', () => {
+it('explains missing task metadata without exposing the raw expression', () => {
   const expression = 'tier("base", u("seconds") * 0.09)'
   render(<DynamicPricingBreakdown billingExpr={expression} />)
   expect(
-    screen.getByText(
-      'Task usage metadata is unavailable. Pricing details cannot be displayed.'
-    )
+    screen.getByText('Prices vary by usage tier and request conditions')
   ).toBeVisible()
-  expect(screen.getByText(expression)).toBeVisible()
+  expect(screen.queryByText(expression)).not.toBeInTheDocument()
+  expect(
+    screen.queryByText('Special billing expression')
+  ).not.toBeInTheDocument()
+  expect(screen.queryByText('Raw expression')).not.toBeInTheDocument()
+  expect(document.body.textContent).not.toContain('u("seconds")')
 })
 
 it('falls back for omitted count labels and preserves canonical units for other quantities', () => {
@@ -802,4 +809,214 @@ it('summarises the model-level token price in list and card views when ordinary 
   expect(screen.queryByText(/Not configured/)).not.toBeInTheDocument()
   expect(screen.queryByText(/providers/)).not.toBeInTheDocument()
   expect(screen.queryByText(/price not configured/)).not.toBeInTheDocument()
+})
+
+const ORIGINAL_CONTEXT: OriginalPriceContext = {
+  display: createOriginalPriceDisplay({
+    quotaDisplayType: 'USD',
+    usdExchangeRate: 7,
+    customCurrencyExchangeRate: 0.9,
+  }),
+  usdCnyRate: 7.2,
+}
+
+function mediaPricingModel(overrides: Partial<PricingModel>): PricingModel {
+  return {
+    id: 1,
+    model_name: 'media-model',
+    quota_type: 0,
+    model_ratio: 0,
+    completion_ratio: 0,
+    enable_groups: ['default'],
+    group_ratio: { default: 1 },
+    billing_mode: 'tiered_expr',
+    ...overrides,
+  }
+}
+
+function renderMediaPricing(
+  target: PricingModel,
+  originalPrice?: OriginalPriceContext
+) {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(client)
+  return render(
+    <QueryClientProvider client={client}>
+      <div data-testid='media-card'>
+        <ModelCard
+          model={target}
+          onClick={vi.fn()}
+          originalPrice={originalPrice}
+        />
+      </div>
+      <div data-testid='media-details'>
+        <ModelDetailsContent
+          model={target}
+          groupRatio={{ default: 1 }}
+          usableGroup={{ default: '' }}
+          endpointMap={{}}
+          autoGroups={[]}
+          priceRate={1}
+          usdExchangeRate={1}
+          tokenUnit='M'
+          originalPrice={originalPrice}
+        />
+      </div>
+    </QueryClientProvider>
+  )
+}
+
+const NANO_BANANA_3_EXPR =
+  '(lower(string(param("quality") ?? "1K")) == "8k" ? tier("8K", fixed(0.270000)) : lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.120000)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.090000)) : tier("1K", fixed(0.090000))) * image_count'
+const GROK_VIDEO_EXPR =
+  'u("resolution") == "720p" ? u("seconds") == 6 ? tier("base", u("seconds") * 0.5) : tier("base", u("seconds") * 0.6) : u("resolution") == "480p" ? u("seconds") == 6 ? tier("base", u("seconds") * 0.3) : tier("base", u("seconds") * 0.35) : tier("base", u("seconds") * 0.7)'
+const OMNI_VIDEO_EXPR =
+  'u("resolution") == "up720p" ? u("seconds") == 4 ? tier("base", 0.2) : u("seconds") == 6 ? tier("base", 0.25) : u("seconds") == 8 ? tier("base", 0.3) : u("seconds") == 10 ? tier("base", 0.35) : u("seconds") == 12 ? tier("base", 0.4) : tier("base", 0.5) : u("seconds") == 4 ? tier("base", 0.45) : u("seconds") == 6 ? tier("base", 0.5) : u("seconds") == 8 ? tier("base", 0.6) : u("seconds") == 10 ? tier("base", 0.65) : u("seconds") == 12 ? tier("base", 0.7) : tier("base", 1)'
+
+it.each([
+  {
+    name: 'gemini-nano-banana-pro',
+    target: mediaPricingModel({
+      model_name: 'gemini-nano-banana-pro',
+      tags: '图片',
+      billing_expr:
+        '(lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.200000)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.080000)) : tier("1K", fixed(0.080000))) * image_count',
+      original_price: {
+        currency: 'USD',
+        expr: '(lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.24)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.1344)) : tier("1K", fixed(0.1344))) * image_count',
+      },
+    }),
+    fragments: ['param("quality")', 'fixed(0.200000)', 'tier("4K"'],
+  },
+  {
+    name: 'grok-imagine-video-1.5-pro-fb',
+    target: mediaPricingModel({
+      model_name: 'grok-imagine-video-1.5-pro-fb',
+      tags: '视频',
+      billing_expr: GROK_VIDEO_EXPR,
+      billing_usage_schema: {
+        resolution: { enum: ['480p', '720p'] },
+        seconds: { type: 'number', unit: 'second' },
+      } as BillingUsageSchema,
+    }),
+    fragments: ['u("resolution")', 'u("seconds") * 0.35', 'tier("base"'],
+  },
+  {
+    name: 'gemini-omni-flash-1.2',
+    target: mediaPricingModel({
+      model_name: 'gemini-omni-flash-1.2',
+      tags: '视频',
+      billing_expr: OMNI_VIDEO_EXPR,
+      billing_usage_schema: {
+        resolution: { enum: ['720p', 'up720p'] },
+        seconds: { type: 'number', unit: 'second' },
+      } as BillingUsageSchema,
+    }),
+    fragments: ['u("resolution")', 'u("seconds")', 'tier("base"'],
+  },
+])(
+  'hides the raw billing expression from $name cards and details',
+  ({ target, fragments }) => {
+    const view = renderMediaPricing(target, ORIGINAL_CONTEXT)
+    const card = within(screen.getByTestId('media-card'))
+    const details = within(screen.getByTestId('media-details'))
+
+    expect(card.getByRole('table')).toBeVisible()
+    expect(details.getAllByRole('table').length).toBeGreaterThan(0)
+    for (const surface of [card, details]) {
+      expect(surface.queryByText('Raw expression')).not.toBeInTheDocument()
+      expect(
+        surface.queryByText('Special billing expression')
+      ).not.toBeInTheDocument()
+    }
+    const text = view.container.textContent ?? ''
+    expect(text).not.toContain(target.billing_expr ?? '')
+    for (const fragment of fragments) {
+      expect(text).not.toContain(fragment)
+    }
+  }
+)
+
+it('lists image quality tiers ascending with per-image prices in cards and details', () => {
+  renderMediaPricing(
+    mediaPricingModel({
+      model_name: 'gemini-nano-banana-3',
+      tags: '图片',
+      billing_expr: NANO_BANANA_3_EXPR,
+    })
+  )
+  const expected = [
+    ['1K', '$0.09 / image'],
+    ['2K', '$0.09 / image'],
+    ['4K', '$0.12 / image'],
+    ['8K', '$0.27 / image'],
+  ]
+  const card = within(screen.getByTestId('media-card'))
+  const details = within(screen.getByTestId('media-details'))
+  const rowsOf = (scope: typeof card) =>
+    scope
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      )
+
+  const cardRows = rowsOf(within(card.getByRole('table')))
+  expect(cardRows).toEqual(expected)
+  const detailsRows = rowsOf(within(details.getAllByRole('table')[0]))
+  expect(detailsRows).toEqual(expected)
+})
+
+it('shows video resolution tiers ascending with each official price and discount paired to its tier', () => {
+  renderMediaPricing(
+    mediaPricingModel({
+      model_name: 'happywan-mc',
+      tags: '视频',
+      billing_expr:
+        'u("resolution") == "1080p" ? tier("base", u("seconds") * 0.6) : u("resolution") == "480p" ? tier("base", u("seconds") * 0.15) : tier("base", u("seconds") * 0.35)',
+      billing_usage_schema: {
+        resolution: { enum: ['480p', '720p', '1080p'] },
+        seconds: { type: 'number', unit: 'second' },
+      } as BillingUsageSchema,
+      original_price: {
+        currency: 'USD',
+        expr: 'u("resolution") == "480p" ? tier("base", u("seconds") * 0.30) : u("resolution") == "720p" ? tier("base", u("seconds") * 0.60) : tier("base", u("seconds") * 1.20)',
+      },
+    }),
+    ORIGINAL_CONTEXT
+  )
+  const card = within(screen.getByTestId('media-card'))
+  const details = within(screen.getByTestId('media-details'))
+  const cellsOf = (scope: typeof card) =>
+    scope
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      )
+
+  const cardRows = cellsOf(within(card.getByRole('table')))
+  expect(cardRows.map((cells) => cells.slice(0, 2))).toEqual([
+    ['480p', '$0.15 / s'],
+    ['720p', '$0.35 / s'],
+    ['1080p', '$0.6 / s'],
+  ])
+  expect(cardRows.map((cells) => cells[2])).toEqual([
+    '$0.3 / s50% off',
+    '$0.6 / s42% off',
+    '$1.2 / s50% off',
+  ])
+  const detailsRows = cellsOf(within(details.getAllByRole('table')[0]))
+  expect(detailsRows).toEqual([
+    ['480p', '$0.15 / s', '$0.3 / s', '50% off'],
+    ['720p', '$0.35 / s', '$0.6 / s', '42% off'],
+    ['1080p', '$0.6 / s', '$1.2 / s', '50% off'],
+  ])
 })
