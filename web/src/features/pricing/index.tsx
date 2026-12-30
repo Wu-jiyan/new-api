@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,26 +17,33 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { PublicLayout } from '@/components/layout'
+import { LoadingState } from '@/components/loading-state'
 import { PageTransition } from '@/components/page-transition'
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+} from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { fromUrlVendor, toUrlVendor } from '@/lib/group-vendor-filter'
+import { getServerErrorMessage } from '@/lib/server-error-message'
 
-import {
-  LoadingSkeleton,
-  EmptyState,
-  SearchBar,
-  PricingTable,
-  PricingSidebar,
-  PricingToolbar,
-  ModelCardGrid,
-  ModelDetailsDrawer,
-  ModelKindTabs,
-  GroupCardStrip,
-} from './components'
+import { EmptyState } from './components/empty-state'
+import { GroupCardStrip } from './components/group-card-strip'
+import { LoadingSkeleton } from './components/loading-skeleton'
+import { ModelCardGrid } from './components/model-card-grid'
+import { ModelKindTabs } from './components/model-kind-tabs'
+import { PricingSidebar } from './components/pricing-sidebar'
+import { PricingTable } from './components/pricing-table'
+import { PricingToolbar } from './components/pricing-toolbar'
+import { SearchBar } from './components/search-bar'
 import { EXCLUDED_GROUPS, FILTER_ALL, VIEW_MODES } from './constants'
 import {
   useCharacterMap,
@@ -46,6 +54,24 @@ import {
 } from './hooks'
 import { filterGroupsByKind, getGroupVendorsByKind } from './lib/filters'
 import { sortGroups, type GroupSortMode } from './lib/group-sort'
+
+const ModelDetailsDrawer = lazy(() =>
+  import('./components/model-details').then((module) => ({
+    default: module.ModelDetailsDrawer,
+  }))
+)
+
+function ModelDetailsDrawerFallback() {
+  const { t } = useTranslation()
+  return (
+    <div
+      className='bg-background fixed inset-y-0 right-0 z-50 w-full max-w-2xl border-l shadow-xl'
+      aria-busy='true'
+    >
+      <LoadingState className='h-full' message={t('Loading...')} />
+    </div>
+  )
+}
 
 export function Pricing() {
   const { t } = useTranslation()
@@ -72,6 +98,11 @@ export function Pricing() {
     originalPriceSettings,
     modelOrder,
     isLoading,
+    isError,
+    isFetching,
+    hasData,
+    error,
+    refetch,
     priceRate,
     usdExchangeRate,
   } = usePricingData()
@@ -137,6 +168,8 @@ export function Pricing() {
     settings: originalPriceSettings,
     visible: showOriginalPrice,
     usdExchangeRate,
+    showRechargePrice,
+    priceRate,
     groupRatio,
     groupForcedPrice,
     selectedGroup: groupFilter,
@@ -295,6 +328,30 @@ export function Pricing() {
     )
   }
 
+  if (isError && !hasData) {
+    return (
+      <PublicLayout showMainContainer={false}>
+        <div className='mx-auto flex min-h-[60vh] w-full max-w-[1800px] items-center justify-center px-3 pt-16 pb-8 sm:px-6 sm:pt-20 sm:pb-10 xl:px-8'>
+          <ErrorState
+            className='w-full max-w-2xl'
+            title={t('Failed to load model pricing')}
+            description={getServerErrorMessage(
+              error,
+              t('Failed to load model pricing')
+            )}
+            onRetry={
+              isFetching
+                ? undefined
+                : () => {
+                    void refetch()
+                  }
+            }
+          />
+        </div>
+      </PublicLayout>
+    )
+  }
+
   return (
     <PublicLayout showMainContainer={false}>
       <div className='relative'>
@@ -427,6 +484,28 @@ export function Pricing() {
             />
 
             <main className='min-w-0 space-y-4'>
+              {isError && hasData && (
+                <Alert variant='destructive'>
+                  <AlertTriangle aria-hidden='true' />
+                  <AlertTitle>{t('Failed to load model pricing')}</AlertTitle>
+                  <AlertDescription>
+                    {t('Refresh failed. Showing the last successful snapshot.')}
+                  </AlertDescription>
+                  <AlertAction>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      disabled={isFetching}
+                      onClick={() => {
+                        void refetch()
+                      }}
+                    >
+                      {t('Retry')}
+                    </Button>
+                  </AlertAction>
+                </Alert>
+              )}
+
               <PricingToolbar
                 filteredCount={filteredModels.length}
                 totalCount={countedModels.length}
@@ -483,31 +562,33 @@ export function Pricing() {
           </div>
 
           {selectedModel && (
-            <ModelDetailsDrawer
-              open={Boolean(selectedModel)}
-              onOpenChange={(open) => {
-                if (!open) setSelectedModelName(null)
-              }}
-              model={selectedModel}
-              dimension={scoreDimension}
-              groupRatio={groupRatio || {}}
-              groupForcedPrice={groupForcedPrice || {}}
-              usableGroup={usableGroup || {}}
-              endpointMap={
-                (endpointMap as Record<
-                  string,
-                  { path?: string; method?: string }
-                >) || {}
-              }
-              autoGroups={autoGroups || []}
-              selectedGroup={groupFilter}
-              hasAutoGroupChain={(autoGroupChain || []).length > 0}
-              priceRate={priceRate ?? 1}
-              usdExchangeRate={usdExchangeRate ?? 1}
-              tokenUnit={tokenUnit}
-              showRechargePrice={showRechargePrice}
-              originalPrice={originalPriceContext}
-            />
+            <Suspense fallback={<ModelDetailsDrawerFallback />}>
+              <ModelDetailsDrawer
+                open={Boolean(selectedModel)}
+                onOpenChange={(open) => {
+                  if (!open) setSelectedModelName(null)
+                }}
+                model={selectedModel}
+                dimension={scoreDimension}
+                groupRatio={groupRatio || {}}
+                groupForcedPrice={groupForcedPrice || {}}
+                usableGroup={usableGroup || {}}
+                endpointMap={
+                  (endpointMap as Record<
+                    string,
+                    { path?: string; method?: string }
+                  >) || {}
+                }
+                autoGroups={autoGroups || []}
+                selectedGroup={groupFilter}
+                hasAutoGroupChain={(autoGroupChain || []).length > 0}
+                priceRate={priceRate ?? 1}
+                usdExchangeRate={usdExchangeRate ?? 1}
+                tokenUnit={tokenUnit}
+                showRechargePrice={showRechargePrice}
+                originalPrice={originalPriceContext}
+              />
+            </Suspense>
           )}
         </PageTransition>
       </div>

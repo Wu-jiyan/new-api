@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronRight, ImageOff } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { ChevronRight, CircleAlert, ImageOff } from 'lucide-react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -26,6 +26,7 @@ import { ErrorState } from '@/components/error-state'
 import { PublicLayout } from '@/components/layout'
 import { Footer } from '@/components/layout/components/footer'
 import { PageTransition } from '@/components/page-transition'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -39,8 +40,7 @@ import { QualityRulesDialog } from './components/quality-rules-dialog'
 import { QualitySummary } from './components/quality-summary'
 import { QualityToolbar } from './components/quality-toolbar'
 import { useGptQuality } from './hooks/use-gpt-quality'
-import { useNow } from './hooks/use-now'
-import { formatInterval } from './lib/format'
+import { formatClock, formatInterval } from './lib/format'
 import {
   buildDisplayGroups,
   computeSummary,
@@ -61,8 +61,11 @@ type ModalState =
 export function QualityPage() {
   const { t } = useTranslation()
   const qualityQuery = useGptQuality()
-  const now = useNow()
   const snapshot = qualityQuery.data?.data ?? null
+  const stale = qualityQuery.isError && snapshot != null
+  const lastSyncAt =
+    snapshot?.upstream_meta?.synced_at ?? snapshot?.server_time ?? null
+  const nextRunAt = snapshot?.next_run_at ?? null
   const groups = useMemo(() => buildDisplayGroups(snapshot), [snapshot])
   const summary = useMemo(() => computeSummary(groups), [groups])
   const intervals = useMemo(
@@ -84,26 +87,41 @@ export function QualityPage() {
   )
   const automatorRunning = Boolean(snapshot?.running)
 
-  const groupById = (id: string): DisplayGroup | null =>
-    groups.find((group) => group.id === id) ?? null
+  const groupById = useCallback(
+    (id: string): DisplayGroup | null =>
+      groups.find((group) => group.id === id) ?? null,
+    [groups]
+  )
 
-  const openReport = (
-    group: DisplayGroup,
-    roundIndex: number | null,
-    tab: ReportTab
-  ) => {
-    const rounds = group.sync?.rounds ?? []
-    const index =
-      roundIndex == null
-        ? Math.max(0, rounds.length - 1)
-        : Math.max(0, Math.min(roundIndex, Math.max(0, rounds.length - 1)))
-    setModal({ kind: 'report', groupId: group.id, index, tab })
-  }
+  const openReport = useCallback(
+    (group: DisplayGroup, roundIndex: number | null, tab: ReportTab) => {
+      const rounds = group.sync?.rounds ?? []
+      const index =
+        roundIndex == null
+          ? Math.max(0, rounds.length - 1)
+          : Math.max(0, Math.min(roundIndex, Math.max(0, rounds.length - 1)))
+      setModal({ kind: 'report', groupId: group.id, index, tab })
+    },
+    []
+  )
+
+  const openGallery = useCallback((target: DisplayGroup) => {
+    setModal({ kind: 'gallery', groupId: target.id })
+  }, [])
+
+  const openFrame = useCallback((target: DisplayGroup, index: number) => {
+    setModal({ kind: 'frame', groupId: target.id, index })
+  }, [])
 
   const refresh = () => {
     setRefreshing(true)
     void qualityQuery
       .refetch()
+      .then((result) => {
+        if (result.isError) {
+          toast.error(t('Refresh failed, please try again later'))
+        }
+      })
       .catch(() => toast.error(t('Refresh failed, please try again later')))
       .finally(() => setRefreshing(false))
   }
@@ -133,14 +151,24 @@ export function QualityPage() {
   } else {
     content = (
       <>
+        {stale && (
+          <Alert variant='destructive'>
+            <CircleAlert aria-hidden />
+            <AlertTitle>{t('Connection interrupted')}</AlertTitle>
+            <AlertDescription>
+              {t('Showing data last synced at {{time}} (Beijing time).', {
+                time: formatClock(lastSyncAt),
+              })}
+            </AlertDescription>
+          </Alert>
+        )}
         <QualitySummary
           stats={summary}
           intervals={intervals}
           threshold={threshold}
-          nextRunAt={snapshot.next_run_at ?? null}
+          nextRunAt={nextRunAt}
           running={automatorRunning}
           configEnabled={configEnabled}
-          now={now}
         />
         <QualityToolbar
           filter={filter}
@@ -152,28 +180,25 @@ export function QualityPage() {
             normal: summary.good,
             bad: summary.bad,
           }}
-          lastSyncAt={
-            snapshot.upstream_meta?.synced_at ?? snapshot.server_time ?? null
-          }
+          lastSyncAt={lastSyncAt}
         />
 
         {visibleGroups.length > 0 ? (
           <div className='space-y-4'>
-            {visibleGroups.map((group) => (
+            {visibleGroups.map((group, index) => (
               <QualityGroupCard
                 key={group.id}
                 group={group}
                 intervals={intervals}
                 threshold={threshold}
                 pelicanInterval={pelicanInterval}
-                now={now}
+                nextRunAt={nextRunAt}
+                running={automatorRunning}
+                configEnabled={configEnabled}
+                priority={index === 0}
                 onOpenReport={openReport}
-                onOpenGallery={(target) =>
-                  setModal({ kind: 'gallery', groupId: target.id })
-                }
-                onOpenFrame={(target, index) =>
-                  setModal({ kind: 'frame', groupId: target.id, index })
-                }
+                onOpenGallery={openGallery}
+                onOpenFrame={openFrame}
               />
             ))}
           </div>
@@ -231,6 +256,9 @@ export function QualityPage() {
             unifiedInterval={intervals.unified}
             pelicanInterval={pelicanInterval}
             refreshing={refreshing}
+            stale={stale}
+            lastSyncAt={lastSyncAt}
+            configEnabled={configEnabled}
             onOpenRules={() => setModal({ kind: 'rules' })}
             onRefresh={refresh}
           />
@@ -238,15 +266,18 @@ export function QualityPage() {
           {content}
 
           <div className='text-muted-foreground flex flex-col gap-2 border-t pt-3 text-[11px] sm:flex-row sm:items-center sm:justify-between'>
-            <p>
-              {t(
-                'Live observation · jev / candy / fingerprint every {{interval}} · pelican SVG every {{pelicanInterval}} on the hour',
-                {
-                  interval: formatInterval(intervals.unified, t),
-                  pelicanInterval: formatInterval(pelicanInterval, t),
-                }
-              )}
-            </p>
+            <div className='min-w-0 space-y-1'>
+              <p>
+                {t(
+                  'Live observation · jev / candy / fingerprint every {{interval}} · pelican SVG every {{pelicanInterval}} on the hour',
+                  {
+                    interval: formatInterval(intervals.unified, t),
+                    pelicanInterval: formatInterval(pelicanInterval, t),
+                  }
+                )}
+              </p>
+              <p>{t('All times are shown in Beijing time (UTC+8)')}</p>
+            </div>
             <Button
               type='button'
               variant='ghost'

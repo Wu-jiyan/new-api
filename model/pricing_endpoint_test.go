@@ -2,11 +2,14 @@ package model
 
 import (
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -291,4 +294,140 @@ func TestCacheUpdateChannelSyncsAdvancedCustomConfig(t *testing.T) {
 	CacheUpdateChannel(channel)
 
 	assert.Nil(t, channel2advancedCustomConfig[401])
+}
+
+// updateOptionMap 在写 OptionMap 时不能等待 updatePricingLock：定价构建会持有
+// updatePricingLock，若这里仍占着 OptionMap 写锁再等待它，就会形成 ABBA 死锁。
+func TestBillingOptionUpdateReleasesOptionLockBeforeInvalidatingPricing(t *testing.T) {
+	const key = "billing_setting.billing_mode"
+	const probeValue = `{"deadlock-probe":"tiered_expr"}`
+	originalValue := config.GlobalConfig.ExportAllConfigs()[key]
+	require.NotEmpty(t, originalValue)
+
+	originalOptionMap := common.OptionMap
+	common.OptionMapRWMutex.Lock()
+	common.OptionMap = map[string]string{}
+	common.OptionMapRWMutex.Unlock()
+
+	updatePricingLock.Lock()
+	pricingLockHeld := true
+	releasePricingLock := func() {
+		if pricingLockHeld {
+			pricingLockHeld = false
+			updatePricingLock.Unlock()
+		}
+	}
+	updateDone := make(chan error, 1)
+	updateFinished := false
+	var updateErr error
+	waitUpdate := func(timeout time.Duration) bool {
+		if updateFinished {
+			return true
+		}
+		select {
+		case updateErr = <-updateDone:
+			updateFinished = true
+			return true
+		case <-time.After(timeout):
+			return false
+		}
+	}
+	t.Cleanup(func() {
+		releasePricingLock()
+		waitUpdate(2 * time.Second)
+		require.NoError(t, updateOptionMap(key, originalValue))
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = originalOptionMap
+		common.OptionMapRWMutex.Unlock()
+	})
+
+	go func() {
+		updateDone <- updateOptionMap(key, probeValue)
+	}()
+
+	sawUpdateWhilePricingLockHeld := false
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if common.OptionMapRWMutex.TryRLock() {
+			sawUpdateWhilePricingLockHeld = common.OptionMap[key] == probeValue
+			common.OptionMapRWMutex.RUnlock()
+			if sawUpdateWhilePricingLockHeld {
+				break
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	releasePricingLock()
+	require.True(t, sawUpdateWhilePricingLockHeld, "billing option update must publish to OptionMap and release its lock before waiting for pricing invalidation")
+	require.True(t, waitUpdate(2*time.Second), "billing option update did not finish after pricing lock was released")
+	require.NoError(t, updateErr)
+}
+
+func TestBillingOptionUpdatesStayRaceFreeWithPricingCache(t *testing.T) {
+	resetPricingEndpointTestTables(t)
+	const key = "billing_setting.billing_mode"
+	originalValue := config.GlobalConfig.ExportAllConfigs()[key]
+	require.NotEmpty(t, originalValue)
+
+	originalOptionMap := common.OptionMap
+	common.OptionMapRWMutex.Lock()
+	common.OptionMap = map[string]string{}
+	common.OptionMapRWMutex.Unlock()
+	t.Cleanup(func() {
+		require.NoError(t, updateOptionMap(key, originalValue))
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = originalOptionMap
+		common.OptionMapRWMutex.Unlock()
+	})
+
+	_ = GetPricing()
+	values := []string{`{"race-probe":"ratio"}`, `{"race-probe":"tiered_expr"}`}
+	errCh := make(chan error, 1)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 8 {
+			if err := updateOptionMap(key, values[i%len(values)]); err != nil {
+				select {
+				case errCh <- err:
+				default:
+				}
+				return
+			}
+		}
+	})
+	for reader := range 3 {
+		wg.Go(func() {
+			for i := range 8 {
+				switch (reader + i) % 5 {
+				case 0:
+					GetPricing()
+				case 1:
+					InvalidatePricingCache()
+				case 2:
+					GetVendors()
+				case 3:
+					GetGroupVendorNames()
+				case 4:
+					GetSupportedEndpointMap()
+					GetVendorIcons()
+				}
+			}
+		})
+	}
+	finished := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(10 * time.Second):
+		t.Fatal("billing option updates deadlocked with pricing cache reads")
+	}
+	select {
+	case err := <-errCh:
+		require.NoError(t, err)
+	default:
+	}
 }

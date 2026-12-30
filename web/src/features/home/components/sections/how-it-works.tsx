@@ -27,9 +27,9 @@ export function HowItWorks() {
   const steps = [
     {
       num: '1',
-      title: t('Configure'),
+      title: t('Create API Key'),
       desc: t(
-        'Add your API keys, set up channels and configure access permissions'
+        'Register an account, create an API key, and choose a group or let auto routing decide.'
       ),
       icon: <Settings className='size-6' strokeWidth={1.5} />,
     },

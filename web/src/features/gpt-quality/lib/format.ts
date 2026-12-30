@@ -137,16 +137,3 @@ export function formatRemaining(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds))
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
 }
-
-/** Seconds left until the next round of one group, from its last check. */
-export function nextRoundSeconds(
-  lastCheckedAt: string | null | undefined,
-  intervalMinutes: number,
-  nowMs: number
-): number | null {
-  if (!lastCheckedAt) return null
-  const last = new Date(lastCheckedAt).getTime()
-  if (!Number.isFinite(last)) return null
-  const target = last + Math.max(1, intervalMinutes) * 60_000
-  return Math.max(0, Math.floor((target - nowMs) / 1000))
-}

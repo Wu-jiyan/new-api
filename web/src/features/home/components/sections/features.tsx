@@ -39,17 +39,17 @@ export function Features(_props: FeaturesProps) {
 
   const features = [
     {
-      id: 'fast',
+      id: 'unified',
       num: '01',
-      title: t('Lightning Fast'),
+      title: t('Unified model access'),
       desc: t(
-        'Optimized network architecture ensures millisecond response times'
+        'One OpenAI-compatible API key for GPT, Claude, Gemini, DeepSeek and other mainstream models.'
       ),
       span: 'md:col-span-2',
       icon: <Zap className='size-4 text-blue-400' />,
       visual: (
         <div className='mt-4 grid grid-cols-3 gap-2'>
-          {['OpenAI', 'Claude', 'Gemini', 'DeepSeek', 'Qwen', 'Llama'].map(
+          {['OpenAI', 'Claude', 'Gemini', 'DeepSeek', 'Qwen', 'Kimi'].map(
             (name) => (
               <div
                 key={name}
@@ -63,11 +63,11 @@ export function Features(_props: FeaturesProps) {
       ),
     },
     {
-      id: 'secure',
+      id: 'routing',
       num: '02',
-      title: t('Secure & Reliable'),
+      title: t('Automatic routing & retry'),
       desc: t(
-        'Enterprise-grade security with comprehensive permission management'
+        'Use auto group routing to pick an available group, with optional cross-group retry when a request fails.'
       ),
       span: 'md:col-span-1',
       icon: <Shield className='size-4 text-emerald-400' />,
@@ -100,15 +100,17 @@ export function Features(_props: FeaturesProps) {
       ),
     },
     {
-      id: 'global',
+      id: 'routes',
       num: '03',
-      title: t('Global Coverage'),
-      desc: t('Multi-region deployment for stable global access'),
+      title: t('Multiple access routes'),
+      desc: t(
+        'Choose the API endpoint that fits your network: main line, CDN acceleration, or the backup line.'
+      ),
       span: 'md:col-span-1',
       icon: <Globe className='size-4 text-violet-400' />,
       visual: (
         <div className='mt-4 space-y-2'>
-          {[t('Load Balancing'), t('Rate Limiting'), t('Cost Tracking')].map(
+          {[t('Main line'), t('CDN acceleration'), t('Backup line')].map(
             (step, i) => (
               <div key={step} className='flex items-center gap-2'>
                 <div
@@ -159,8 +161,10 @@ export function Features(_props: FeaturesProps) {
   const additionalFeatures = [
     {
       icon: <Gauge className='size-5' strokeWidth={1.5} />,
-      title: t('High Performance'),
-      desc: t('Support for high concurrency with automatic load balancing'),
+      title: t('Model catalog & metrics'),
+      desc: t(
+        'Compare pricing, billing modes, success rate and latency before choosing a model.'
+      ),
     },
     {
       icon: <DollarSign className='size-5' strokeWidth={1.5} />,
@@ -169,13 +173,15 @@ export function Features(_props: FeaturesProps) {
     },
     {
       icon: <Users className='size-5' strokeWidth={1.5} />,
-      title: t('Team Collaboration'),
-      desc: t('Multi-user management with flexible permission allocation'),
+      title: t('Works with common clients'),
+      desc: t(
+        'Compatible with common clients such as Cherry Studio and CC Switch.'
+      ),
     },
     {
       icon: <HeartHandshake className='size-5' strokeWidth={1.5} />,
-      title: t('Open Source'),
-      desc: t('Community driven, self-hosted, and extensible'),
+      title: t('Usage & billing records'),
+      desc: t('Review call history, token usage and spending by time range.'),
     },
   ]
 

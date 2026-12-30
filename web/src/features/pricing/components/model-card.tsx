@@ -169,6 +169,29 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [model, dynamicPriceOptions, currency]
   )
+  // Discounts must use the same clock and recharge conversion as the price
+  // summary beside them, so the badge never lands on a different time bracket
+  // or compares against a list price the visitor is not seeing.
+  const originalPriceContext = useMemo(() => {
+    if (!props.originalPrice) return undefined
+    const now =
+      billingTime === undefined
+        ? props.originalPrice.now
+        : new Date(billingTime)
+    return {
+      ...props.originalPrice,
+      showRechargePrice,
+      priceRate,
+      usdExchangeRate,
+      ...(now ? { now } : {}),
+    }
+  }, [
+    props.originalPrice,
+    billingTime,
+    showRechargePrice,
+    priceRate,
+    usdExchangeRate,
+  ])
   const cardExamplePrice = useMemo(
     () => getCardExamplePrice(model, dynamicPriceOptions),
     // Currency is read indirectly by the price formatter.
@@ -177,14 +200,14 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   )
   const originalDiscount = useMemo(
     () =>
-      props.originalPrice
-        ? computeModelDiscount(props.model, props.originalPrice)
+      originalPriceContext
+        ? computeModelDiscount(props.model, originalPriceContext)
         : null,
-    [props.model, props.originalPrice]
+    [props.model, originalPriceContext]
   )
   const mediaMatrix = useMemo(
-    () => buildMediaPriceMatrix(model, props.originalPrice, language),
-    [model, props.originalPrice, language]
+    () => buildMediaPriceMatrix(model, originalPriceContext, language),
+    [model, originalPriceContext, language]
   )
   const showMediaMatrix = Boolean(
     mediaMatrix && mediaMatrix.summaryRows.length >= 2
@@ -196,7 +219,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         <MediaPricingTable
           model={model}
           matrix={mediaMatrix}
-          context={props.originalPrice}
+          context={originalPriceContext}
           options={dynamicPriceOptions}
           variant='card'
         />
@@ -530,14 +553,14 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           <div className='grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-x-3 gap-y-2'>
             {priceSummary}
           </div>
-          {props.originalPrice && !showMediaMatrix && (
+          {originalPriceContext && !showMediaMatrix && (
             <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 empty:hidden'>
               {originalDiscount && (
                 <OriginalPriceBadge discount={originalDiscount} />
               )}
               <OriginalPriceSummary
                 model={props.model}
-                context={props.originalPrice}
+                context={originalPriceContext}
                 tokenUnitLabel={tokenUnitLabel}
                 level={originalDiscount?.offPeak ? 'off_peak' : 'standard'}
               />

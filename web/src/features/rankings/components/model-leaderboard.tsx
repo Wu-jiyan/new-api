@@ -74,8 +74,8 @@ function ModelList(props: {
           key={row.model_name}
           className={
             compact
-              ? 'flex items-center gap-3 py-2'
-              : 'flex items-center gap-3 py-2.5'
+              ? 'flex min-w-0 items-center gap-2.5 py-2 sm:gap-3'
+              : 'flex min-w-0 items-center gap-2.5 py-2.5 sm:gap-3'
           }
         >
           <span className='text-muted-foreground/80 w-6 shrink-0 text-right font-mono text-xs tabular-nums'>
@@ -92,10 +92,12 @@ function ModelList(props: {
           <div className='min-w-0 flex-1'>
             <ModelLink
               modelName={row.model_name}
+              title={row.model_name}
+              ariaLabel={row.model_name}
               className={
                 compact
-                  ? 'text-foreground block truncate font-mono text-xs font-medium'
-                  : 'text-foreground block truncate font-mono text-sm font-medium'
+                  ? 'text-foreground line-clamp-2 block font-mono text-xs leading-snug font-medium break-all'
+                  : 'text-foreground line-clamp-2 block font-mono text-sm leading-snug font-medium break-all'
               }
             >
               {row.model_name}

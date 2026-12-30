@@ -18,13 +18,27 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect, useState } from 'react'
 
-/** Current timestamp, advanced once per second for live countdowns. */
+/**
+ * Current timestamp for live countdowns. Ticks are skipped while the page is
+ * hidden and the clock realigns immediately when the page becomes visible.
+ */
 export function useNow(intervalMs = 1000): number {
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs)
-    return () => window.clearInterval(timer)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return
+      setNow(Date.now())
+    }, intervalMs)
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') return
+      setNow(Date.now())
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [intervalMs])
 
   return now

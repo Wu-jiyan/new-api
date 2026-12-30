@@ -168,6 +168,7 @@ export function QualityFrameDialog(props: QualityFrameDialogProps) {
       <img
         src={frame.thumb_url}
         alt={t('Pelican riding a bicycle')}
+        decoding='async'
         className='mx-auto block h-auto'
         style={{ width: `${zoom * 100}%` }}
       />

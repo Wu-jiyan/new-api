@@ -486,9 +486,10 @@ func gptQualityScrubValue(value any) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		for key, item := range typed {
-			// The judge's upstream display name is never republished, wherever
-			// a future upstream field would place it.
-			if strings.EqualFold(key, "judge_display_name") {
+			// Internal judge identity (upstream display name and judge build
+			// version) is never republished, wherever a future upstream field
+			// would place it.
+			if strings.EqualFold(key, "judge_display_name") || strings.EqualFold(key, "judge_version") {
 				delete(typed, key)
 				continue
 			}

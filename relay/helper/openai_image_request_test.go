@@ -130,9 +130,23 @@ func TestImageBillingResolutionBucketsSizeAndQuality(t *testing.T) {
 		{"2048x2048", "standard", "2K"},
 		{"2048x1792", "standard", "2K"},
 		{"4096x4096", "", "4K"},
+		{"4096x4096", "high", "4K"},
+		{"4096x4096", "auto", "4K"},
+		{"6144x6144", "", "4K"},
+		{"6145x6144", "", "8K"},
+		{"8192x8192", "high", "8K"},
+		{"8192x8192", "auto", "8K"},
 		// A compatible client may put the resolution label in quality; it wins.
 		{"1024x1024", "4K", "4K"},
 		{"1024x1024", "2k", "2K"},
+		{"1024x1024", "8K", "8K"},
+		{"1024x1024", "1.5K", "1.5K"},
+		// Seedream also accepts resolution presets directly in size.
+		{"1.5K", "", "1.5K"},
+		{"1k", "", "1K"},
+		{"2K", "", "2K"},
+		{"4K", "", "4K"},
+		{"8K", "", "8K"},
 		// Unparsable sizes leave the expression on its default branch.
 		{"auto", "", ""},
 		{"", "", ""},
@@ -140,6 +154,116 @@ func TestImageBillingResolutionBucketsSizeAndQuality(t *testing.T) {
 		{"1024", "", ""},
 	} {
 		assert.Equal(t, tc.want, ImageBillingResolution(tc.size, tc.quality), "size=%q quality=%q", tc.size, tc.quality)
+	}
+}
+
+func TestImageResolutionTierPreConsumeMatchesSettlement(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+	})
+
+	const modelName = "image-resolution-tier-test"
+	const exprStr = `(lower(string(param("resolution") ?? "1K")) == "8k" ? tier("8K", fixed(0.270000)) : lower(string(param("resolution") ?? "1K")) == "4k" ? tier("4K", fixed(0.120000)) : lower(string(param("resolution") ?? "1K")) == "2k" ? tier("2K", fixed(0.090000)) : tier("1K", fixed(0.090000))) * image_count`
+	modeJSON, err := common.Marshal(map[string]string{modelName: "tiered_expr"})
+	require.NoError(t, err)
+	exprJSON, err := common.Marshal(map[string]string{modelName: exprStr})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode":    string(modeJSON),
+		"billing_setting.billing_expr":    string(exprJSON),
+		"group_ratio_setting.group_ratio": `{"default":1}`,
+	}))
+
+	for _, tc := range []struct {
+		name, body, wantQuality, wantResolution, wantTier string
+		wantN                                             int
+		wantUnitPrice                                     float64
+	}{
+		{"size 4K high", `{"model":"` + modelName + `","prompt":"a cat","size":"4096x4096","quality":"high"}`, "high", "4K", "4K", 1, 0.12},
+		{"size 4K auto", `{"model":"` + modelName + `","prompt":"a cat","size":"4096x4096","quality":"auto"}`, "auto", "4K", "4K", 1, 0.12},
+		{"size 8K high", `{"model":"` + modelName + `","prompt":"a cat","size":"8192x8192","quality":"high"}`, "high", "8K", "8K", 1, 0.27},
+		{"size 8K auto", `{"model":"` + modelName + `","prompt":"a cat","size":"8192x8192","quality":"auto"}`, "auto", "8K", "8K", 1, 0.27},
+		{"explicit quality 4K", `{"model":"` + modelName + `","prompt":"a cat","quality":"4K"}`, "4K", "4K", "4K", 1, 0.12},
+		{"explicit quality 8K", `{"model":"` + modelName + `","prompt":"a cat","quality":"8K"}`, "8K", "8K", "8K", 1, 0.27},
+		{"size 8K with image count", `{"model":"` + modelName + `","prompt":"a cat","size":"8192x8192","quality":"auto","n":2}`, "auto", "8K", "8K", 2, 0.27},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", bytes.NewBufferString(tc.body))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+			ctx.Set("group", "default")
+			t.Cleanup(func() { common.CleanupBodyStorage(ctx) })
+
+			request, err := GetAndValidOpenAIImageRequest(ctx, relayconstant.RelayModeImagesGenerations)
+			require.NoError(t, err)
+			info := &relaycommon.RelayInfo{
+				OriginModelName: modelName,
+				UserGroup:       "default",
+				UsingGroup:      "default",
+				Request:         request,
+				RequestHeaders:  map[string]string{"Content-Type": "application/json"},
+			}
+
+			priceData, err := ModelPriceHelper(ctx, info, 0, request.GetTokenCountMeta())
+			require.NoError(t, err)
+			require.NotNil(t, info.TieredBillingSnapshot)
+			require.NotNil(t, info.BillingRequestInput)
+			assert.Equal(t, tc.wantQuality, ojson.GetBytes(info.BillingRequestInput.Body, "quality").String())
+			assert.Equal(t, tc.wantResolution, ojson.GetBytes(info.BillingRequestInput.Body, "resolution").String())
+			assert.Equal(t, tc.wantTier, info.TieredBillingSnapshot.EstimatedTier)
+			require.NotNil(t, info.TieredBillingSnapshot.EstimatedFixedPrice)
+			assert.InDelta(t, tc.wantUnitPrice, *info.TieredBillingSnapshot.EstimatedFixedPrice, 1e-9)
+
+			wantQuota, err := billingexpr.QuotaRoundStrict(tc.wantUnitPrice * float64(tc.wantN) * common.QuotaPerUnit)
+			require.NoError(t, err)
+			assert.Equal(t, wantQuota, priceData.QuotaToPreConsume)
+
+			settled, err := billingexpr.ComputeTieredQuotaWithRequest(info.TieredBillingSnapshot, billingexpr.TokenParams{}, *info.BillingRequestInput)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantTier, settled.MatchedTier)
+			assert.Equal(t, priceData.QuotaToPreConsume, settled.ActualQuotaAfterGroup,
+				"pre-consume and settlement must read the same normalized resolution")
+		})
+	}
+}
+
+func TestSeedreamOfficialPriceUsesNormalizedResolution(t *testing.T) {
+	const exprStr = `lower(string(param("resolution") ?? "2k")) == "1k" ? tier("1K", fixed(0.30)) : lower(string(param("resolution") ?? "2k")) == "1.5k" ? tier("1.5K", fixed(0.30)) : tier("2K", fixed(0.60))`
+	for _, tc := range []struct {
+		name, size, wantTier string
+		wantPrice            float64
+	}{
+		{"1K preset", "1K", "1K", 0.30},
+		{"1.5K preset", "1.5K", "1.5K", 0.30},
+		{"lowercase 1.5k preset", "1.5k", "1.5K", 0.30},
+		{"2K preset", "2K", "2K", 0.60},
+		{"1024x1024 pixel size", "1024x1024", "1K", 0.30},
+		{"2048x2048 pixel size", "2048x2048", "2K", 0.60},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations",
+				bytes.NewBufferString(fmt.Sprintf(`{"model":"doubao-seedream-5-0-pro","prompt":"a cat","size":%q}`, tc.size)))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+			t.Cleanup(func() { common.CleanupBodyStorage(ctx) })
+
+			request, err := GetAndValidOpenAIImageRequest(ctx, relayconstant.RelayModeImagesGenerations)
+			require.NoError(t, err)
+			input, err := ResolveImageBillingRequestInput(ctx, &relaycommon.RelayInfo{Request: request}, billingexpr.RequestInput{})
+			require.NoError(t, err)
+
+			cost, trace, err := billingexpr.RunExprWithRequest(exprStr, billingexpr.TokenParams{}, input)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantTier, trace.MatchedTier)
+			assert.InDelta(t, tc.wantPrice*1_000_000, cost, 1e-6)
+		})
 	}
 }
 

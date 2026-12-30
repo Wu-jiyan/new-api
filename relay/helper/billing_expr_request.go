@@ -86,20 +86,20 @@ func ResolveImageBillingRequestInput(c *gin.Context, info *relaycommon.RelayInfo
 // ImageBillingResolution 把图片请求的尺寸/质量折算成计费用的分辨率档位。
 //
 // 上游图像模型按输出分辨率计价，而 OpenAI 兼容请求只有两个标量：size（像素
-// 尺寸）和 quality（low / medium / high / standard）。若不做折算，表达式只能
-// 读到 "1024x1024"，所有请求都会落进最低档，2K/4K 的输出被按 1K 收费。
+// 尺寸或 1K/1.5K/2K/3K/4K/8K 预设）和 quality（low / medium / high / standard，
+// 部分兼容客户端也直接传 1K/1.5K/2K/4K/8K）。若不做折算，表达式只能读到
+// "1024x1024" 或 "high"，所有请求都会落进最低档，2K/4K/8K 的输出被按 1K 收费。
 //
-// 档位采用 Gemini 图像模型的 1K / 2K / 4K（约 1024² / 2048² / 4096² 像素），
-// 取相邻档位面积的中间值切分：1024x1792 这类竖图仍算 1K，2048x1792 算 2K，
-// 4096x4096 算 4K。quality 显式写成 1K/2K/4K 的兼容客户端优先按它归类。
+// 档位采用 Gemini 图像模型的 1K / 2K / 4K / 8K（约 1024² / 2048² / 4096² /
+// 8192² 像素），取相邻档位边长中点平方切分：1024x1792 这类竖图仍算 1K，
+// 2048x1792 算 2K，4096x4096 算 4K，8192x8192 算 8K。Seedream 的 1.5K
+// 预设单独识别为 1.5K。quality 显式写成档位的兼容客户端优先按它归类。
 func ImageBillingResolution(size string, quality string) string {
-	switch strings.ToLower(strings.TrimSpace(quality)) {
-	case "1k":
-		return "1K"
-	case "2k":
-		return "2K"
-	case "4k":
-		return "4K"
+	if resolution := imageBillingTier(quality); resolution != "" {
+		return resolution
+	}
+	if resolution := imageBillingTier(size); resolution != "" {
+		return resolution
 	}
 	width, height, ok := parseImageSizePixels(size)
 	if !ok {
@@ -111,8 +111,31 @@ func ImageBillingResolution(size string, quality string) string {
 		return "1K"
 	case area <= 3072*3072:
 		return "2K"
-	default:
+	case area <= 6144*6144:
 		return "4K"
+	default:
+		return "8K"
+	}
+}
+
+// imageBillingTier recognizes explicit resolution labels accepted by compatible
+// clients in either quality or size (Seedream uses 1K/1.5K/2K/3K/4K presets).
+func imageBillingTier(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1k":
+		return "1K"
+	case "1.5k":
+		return "1.5K"
+	case "2k":
+		return "2K"
+	case "3k":
+		return "3K"
+	case "4k":
+		return "4K"
+	case "8k":
+		return "8K"
+	default:
+		return ""
 	}
 }
 

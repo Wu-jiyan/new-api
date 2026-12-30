@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
@@ -28,6 +28,8 @@ import {
 } from '../lib/format'
 import {
   buildTrack,
+  COMPACT_TRACK_SLOTS,
+  TRACK_SLOTS,
   TONE_FILL,
   TONE_TEXT,
   tileLabelKey,
@@ -50,18 +52,38 @@ const LEGEND: Array<{ tone: 'good' | 'warn' | 'bad'; labelKey: string }> = [
 ]
 
 /**
- * Last 30 synchronized rounds as one green/yellow/red bar per round. Hover or
- * keyboard focus reveals the round facts; a click opens that round's report.
+ * Last 30 synchronized rounds as one green/yellow/red bar per round. Compact
+ * screens keep the newest 10 slots so every bar stays at least 24px wide and
+ * 32px tall. Hover or keyboard focus reveals the round facts; a click opens
+ * that round's report.
  */
-export function QualityHistoryTrack(props: QualityHistoryTrackProps) {
+function QualityHistoryTrackImpl(props: QualityHistoryTrackProps) {
   const { t } = useTranslation()
   const [tip, setTip] = useState<Tip | null>(null)
-  const slots = buildTrack(props.rounds)
+  const trackRef = useRef<HTMLDivElement | null>(null)
+  const slots = buildTrack(props.rounds, TRACK_SLOTS)
+  const compactStart = Math.max(0, slots.length - COMPACT_TRACK_SLOTS)
   const latest = props.rounds.at(-1)
   const tipRound = tip ? props.rounds[tip.index] : null
 
-  const showTip = (index: number) => {
-    const left = ((index + 0.5) / slots.length) * 100
+  const showTip = (index: number, target: HTMLElement) => {
+    const container = trackRef.current
+    let left = 50
+    if (container) {
+      const box = container.getBoundingClientRect()
+      if (box.width > 0) {
+        const rect = target.getBoundingClientRect()
+        const center = rect.left + rect.width / 2 - box.left
+        left = (center / box.width) * 100
+      } else {
+        const position = slots.findIndex(
+          (slot) => slot.kind === 'round' && slot.index === index
+        )
+        const offset = Math.max(0, slots.length - COMPACT_TRACK_SLOTS)
+        left =
+          ((Math.max(0, position - offset) + 0.5) / COMPACT_TRACK_SLOTS) * 100
+      }
+    }
     setTip({ index, left: Math.min(88, Math.max(12, left)) })
   }
 
@@ -70,7 +92,7 @@ export function QualityHistoryTrack(props: QualityHistoryTrackProps) {
       <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
         <span className='text-muted-foreground text-[11px]'>
           {t('Last {{count}} rounds (every {{interval}})', {
-            count: props.rounds.length,
+            count: Math.min(props.rounds.length, TRACK_SLOTS),
             interval: formatInterval(props.intervalMinutes, t),
           })}
         </span>
@@ -86,7 +108,11 @@ export function QualityHistoryTrack(props: QualityHistoryTrackProps) {
         </div>
       </div>
 
-      <div className='relative' onMouseLeave={() => setTip(null)}>
+      <div
+        ref={trackRef}
+        className='relative'
+        onMouseLeave={() => setTip(null)}
+      >
         {tip && tipRound && (
           <div
             role='tooltip'
@@ -115,13 +141,17 @@ export function QualityHistoryTrack(props: QualityHistoryTrackProps) {
         )}
 
         <div className='flex items-end gap-[2px]'>
-          {slots.map((slot) => {
+          {slots.map((slot, position) => {
+            const hiddenOnCompact = position < compactStart
             if (slot.kind === 'pad') {
               return (
                 <span
                   key={slot.key}
                   aria-hidden='true'
-                  className='bg-muted/50 h-7 flex-1 rounded-[2px]'
+                  className={cn(
+                    'bg-muted/50 h-8 min-w-6 flex-1 rounded-[2px] lg:h-7',
+                    hiddenOnCompact && 'hidden lg:block'
+                  )}
                 />
               )
             }
@@ -135,13 +165,16 @@ export function QualityHistoryTrack(props: QualityHistoryTrackProps) {
                   time,
                   status: t(tileLabelKey(slot.round.tile_status)),
                 })}
-                onPointerEnter={() => showTip(slot.index)}
-                onFocus={() => showTip(slot.index)}
+                onPointerEnter={(event) =>
+                  showTip(slot.index, event.currentTarget)
+                }
+                onFocus={(event) => showTip(slot.index, event.currentTarget)}
                 onPointerLeave={() => setTip(null)}
                 onBlur={() => setTip(null)}
                 onClick={() => props.onOpenRound(slot.index)}
                 className={cn(
-                  'h-7 min-w-0 flex-1 rounded-[2px] transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+                  'h-8 min-w-6 flex-1 rounded-[2px] transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:h-7',
+                  hiddenOnCompact && 'hidden lg:block',
                   TONE_FILL[tone]
                 )}
               />
@@ -167,3 +200,5 @@ export function QualityHistoryTrack(props: QualityHistoryTrackProps) {
     </div>
   )
 }
+
+export const QualityHistoryTrack = memo(QualityHistoryTrackImpl)

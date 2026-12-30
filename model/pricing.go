@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -136,11 +137,7 @@ func buildPricingOriginalPrice(meta *Model) *PricingOriginalPrice {
 }
 
 var (
-	pricingMap           []Pricing
-	vendorsList          []PricingVendor
-	supportedEndpointMap map[string]common.EndpointInfo
-	lastGetPricingTime   time.Time
-	updatePricingLock    sync.Mutex
+	updatePricingLock sync.Mutex
 
 	// 缓存映射：模型名 -> 启用分组 / 计费类型
 	modelEnableGroups     = make(map[string][]string)
@@ -148,50 +145,77 @@ var (
 	modelEnableGroupsLock = sync.RWMutex{}
 )
 
+// pricingCacheSnapshot 是定价接口的不可变读取快照。更新时整体构建并原子发布，
+// 读者无需获取写侧互斥锁，也不会观察到半构建状态。
+type pricingCacheSnapshot struct {
+	pricing            []Pricing
+	vendors            []PricingVendor
+	supportedEndpoints map[string]common.EndpointInfo
+	refreshedAt        time.Time
+}
+
+var pricingCache atomic.Pointer[pricingCacheSnapshot]
+
 var (
 	modelSupportEndpointTypes = make(map[string][]constant.EndpointType)
 	modelSupportEndpointsLock = sync.RWMutex{}
 )
 
+func pricingCacheStale(snapshot *pricingCacheSnapshot) bool {
+	return snapshot == nil || len(snapshot.pricing) == 0 || time.Since(snapshot.refreshedAt) > time.Minute
+}
+
 func GetPricing() []Pricing {
-	if time.Since(lastGetPricingTime) > time.Minute*1 || len(pricingMap) == 0 {
-		updatePricingLock.Lock()
-		defer updatePricingLock.Unlock()
-		// Double check after acquiring the lock
-		if time.Since(lastGetPricingTime) > time.Minute*1 || len(pricingMap) == 0 {
-			modelSupportEndpointsLock.Lock()
-			defer modelSupportEndpointsLock.Unlock()
-			updatePricing()
-		}
+	if snapshot := pricingCache.Load(); !pricingCacheStale(snapshot) {
+		return snapshot.pricing
 	}
-	return pricingMap
+	updatePricingLock.Lock()
+	defer updatePricingLock.Unlock()
+	// Double check after acquiring the lock
+	if pricingCacheStale(pricingCache.Load()) {
+		modelSupportEndpointsLock.Lock()
+		defer modelSupportEndpointsLock.Unlock()
+		updatePricing()
+	}
+	snapshot := pricingCache.Load()
+	if snapshot == nil {
+		return nil
+	}
+	return snapshot.pricing
 }
 
 func InvalidatePricingCache() {
 	updatePricingLock.Lock()
 	defer updatePricingLock.Unlock()
 
-	pricingMap = nil
-	vendorsList = nil
-	lastGetPricingTime = time.Time{}
+	pricingCache.Store(nil)
 }
 
 // GetVendors 返回当前定价接口使用到的供应商信息
 func GetVendors() []PricingVendor {
-	if time.Since(lastGetPricingTime) > time.Minute*1 || len(pricingMap) == 0 {
+	if pricingCacheStale(pricingCache.Load()) {
 		// 保证先刷新一次
 		GetPricing()
 	}
-	return vendorsList
+	snapshot := pricingCache.Load()
+	if snapshot == nil {
+		return nil
+	}
+	return snapshot.vendors
 }
 
 // GetGroupVendorNames maps every billing group to the vendors whose models it
 // serves. The console uses it to classify groups by provider: a group that
 // serves several vendors appears under each of them.
 func GetGroupVendorNames() map[string][]string {
-	pricing := GetPricing()
-	vendorNames := make(map[int]string, len(vendorsList))
-	for _, vendor := range vendorsList {
+	GetPricing()
+	snapshot := pricingCache.Load()
+	if snapshot == nil {
+		return make(map[string][]string)
+	}
+	pricing := snapshot.pricing
+	vendorNames := make(map[int]string, len(snapshot.vendors))
+	for _, vendor := range snapshot.vendors {
 		vendorNames[vendor.ID] = vendor.Name
 	}
 
@@ -228,8 +252,12 @@ func GetGroupVendorNames() map[string][]string {
 // console renders the icon beside a vendor everywhere the vendor is named, so
 // it needs the mapping for groups it derives itself, not only for model rows.
 func GetVendorIcons() map[string]string {
-	icons := make(map[string]string, len(vendorsList))
-	for _, vendor := range vendorsList {
+	snapshot := pricingCache.Load()
+	if snapshot == nil {
+		return make(map[string]string)
+	}
+	icons := make(map[string]string, len(snapshot.vendors))
+	for _, vendor := range snapshot.vendors {
 		if vendor.Icon == "" {
 			continue
 		}
@@ -367,9 +395,9 @@ func updatePricing() {
 	initDefaultVendorMapping(metaMap, vendorMap, enableAbilities)
 
 	// 构建对前端友好的供应商列表
-	vendorsList = make([]PricingVendor, 0, len(vendorMap))
+	newVendors := make([]PricingVendor, 0, len(vendorMap))
 	for _, v := range vendorMap {
-		vendorsList = append(vendorsList, PricingVendor{
+		newVendors = append(newVendors, PricingVendor{
 			ID:          v.Id,
 			Name:        v.Name,
 			Description: v.Description,
@@ -448,13 +476,13 @@ func updatePricing() {
 	}
 
 	// 构建全局 supportedEndpointMap（默认 + 自定义覆盖）
-	supportedEndpointMap = make(map[string]common.EndpointInfo)
+	newSupportedEndpointMap := make(map[string]common.EndpointInfo)
 	// 1. 默认端点
 	for _, endpoints := range modelSupportEndpointTypes {
 		for _, et := range endpoints {
 			if info, ok := common.GetDefaultEndpointInfo(et); ok {
-				if _, exists := supportedEndpointMap[string(et)]; !exists {
-					supportedEndpointMap[string(et)] = info
+				if _, exists := newSupportedEndpointMap[string(et)]; !exists {
+					newSupportedEndpointMap[string(et)] = info
 				}
 			}
 		}
@@ -469,7 +497,7 @@ func updatePricing() {
 			for k, v := range raw {
 				switch val := v.(type) {
 				case string:
-					supportedEndpointMap[k] = common.EndpointInfo{Path: val, Method: "POST"}
+					newSupportedEndpointMap[k] = common.EndpointInfo{Path: val, Method: "POST"}
 				case map[string]any:
 					ep := common.EndpointInfo{Method: "POST"}
 					if p, ok := val["path"].(string); ok {
@@ -478,7 +506,7 @@ func updatePricing() {
 					if m, ok := val["method"].(string); ok {
 						ep.Method = strings.ToUpper(m)
 					}
-					supportedEndpointMap[k] = ep
+					newSupportedEndpointMap[k] = ep
 				default:
 					// ignore unsupported types
 				}
@@ -509,9 +537,9 @@ func updatePricing() {
 			aaModelVariantOf[allMeta[i].ModelName] = parent
 		}
 	}
-	aaEloSnapshot := aaEloScoresWithRatings(GetAAEloSnapshot(), aaModelVariantOf)
+	aaEloSnapshot := aaEloScoresWithRatings(loadAAEloSnapshot(), aaModelVariantOf)
 
-	pricingMap = make([]Pricing, 0)
+	newPricing := make([]Pricing, 0)
 	for model, groups := range modelGroupsMap {
 		pricing := Pricing{
 			ModelName:              model,
@@ -640,28 +668,37 @@ func updatePricing() {
 			// reject it.
 			pricing.OrdinaryPricing = (relayed || ordinaryChannelModels[model]) && !(tieredModel && billingexpr.UsedVars(pricing.BillingExpr)["u"])
 		}
-		pricingMap = append(pricingMap, pricing)
+		newPricing = append(newPricing, pricing)
 	}
 
 	// 防止大更新后数据不通用
-	if len(pricingMap) > 0 {
-		pricingMap[0].PricingVersion = "5a90f2b86c08bd983a9a2e6d66c255f4eaef9c4bc934386d2b6ae84ef0ff1f1f"
+	if len(newPricing) > 0 {
+		newPricing[0].PricingVersion = "5a90f2b86c08bd983a9a2e6d66c255f4eaef9c4bc934386d2b6ae84ef0ff1f1f"
 	}
 
 	// 刷新缓存映射，供高并发快速查询
 	modelEnableGroupsLock.Lock()
 	modelEnableGroups = make(map[string][]string)
 	modelQuotaTypeMap = make(map[string]int)
-	for _, p := range pricingMap {
+	for _, p := range newPricing {
 		modelEnableGroups[p.ModelName] = p.EnableGroup
 		modelQuotaTypeMap[p.ModelName] = p.QuotaType
 	}
 	modelEnableGroupsLock.Unlock()
 
-	lastGetPricingTime = time.Now()
+	pricingCache.Store(&pricingCacheSnapshot{
+		pricing:            newPricing,
+		vendors:            newVendors,
+		supportedEndpoints: newSupportedEndpointMap,
+		refreshedAt:        time.Now(),
+	})
 }
 
 // GetSupportedEndpointMap 返回全局端点到路径的映射
 func GetSupportedEndpointMap() map[string]common.EndpointInfo {
-	return supportedEndpointMap
+	snapshot := pricingCache.Load()
+	if snapshot == nil {
+		return nil
+	}
+	return snapshot.supportedEndpoints
 }

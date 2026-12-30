@@ -27,52 +27,86 @@ import type { HomePageContentResult } from '../types'
 
 const STORAGE_KEY = 'home_page_content'
 
+/** Give the optional custom home page a short window before falling back. */
+const HOME_CONTENT_TIMEOUT_MS = 3000
+
+function readCachedContent(): string {
+  try {
+    return localStorage.getItem(STORAGE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeCachedContent(content: string) {
+  try {
+    if (content) {
+      localStorage.setItem(STORAGE_KEY, content)
+    } else {
+      localStorage.removeItem(STORAGE_KEY)
+    }
+  } catch {
+    // Storage can be unavailable (private mode); the content still renders.
+  }
+}
+
 /**
  * Hook to load and manage custom home page content
  * Supports both Markdown/HTML content and iframe URLs
+ *
+ * The cached custom page (or the default home template when there is no cache)
+ * is available on the first render. The request only refreshes it in the
+ * background and is aborted after a short timeout, so a slow or stuck
+ * `/api/home_page_content` can never hold the default hero hostage.
  */
 export function useHomePageContent(): HomePageContentResult {
-  const [content, setContent] = useState<string>('')
-  const [isLoaded, setIsLoaded] = useState(false)
+  const [content, setContent] = useState<string>(readCachedContent)
+  // Kept for callers that still branch on it: the page is renderable at once.
+  const isLoaded = true
 
   useEffect(() => {
     let mounted = true
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(() => {
+      controller.abort()
+    }, HOME_CONTENT_TIMEOUT_MS)
 
     const loadContent = async () => {
-      // Load from localStorage first for immediate display
-      const cached = localStorage.getItem(STORAGE_KEY)
-      if (cached && mounted) {
-        setContent(cached)
-      }
-
       try {
-        const response = await getHomePageContent()
+        const response = await getHomePageContent(controller.signal)
         const { success, data } = response
 
         if (!mounted) return
 
         if (success && data) {
           setContent(data)
-          localStorage.setItem(STORAGE_KEY, data)
+          writeCachedContent(data)
         } else {
           // Clear content if API returns empty
           setContent('')
-          localStorage.removeItem(STORAGE_KEY)
+          writeCachedContent('')
         }
       } catch (error) {
         if (!mounted) return
-        handleServerError(error, i18next.t('Failed to load home page content'))
-      } finally {
-        if (mounted) {
-          setIsLoaded(true)
+        // The timeout is our own abort: the default/cached page is already on
+        // screen, so there is nothing to report and nothing to replace it with.
+        if (!controller.signal.aborted) {
+          handleServerError(
+            error,
+            i18next.t('Failed to load home page content')
+          )
         }
+      } finally {
+        window.clearTimeout(timeoutId)
       }
     }
 
-    loadContent()
+    void loadContent()
 
     return () => {
       mounted = false
+      window.clearTimeout(timeoutId)
+      controller.abort()
     }
   }, [])
 

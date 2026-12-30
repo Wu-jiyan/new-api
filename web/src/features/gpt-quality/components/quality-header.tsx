@@ -22,12 +22,15 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-import { formatInterval } from '../lib/format'
+import { formatClock, formatInterval } from '../lib/format'
 
 type QualityHeaderProps = {
   unifiedInterval: number
   pelicanInterval: number
   refreshing: boolean
+  stale: boolean
+  lastSyncAt: string | null
+  configEnabled: boolean
   onOpenRules: () => void
   onRefresh: () => void
 }
@@ -36,6 +39,25 @@ export function QualityHeader(props: QualityHeaderProps) {
   const { t } = useTranslation()
   const interval = formatInterval(props.unifiedInterval, t)
   const pelicanInterval = formatInterval(props.pelicanInterval, t)
+  let statusDot = 'bg-emerald-500 motion-safe:animate-pulse'
+  let statusText = t(
+    'Synced with the scheduler · 3 core checks every {{interval}}',
+    { interval }
+  )
+  let statusTone = 'text-muted-foreground'
+  if (props.stale) {
+    statusDot = 'bg-destructive'
+    statusText = t('Connection interrupted · last sync {{time}}', {
+      time: formatClock(props.lastSyncAt),
+    })
+    statusTone = 'text-destructive'
+  } else if (!props.configEnabled) {
+    statusDot = 'bg-muted-foreground/50'
+    statusText = t(
+      'Automatic checks paused · 3 core checks every {{interval}}',
+      { interval }
+    )
+  }
 
   return (
     <header className='flex flex-wrap items-center justify-between gap-4'>
@@ -44,19 +66,21 @@ export function QualityHeader(props: QualityHeaderProps) {
           <h1 className='text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.15] font-bold tracking-tight'>
             {t('Degradation check')}
           </h1>
-          <span className='text-muted-foreground inline-flex items-center gap-1.5 text-xs'>
-            <i
-              aria-hidden
-              className='size-1.5 rounded-full bg-emerald-500 motion-safe:animate-pulse'
-            />
-            {t('Synced with the scheduler · 3 core checks every {{interval}}', {
-              interval,
-            })}
+          <span
+            role='status'
+            aria-live='polite'
+            className={cn(
+              'inline-flex items-center gap-1.5 text-xs',
+              statusTone
+            )}
+          >
+            <i aria-hidden className={cn('size-1.5 rounded-full', statusDot)} />
+            {statusText}
           </span>
         </div>
         <p className='text-muted-foreground/80 max-w-3xl text-sm'>
           {t(
-            "Reasoning quality and model authenticity of every group's active route · jev, candy logic and fingerprint every {{interval}} · pelican SVG every {{pelicanInterval}} on the hour",
+            'Monitored GPT groups: reasoning quality and model authenticity on each active route · jev, candy logic and fingerprint every {{interval}} · pelican SVG every {{pelicanInterval}} on the hour',
             { interval, pelicanInterval }
           )}
         </p>

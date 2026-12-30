@@ -33,6 +33,10 @@ export type OriginalPriceContextParams = {
   visible: boolean
   /** Site display rate, as returned by `usePricingData` */
   usdExchangeRate: number
+  /** Whether the visitor currently sees recharge prices */
+  showRechargePrice?: boolean
+  /** Recharge cost per 1 USD credit, as returned by `usePricingData` */
+  priceRate?: number
   groupRatio?: Record<string, number>
   groupForcedPrice?: Record<string, number>
   /** Group filter active in the square; scopes the discount to one group */
@@ -65,6 +69,9 @@ export function useOriginalPriceContext(
         customCurrencyExchangeRate: currency.customCurrencyExchangeRate,
       }),
       usdCnyRate: settings.usd_cny_rate,
+      showRechargePrice: params.showRechargePrice,
+      priceRate: params.priceRate,
+      usdExchangeRate: params.usdExchangeRate,
       groupRatio: params.groupRatio,
       groupForcedPrice: params.groupForcedPrice,
       selectedGroup: params.selectedGroup,
@@ -75,6 +82,8 @@ export function useOriginalPriceContext(
     settings,
     currency,
     params.usdExchangeRate,
+    params.showRechargePrice,
+    params.priceRate,
     params.groupRatio,
     params.groupForcedPrice,
     params.selectedGroup,

@@ -25,6 +25,13 @@ import type {
   TargetStats,
   UpstreamMeta,
 } from '../types'
+import { remainingSeconds } from './format'
+
+/** Slots in the desktop history track. */
+export const TRACK_SLOTS = 30
+
+/** Newest slots kept on compact screens so each bar stays a usable target. */
+export const COMPACT_TRACK_SLOTS = 10
 
 export type DisplayGroup = {
   id: string
@@ -66,6 +73,13 @@ export type GroupFilter = 'all' | 'normal' | 'bad'
 export type TrackSlot =
   | { kind: 'pad'; key: string }
   | { kind: 'round'; key: string; index: number; round: QualityRound }
+
+export type NextRunState =
+  | { kind: 'paused' }
+  | { kind: 'running' }
+  | { kind: 'due' }
+  | { kind: 'countdown'; seconds: number }
+  | { kind: 'unscheduled' }
 
 /** Good / warning / bad text tone classes shared by the whole page. */
 export const TONE_TEXT: Record<CheckTone, string> = {
@@ -273,24 +287,45 @@ export function filterGroups(
 }
 
 /**
- * 30-slot round track: empty slots pad the left edge so bars keep a uniform
- * rhythm whatever the retained round count is.
+ * 30-slot round track: only the newest rounds fit, and empty slots pad the
+ * left edge so bars keep a uniform rhythm. Each round keeps its index in the
+ * original list so opening a report still resolves the right round.
  */
-export function buildTrack(rounds: QualityRound[], size = 30): TrackSlot[] {
-  const padCount = Math.max(0, size - rounds.length)
+export function buildTrack(
+  rounds: QualityRound[],
+  size = TRACK_SLOTS
+): TrackSlot[] {
+  const start = Math.max(0, rounds.length - size)
+  const retained = rounds.slice(start)
+  const padCount = Math.max(0, size - retained.length)
   const slots: TrackSlot[] = []
   for (let index = 0; index < padCount; index += 1) {
     slots.push({ kind: 'pad', key: `pad-${index}` })
   }
-  rounds.forEach((round, index) => {
+  retained.forEach((round, index) => {
     slots.push({
       kind: 'round',
-      key: round.round_token || `round-${index}`,
-      index,
+      key: round.round_token || `round-${start + index}`,
+      index: start + index,
       round,
     })
   })
   return slots
+}
+
+/** Server-scheduled next run: never invent a countdown when none is known. */
+export function resolveNextRunState(params: {
+  nextRunAt: string | null | undefined
+  running: boolean
+  active: boolean
+  nowMs: number
+}): NextRunState {
+  if (!params.active) return { kind: 'paused' }
+  if (params.running) return { kind: 'running' }
+  const seconds = remainingSeconds(params.nextRunAt, params.nowMs)
+  if (seconds == null) return { kind: 'unscheduled' }
+  if (seconds <= 0) return { kind: 'due' }
+  return { kind: 'countdown', seconds }
 }
 
 /** Tile status of one round as a display tone. */

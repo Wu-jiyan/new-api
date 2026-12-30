@@ -1020,3 +1020,81 @@ it('shows video resolution tiers ascending with each official price and discount
     ['1080p', '$0.6 / s', '$1.2 / s', '50% off'],
   ])
 })
+
+const SEEDANCE_MIXED_EXPR =
+  'u("resolution") == "1080p" ? tier("base", u("seconds") * 2.2) : u("resolution") == "480p" ? u("seconds") == 4 ? tier("base", 2.5) : u("seconds") == 8 ? tier("base", 4.4) : tier("base", 15) : u("seconds") == 4 ? tier("base", 3.15) : u("seconds") == 8 ? tier("base", 5.65) : tier("base", 20)'
+
+it('shows mixed constant and per-second task prices by resolution in the table view', () => {
+  const target = mediaPricingModel({
+    model_name: 'doubao-seedance-2-5-mt',
+    tags: '视频',
+    billing_expr: SEEDANCE_MIXED_EXPR,
+    billing_usage_schema: {
+      resolution: { enum: ['480p', '720p', '1080p'] },
+      seconds: { type: 'number', unit: 'second' },
+    } as BillingUsageSchema,
+  })
+  render(<ModelPriceCell model={target} options={{ tokenUnit: 'M' }} />)
+
+  expect(screen.getByText('480p').parentElement).toHaveTextContent(
+    '2.5 – 15/request'
+  )
+  expect(screen.getByText('720p').parentElement).toHaveTextContent(
+    '3.15 – 20/request'
+  )
+  expect(screen.getByText('1080p').parentElement).toHaveTextContent('2.2/s')
+  expect(screen.queryByText('Dynamic Pricing')).not.toBeInTheDocument()
+  expect(screen.queryByText('Additional charge')).not.toBeInTheDocument()
+})
+
+it('uses From wording for a request-probe media model whose quality tiers differ', () => {
+  renderMediaPricing(
+    mediaPricingModel({
+      model_name: 'gemini-nano-banana-pro',
+      tags: '图片',
+      billing_expr:
+        '(lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.200000)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.080000)) : tier("1K", fixed(0.080000))) * image_count',
+      original_price: {
+        currency: 'USD',
+        expr: '(lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.24)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.1344)) : tier("1K", fixed(0.1344))) * image_count',
+      },
+    }),
+    ORIGINAL_CONTEXT
+  )
+  const details = within(screen.getByTestId('media-details'))
+  const card = within(screen.getByTestId('media-card'))
+
+  // 1K/2K are 40% off while 4K is 17% off, so the aggregate badge starts at
+  // the deepest discount instead of claiming every tier is 40% off.
+  expect(details.getAllByText('From 40% off').length).toBeGreaterThan(0)
+  expect(card.getAllByText('40% off').length).toBeGreaterThan(0)
+  expect(card.getAllByText('17% off').length).toBeGreaterThan(0)
+})
+
+it('labels fallback duration rows as Other in the detail price table', () => {
+  const target = mediaPricingModel({
+    model_name: 'gemini-omni-flash-1.2',
+    tags: '视频',
+    billing_expr: OMNI_VIDEO_EXPR,
+    billing_usage_schema: {
+      resolution: { enum: ['720p', 'up720p'] },
+      seconds: { type: 'number', unit: 'second' },
+    } as BillingUsageSchema,
+  })
+  renderMediaPricing(target)
+  const details = within(screen.getByTestId('media-details'))
+  const table = within(details.getAllByRole('table')[0])
+  const specTexts = table
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell')[0].textContent)
+
+  expect(specTexts).toContain('720p · Other')
+  expect(specTexts).toContain('up720p · Other')
+  expect(specTexts.filter((text) => text === '720p')).toHaveLength(0)
+  // The fallback stays at the end of its resolution group instead of sorting
+  // beside the explicit durations.
+  expect(specTexts.indexOf('720p · 12s')).toBeLessThan(
+    specTexts.indexOf('720p · Other')
+  )
+})

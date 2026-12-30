@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { BillingUsageSchema } from '../types'
+import type { BillingUsageSchema, PricingModel } from '../types'
 
 export type DisplayCondition = { field: string; value: string }
 
@@ -91,6 +91,79 @@ function isResolutionField(field: string): boolean {
 
 function isSecondsField(field: string): boolean {
   return /^(seconds|duration|duration_seconds|video_seconds)$/i.test(field)
+}
+
+/** Resolution/quality a task tier is conditioned on, canonicalized for display. */
+export function taskTierResolution(tier: DisplayTierLike): string {
+  const condition = normalizeConditions(tier.conditions).find((item) =>
+    isResolutionField(item.field)
+  )
+  if (condition) return canonicalResolutionLabel(condition.value)
+  if (tier.label && isResolutionLikeLabel(tier.label)) {
+    return canonicalResolutionLabel(tier.label)
+  }
+  return ''
+}
+
+/** Duration in seconds a task tier is conditioned on, or null when unconditional. */
+export function taskTierSeconds(tier: DisplayTierLike): number | null {
+  const condition = normalizeConditions(tier.conditions).find((item) =>
+    isSecondsField(item.field)
+  )
+  if (!condition) return null
+  const value = Number(condition.value)
+  return Number.isFinite(value) ? value : null
+}
+
+export type TaskTierPrice = {
+  amount: number
+  unit: 'second' | 'request' | 'image'
+}
+
+/**
+ * The single headline amount a task tier charges: an explicit per-second
+ * price when it has one, otherwise its fixed total, otherwise the first
+ * positive usage price. Constant-only duration tiers therefore keep their
+ * total per-request price instead of disappearing from summaries.
+ */
+export function taskTierPrice(tier: {
+  unitPrices?: Record<string, number>
+  constant?: number
+}): TaskTierPrice | null {
+  const seconds = Number(tier.unitPrices?.seconds)
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return { amount: seconds, unit: 'second' }
+  }
+  if (tier.constant && tier.constant > 0) {
+    return { amount: tier.constant, unit: 'request' }
+  }
+  for (const [field, raw] of Object.entries(tier.unitPrices ?? {})) {
+    const amount = Number(raw)
+    if (!(amount > 0)) continue
+    if (/second|duration/i.test(field)) return { amount, unit: 'second' }
+    if (/image/i.test(field)) return { amount, unit: 'image' }
+    return { amount, unit: 'request' }
+  }
+  return null
+}
+
+/** Image/video output kind of a media model, or null for other models. */
+export function detectMediaKind(
+  model: Pick<
+    PricingModel,
+    'output_modalities' | 'supported_endpoint_types' | 'tags'
+  >
+): 'image' | 'video' | null {
+  const outputs = model.output_modalities ?? []
+  if (outputs.includes('video')) return 'video'
+  if (outputs.includes('image')) return 'image'
+  const endpoints = model.supported_endpoint_types ?? []
+  if (endpoints.includes('openai-video')) return 'video'
+  if (endpoints.includes('image-generation')) return 'image'
+  const tags = (model.tags ?? '').toLowerCase()
+  if (tags.includes('视频') || tags.includes('video')) return 'video'
+  if (tags.includes('图片') || tags.includes('image')) return 'image'
+  return null
 }
 
 /** Localized value for a task-tier condition. */

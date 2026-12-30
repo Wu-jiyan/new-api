@@ -70,15 +70,15 @@ const gptQualityTestIntelligenceJSON = `{"code":0,"message":"ok","data":{
 const gptQualityTestRoundDetailJSON = `{"code":0,"message":"ok","data":{
   "round_token":"tok-pro-1","group_id":9,"group_name":"Codex-pro","platform":"openai","auto_schedule_active":true,
   "target_model":"gpt-6.3-astra","reasoning_effort":"medium","checked_at":"2026-12-29T07:30:00Z","tile_status":"green","fail_count":0,
-  "jev":{"label":"jev焚决检测","passed":true,"score":1,"threshold":0.6,"judge_model":"jev-1.14.0","latency_ms":13046,"checked_at":"2026-12-29T07:30:00Z","summary":"综合得分 1.00 分 · 通过"},
-  "candy":{"label":"糖果逻辑检测","passed":true,"answer":"21","expected":"21","confidence":0.99,"clarity":0.98,"judge_model":"jev-1.14.0","latency_ms":13422,"checked_at":"2026-12-29T07:30:00Z","summary":"模型作答 21","question":"糖果题原文","reasoning":"推理过程"},
+  "jev":{"label":"jev焚决检测","passed":true,"score":1,"threshold":0.6,"judge_model":"jev-1.14.0","judge_version":"hetu-judge-v2","latency_ms":13046,"checked_at":"2026-12-29T07:30:00Z","summary":"综合得分 1.00 分 · 通过"},
+  "candy":{"label":"糖果逻辑检测","passed":true,"answer":"21","expected":"21","confidence":0.99,"clarity":0.98,"judge_model":"jev-1.14.0","judge_version":"hetu-judge-v2","latency_ms":13422,"checked_at":"2026-12-29T07:30:00Z","summary":"模型作答 21","question":"糖果题原文","reasoning":"推理过程"},
   "dubias":{"label":"指纹检测","passed":true,"detected_model":"gpt-6.3-astra","prediction_id":"gpt-6.3-astra","expected_model":"gpt-6.3-astra","probability":0.9965,"min_prob":0.35,"decision":"scored","family_name":"GPT","used_outputs":3,"built_at":"2026-12-20T00:00:00Z","top_candidates":[{"model":"gpt-6.3-astra","probability":0.9965}],"diagnostics":[{"name":"logprob","value":1}],"samples":[{"text":"sample"}],"sequence":{"tokens":[1,2,3]},"evidence_reason":"分布集中"}
 }}`
 
 const gptQualityTestBankJSON = `{"code":0,"message":"ok","data":{
   "pelican_prompt":"画一只骑自行车的鹈鹕",
   "candy_bank":[
-    {"id":"candy-shape-pair-01","category":"形状口味配对","title":"糖果题 · 01","answer":11,"prompt":"题目原文","proof":"证明过程"},
+    {"id":"candy-shape-pair-01","category":"形状口味配对","title":"糖果题 · 01","answer":11,"prompt":"题目原文","proof":"证明过程","judge_version":"hetu-judge-v2"},
     {"id":"candy-shape-pair-02","category":"形状口味配对","title":"糖果题 · 02","answer":11,"prompt":"题目原文二","proof":"证明过程二"}
   ],
   "is_admin":true
@@ -223,9 +223,10 @@ func TestGptQualitySnapshot(t *testing.T) {
 	assert.Equal(t, float64(3), config["immediate_retries"])
 	assert.Equal(t, float64(300), config["retry_interval_seconds"])
 	assert.Equal(t, "gpt-6.2-sol", config["judge_model"])
-	assert.Equal(t, "hetu-judge-v2", config["judge_version"])
 	_, hasJudgeDisplayName := config["judge_display_name"]
 	assert.False(t, hasJudgeDisplayName)
+	_, hasJudgeVersion := config["judge_version"]
+	assert.False(t, hasJudgeVersion, "internal judge_version is never republished")
 
 	meta := gptQualityTestMap(t, data["upstream_meta"])
 	assert.Equal(t, "gpt-6.3-astra", meta["target_model"])
@@ -305,6 +306,8 @@ func TestGptQualitySnapshot(t *testing.T) {
 		result := gptQualityTestMap(t, results[i])
 		assert.Equal(t, want.id, result["id"])
 		assert.Equal(t, want.targetID, result["target_id"])
+		_, hasJudgeVersion := result["judge_version"]
+		assert.False(t, hasJudgeVersion, "result judge_version is never republished")
 	}
 
 	latest := gptQualityTestMap(t, results[0])
@@ -330,7 +333,6 @@ func TestGptQualitySnapshot(t *testing.T) {
 	assert.Equal(t, []any{}, latest["judge_defects"])
 	assert.Equal(t, "构图稳定", latest["judge_reason"])
 	assert.Equal(t, "gpt-6.2-sol", latest["judge_model"])
-	assert.Equal(t, "hetu-judge-v2", latest["judge_version"])
 	assert.Equal(t, "2026-12-29T08:10:00Z", latest["reviewed_at"])
 	assert.Equal(t, "/api/quality/gpt/runs/gpt-pro_20261229_1600_pelican/artwork", latest["artwork_url"])
 	assert.Equal(t, "/api/quality/gpt/runs/gpt-pro_20261229_1600_pelican/thumb", latest["thumb_url"])
@@ -366,7 +368,7 @@ func TestGptQualityDoesNotLeakUpstreamNaming(t *testing.T) {
 		"/api/quality/gpt/round-detail?token=tok-pro-1",
 		"/api/quality/gpt/bank",
 	}
-	banned := []string{"hetune", "codex", "api.hetune.top", "河图", "judge_display_name"}
+	banned := []string{"hetune", "hetu-judge", "codex", "api.hetune.top", "河图", "judge_display_name", "judge_version"}
 	for _, path := range paths {
 		recorder := gptQualityTestGet(t, router, path)
 		require.Equal(t, http.StatusOK, recorder.Code, path)
@@ -435,6 +437,10 @@ func TestGptQualityRoundDetail(t *testing.T) {
 	assert.Equal(t, "糖果题原文", candy["question"])
 	assert.Equal(t, "推理过程", candy["reasoning"])
 	assert.Equal(t, float64(0.99), candy["confidence"])
+	_, hasJudgeVersion := gptQualityTestMap(t, data["jev"])["judge_version"]
+	assert.False(t, hasJudgeVersion, "round-detail judge_version is never republished")
+	_, hasJudgeVersion = candy["judge_version"]
+	assert.False(t, hasJudgeVersion, "round-detail judge_version is never republished")
 
 	dubias := gptQualityTestMap(t, data["dubias"])
 	assert.Equal(t, "scored", dubias["decision"])

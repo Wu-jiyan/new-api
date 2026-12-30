@@ -236,7 +236,7 @@ export type QualitySnapshot = {
   server_time?: string
   timezone?: string
   current_slot?: string
-  next_run_at?: string
+  next_run_at?: string | null
   running?: boolean
   is_admin?: boolean
   config?: QualityConfig | null

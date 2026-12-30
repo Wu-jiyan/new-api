@@ -2,9 +2,11 @@ package model
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -308,20 +310,30 @@ func AAEloScoresForModels(modelNames []string) (map[string]map[string]AAEloScore
 			variantOf[allMeta[i].ModelName] = parent
 		}
 	}
-	rated := aaEloScoresWithRatings(GetAAEloSnapshot(), variantOf)
+	rated := aaEloScoresWithRatings(loadAAEloSnapshot(), variantOf)
 	for _, name := range modelNames {
 		scores[name] = aaEloScoresForModel(name, rated)
 	}
 	return scores, nil
 }
 
-// GetAAEloSnapshot 返回当前生效的媒体 Elo 快照，直接读取 DB option 的进程内副本。
-// 重启时 InitOptionMap / LoadOptionsFromDatabase 会把它恢复；内容缺失或损坏时返回
-// nil，定价构建按「该模型没有 Elo」处理，不影响其他字段。
-func GetAAEloSnapshot() AAEloSnapshot {
-	common.OptionMapRWMutex.RLock()
-	raw := common.OptionMap[common.OptionKeyAAEloScores]
-	common.OptionMapRWMutex.RUnlock()
+// aaEloSnapshotState 包装不可变快照，整体替换而不原地修改，使读者可以无锁加载。
+type aaEloSnapshotState struct {
+	snapshot AAEloSnapshot
+}
+
+var aaEloSnapshotValue atomic.Pointer[aaEloSnapshotState]
+
+func storeAAEloSnapshot(snapshot AAEloSnapshot) {
+	aaEloSnapshotValue.Store(&aaEloSnapshotState{snapshot: snapshot})
+}
+
+// storeAAEloSnapshotFromRaw 在写入 OptionMap 的执行路径上发布新快照。
+func storeAAEloSnapshotFromRaw(raw string) {
+	storeAAEloSnapshot(parseAAEloSnapshot(raw))
+}
+
+func parseAAEloSnapshot(raw string) AAEloSnapshot {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil
@@ -333,12 +345,44 @@ func GetAAEloSnapshot() AAEloSnapshot {
 	return snapshot
 }
 
+func loadAAEloSnapshot() AAEloSnapshot {
+	if state := aaEloSnapshotValue.Load(); state != nil {
+		return state.snapshot
+	}
+	return nil
+}
+
+func cloneAAEloSnapshot(snapshot AAEloSnapshot) AAEloSnapshot {
+	if snapshot == nil {
+		return nil
+	}
+	cloned := make(AAEloSnapshot, len(snapshot))
+	for dimension, rows := range snapshot {
+		if rows == nil {
+			cloned[dimension] = nil
+			continue
+		}
+		copied := make(map[string]AAEloScore, len(rows))
+		maps.Copy(copied, rows)
+		cloned[dimension] = copied
+	}
+	return cloned
+}
+
+// GetAAEloSnapshot 返回当前生效的媒体 Elo 快照。快照在 option 更新时发布为
+// 不可变值，这里无需读取 OptionMap 锁，返回独立副本供调用方安全修改。
+// 重启时 InitOptionMap / LoadOptionsFromDatabase 会把它恢复；内容缺失或损坏时
+// 返回 nil，定价构建按「该模型没有 Elo」处理，不影响其他字段。
+func GetAAEloSnapshot() AAEloSnapshot {
+	return cloneAAEloSnapshot(loadAAEloSnapshot())
+}
+
 // ApplyAAEloSnapshot 把本轮抓到的维度合并进现有快照：本轮出现过的维度整体替换
 // （已从榜单移除的旧 slug 被清理），未出现的维度保留旧值，这样单个端点失败或
 // 整轮失败都不会破坏上一次的完整榜单。快照整体写入单个 DB option，不触碰 models 表。
 func ApplyAAEloSnapshot(snapshot AAEloSnapshot) error {
 	merged := make(AAEloSnapshot)
-	existing := GetAAEloSnapshot()
+	existing := loadAAEloSnapshot()
 	for _, dimension := range AAEloDimensions {
 		rows, ok := existing[dimension]
 		if !ok {

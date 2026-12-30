@@ -52,6 +52,7 @@ type TableRow = {
   key: string
   label: string
   seconds: number | null
+  durationFallback?: boolean
   paidMin: number | null
   paidMax: number | null
   paidUnit: MediaPriceUnit | null
@@ -84,6 +85,7 @@ export function MediaPricingTable(props: {
           key: row.key,
           label: row.label,
           seconds: row.seconds,
+          durationFallback: row.durationFallback,
           paidMin: row.paidAmount,
           paidMax: row.paidAmount,
           paidUnit: row.paidUnit,
@@ -180,14 +182,17 @@ export function MediaPricingTable(props: {
       id: 'spec',
       header: t('Spec'),
       cell: (row) => {
-        const label = row.label || t('Default')
-        const seconds =
-          row.seconds !== null
-            ? ` · ${formatTaskConditionValue(
-                { field: 'seconds', value: String(row.seconds) },
-                language
-              )}`
-            : ''
+        let label = row.label || t('Default')
+        let seconds = ''
+        if (row.seconds !== null) {
+          seconds = ` · ${formatTaskConditionValue(
+            { field: 'seconds', value: String(row.seconds) },
+            language
+          )}`
+        } else if (row.durationFallback) {
+          if (row.label) seconds = ` · ${t('Other')}`
+          else label = t('Other')
+        }
         return (
           <span className='font-medium whitespace-nowrap'>
             {label}

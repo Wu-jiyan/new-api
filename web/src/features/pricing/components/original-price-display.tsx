@@ -117,7 +117,11 @@ export function OriginalPriceSummary(props: {
   if (original?.expr?.trim()) {
     const schema = getModelBillingUsageSchema(props.model)
     const tiers = getOfficialPriceExpressionTiers(original.expr, schema)
-    const tier = getActiveOfficialPriceTier(props.model, tiers)
+    const tier = getActiveOfficialPriceTier(
+      props.model,
+      tiers,
+      props.context.now
+    )
     if (!tier) return null
     const language = i18n.resolvedLanguage || i18n.language
     const tierLabel =

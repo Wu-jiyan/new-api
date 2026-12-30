@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -64,13 +64,21 @@ export const ModelCardGrid = memo(function ModelCardGrid(
   const columns = gridColumnsFor(isMedium, isWide)
   const pageSize = cardPageSizeForColumns(columns)
   const tokenUnit = props.tokenUnit ?? DEFAULT_TOKEN_UNIT
+
+  // 筛选、搜索或排序会产出新的模型列表，断点变化会改变每页容量；两者都
+  // 让旧页码失去意义，回到第 1 页。直接跟踪输入来源而不是在 effect 里补
+  // 一步，避免新列表先闪一帧旧页码。
+  const [pageSource, setPageSource] = useState({
+    models: props.models,
+    pageSize,
+  })
+  if (pageSource.models !== props.models || pageSource.pageSize !== pageSize) {
+    setPageSource({ models: props.models, pageSize })
+    setPage(1)
+  }
+
   const totalPages = Math.max(1, Math.ceil(props.models.length / pageSize))
   const currentPage = Math.min(page, totalPages)
-
-  // 断点变化会改变每页容量，旧的页码在新容量下没有意义，回到第一页。
-  useEffect(() => {
-    setPage(1)
-  }, [pageSize])
 
   const pagedModels = useMemo(() => {
     const start = (currentPage - 1) * pageSize

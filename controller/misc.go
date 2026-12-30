@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -42,135 +43,120 @@ func TestStatus(c *gin.Context) {
 
 func GetStatus(c *gin.Context) {
 
-	cs := console_setting.GetConsoleSetting()
 	passkeySetting := system_setting.PasskeySettingsSnapshot()
-	common.OptionMapRWMutex.RLock()
-	defer common.OptionMapRWMutex.RUnlock()
 
-	legalSetting := system_setting.GetLegalSettings()
-
-	data := gin.H{
-		"version":                     common.Version,
-		"start_time":                  common.StartTime,
-		"email_verification":          common.EmailVerificationEnabled,
-		"github_oauth":                common.GitHubOAuthEnabled,
-		"github_client_id":            common.GitHubClientId,
-		"discord_oauth":               system_setting.GetDiscordSettings().Enabled,
-		"discord_client_id":           system_setting.GetDiscordSettings().ClientId,
-		"linuxdo_oauth":               common.LinuxDOOAuthEnabled,
-		"linuxdo_client_id":           common.LinuxDOClientId,
-		"linuxdo_minimum_trust_level": common.LinuxDOMinimumTrustLevel,
-		"telegram_oauth":              common.TelegramOAuthEnabled,
-		"telegram_oauth_configured":   oauth.TelegramConfigurationError() == nil,
-		"telegram_bot_name":           common.TelegramBotName,
-		"theme":                       "default",
-		"system_name":                 common.SystemName,
-		"logo":                        common.Logo,
-		"footer_html":                 common.Footer,
-		"wechat_qrcode":               common.WeChatAccountQRCodeImageURL,
-		"wechat_login":                common.WeChatAuthEnabled,
-		"server_address":              system_setting.ServerAddress,
-		"turnstile_check":             common.TurnstileCheckEnabled,
-		"turnstile_site_key":          common.TurnstileSiteKey,
-		"geetest_check":               common.GeeTestCheckEnabled,
-		"geetest_captcha_id":          common.GeeTestCaptchaId,
-		"corptcha_check":              common.CorptchaCheckEnabled,
-		"corptcha_site_id":            common.CorptchaSiteId,
-		"captcha_login_enabled":       common.CaptchaLoginEnabled,
-		"captcha_register_enabled":    common.CaptchaRegisterEnabled,
-		"captcha_reset_enabled":       common.CaptchaResetEnabled,
-		"docs_link":                   operation_setting.GetGeneralSetting().DocsLink,
-		"quota_per_unit":              common.QuotaPerUnit,
-		// 兼容旧前端：保留 display_in_currency，同时提供新的 quota_display_type
-		"display_in_currency":           operation_setting.IsCurrencyDisplay(),
-		"quota_display_type":            operation_setting.GetQuotaDisplayType(),
-		"custom_currency_symbol":        operation_setting.GetGeneralSetting().CustomCurrencySymbol,
-		"custom_currency_exchange_rate": operation_setting.GetGeneralSetting().CustomCurrencyExchangeRate,
-		"enable_batch_update":           common.BatchUpdateEnabled,
-		"enable_drawing":                common.DrawingEnabled,
-		"enable_task":                   common.TaskEnabled,
-		"enable_data_export":            common.DataExportEnabled,
-		"data_export_default_time":      common.DataExportDefaultTime,
-		"default_collapse_sidebar":      common.DefaultCollapseSidebar,
-		"mj_notify_enabled":             setting.MjNotifyEnabled,
-		"chats":                         setting.Chats,
-		"demo_site_enabled":             operation_setting.DemoSiteEnabled,
-		"self_use_mode_enabled":         operation_setting.SelfUseModeEnabled,
-		"register_enabled":              common.RegisterEnabled,
-		"password_login_enabled":        common.PasswordLoginEnabled,
-		"password_register_enabled":     common.PasswordRegisterEnabled,
-		"default_use_auto_group":        setting.DefaultUseAutoGroup,
-		// Presentation metadata (colour, badge, icon) for billing groups. The
-		// status feed is shared by every page so group badges can use the same
-		// palette as the model square without fetching the full pricing list.
-		"group_meta": setting.GetGroupMetaCopy(),
-
-		"password_login_encryption_enabled": common.PasswordLoginEncryptionEnabled,
-
-		"usd_exchange_rate": operation_setting.USDExchangeRate,
-		"price":             operation_setting.Price,
-		"stripe_unit_price": setting.StripeUnitPrice,
-
-		// 面板启用开关
-		"api_info_enabled":      cs.ApiInfoEnabled,
-		"uptime_kuma_enabled":   cs.UptimeKumaEnabled,
-		"announcements_enabled": cs.AnnouncementsEnabled,
-		"faq_enabled":           cs.FAQEnabled,
-		// 站点公告弹窗：站点与品牌 -> 系统公告
-		"notice_popup_enabled": common.OptionMap["NoticePopupEnabled"] == "true",
-
-		// 模块管理配置
-		"HeaderNavModules":    common.OptionMap["HeaderNavModules"],
-		"SidebarModulesAdmin": common.OptionMap["SidebarModulesAdmin"],
-
-		"oidc_enabled":                system_setting.GetOIDCSettings().Enabled,
-		"oidc_client_id":              system_setting.GetOIDCSettings().ClientId,
-		"oidc_authorization_endpoint": system_setting.GetOIDCSettings().AuthorizationEndpoint,
-		"oidc_display_name":           system_setting.GetOIDCSettings().GetEffectiveDisplayName(),
-		"passkey_login":               passkeySetting.Enabled,
-		"passkey_display_name":        passkeySetting.RPDisplayName,
-		"passkey_rp_id":               passkeySetting.EffectiveRPID(),
-		"passkey_rp_ids":              passkeySetting.RelyingPartyIDs(),
-		"passkey_allow_insecure":      passkeySetting.AllowInsecureOrigin,
-		"passkey_user_verification":   passkeySetting.UserVerification,
-		"passkey_attachment":          passkeySetting.AttachmentPreference,
-		"setup":                       constant.Setup,
-		"user_agreement_enabled":      legalSetting.UserAgreement != "",
-		"privacy_policy_enabled":      legalSetting.PrivacyPolicy != "",
-		"checkin_enabled":             operation_setting.GetCheckinSetting().Enabled,
-		"log_export_enabled":          operation_setting.GetLogSetting().UserExportEnabled,
-		"log_max_range_days":          operation_setting.GetLogSetting().MaxRangeDays,
-		"quota_remind_enabled":        common.QuotaRemindEnabled,
-		"quota_remind_threshold":      common.QuotaRemindThreshold,
+	type customOAuthInfo struct {
+		Id                    int    `json:"id"`
+		Name                  string `json:"name"`
+		Slug                  string `json:"slug"`
+		Icon                  string `json:"icon"`
+		ClientId              string `json:"client_id"`
+		AuthorizationEndpoint string `json:"authorization_endpoint"`
+		Scopes                string `json:"scopes"`
 	}
 
-	// 根据启用状态注入可选内容
+	// Snapshot every mutable value while OptionMap is locked, then build and
+	// serialize the response after releasing it so option writes never wait on
+	// response encoding.
+	common.OptionMapRWMutex.RLock()
+	cs := *console_setting.GetConsoleSetting()
+	discordSettings := *system_setting.GetDiscordSettings()
+	legalSetting := *system_setting.GetLegalSettings()
+	generalSetting := *operation_setting.GetGeneralSetting()
+	checkinSetting := *operation_setting.GetCheckinSetting()
+	logSetting := *operation_setting.GetLogSetting()
+	oidcSettings := *system_setting.GetOIDCSettings()
+	displayInCurrency := operation_setting.IsCurrencyDisplay()
+	quotaDisplayType := operation_setting.GetQuotaDisplayType()
+
+	version := common.Version
+	startTime := common.StartTime
+	emailVerification := common.EmailVerificationEnabled
+	githubOAuth := common.GitHubOAuthEnabled
+	githubClientID := common.GitHubClientId
+	linuxdoOAuth := common.LinuxDOOAuthEnabled
+	linuxdoClientID := common.LinuxDOClientId
+	linuxdoMinimumTrustLevel := common.LinuxDOMinimumTrustLevel
+	telegramOAuth := common.TelegramOAuthEnabled
+	telegramConfigured := oauth.TelegramConfigurationError() == nil
+	telegramBotName := common.TelegramBotName
+	systemName := common.SystemName
+	logo := common.Logo
+	footer := common.Footer
+	wechatQRCode := common.WeChatAccountQRCodeImageURL
+	wechatLogin := common.WeChatAuthEnabled
+	serverAddress := system_setting.ServerAddress
+	turnstileCheck := common.TurnstileCheckEnabled
+	turnstileSiteKey := common.TurnstileSiteKey
+	geetestCheck := common.GeeTestCheckEnabled
+	geetestCaptchaID := common.GeeTestCaptchaId
+	corptchaCheck := common.CorptchaCheckEnabled
+	corptchaSiteID := common.CorptchaSiteId
+	captchaLoginEnabled := common.CaptchaLoginEnabled
+	captchaRegisterEnabled := common.CaptchaRegisterEnabled
+	captchaResetEnabled := common.CaptchaResetEnabled
+	quotaPerUnit := common.QuotaPerUnit
+	batchUpdateEnabled := common.BatchUpdateEnabled
+	drawingEnabled := common.DrawingEnabled
+	taskEnabled := common.TaskEnabled
+	dataExportEnabled := common.DataExportEnabled
+	dataExportDefaultTime := common.DataExportDefaultTime
+	defaultCollapseSidebar := common.DefaultCollapseSidebar
+	mjNotifyEnabled := setting.MjNotifyEnabled
+	chats := make([]map[string]string, len(setting.Chats))
+	for i, chat := range setting.Chats {
+		if chat == nil {
+			continue
+		}
+		copied := make(map[string]string, len(chat))
+		maps.Copy(copied, chat)
+		chats[i] = copied
+	}
+	demoSiteEnabled := operation_setting.DemoSiteEnabled
+	selfUseModeEnabled := operation_setting.SelfUseModeEnabled
+	registerEnabled := common.RegisterEnabled
+	passwordLoginEnabled := common.PasswordLoginEnabled
+	passwordRegisterEnabled := common.PasswordRegisterEnabled
+	defaultUseAutoGroup := setting.DefaultUseAutoGroup
+	groupMeta := setting.GetGroupMetaCopy()
+	passwordLoginEncryptionEnabled := common.PasswordLoginEncryptionEnabled
+	usdExchangeRate := operation_setting.USDExchangeRate
+	price := operation_setting.Price
+	stripeUnitPrice := setting.StripeUnitPrice
+	noticePopupEnabled := common.OptionMap["NoticePopupEnabled"] == "true"
+	headerNavModules := common.OptionMap["HeaderNavModules"]
+	sidebarModulesAdmin := common.OptionMap["SidebarModulesAdmin"]
+	oidcEnabled := oidcSettings.Enabled
+	oidcClientID := oidcSettings.ClientId
+	oidcAuthorizationEndpoint := oidcSettings.AuthorizationEndpoint
+	oidcDisplayName := oidcSettings.GetEffectiveDisplayName()
+	setup := constant.Setup
+	userAgreementEnabled := legalSetting.UserAgreement != ""
+	privacyPolicyEnabled := legalSetting.PrivacyPolicy != ""
+	checkinEnabled := checkinSetting.Enabled
+	logExportEnabled := logSetting.UserExportEnabled
+	logMaxRangeDays := logSetting.MaxRangeDays
+	quotaRemindEnabled := common.QuotaRemindEnabled
+	quotaRemindThreshold := common.QuotaRemindThreshold
+
+	var apiInfo, announcements, faq []map[string]any
 	if cs.ApiInfoEnabled {
-		data["api_info"] = console_setting.GetApiInfo()
+		apiInfo = console_setting.GetApiInfo()
 	}
 	if cs.AnnouncementsEnabled {
-		data["announcements"] = console_setting.GetAnnouncements()
+		announcements = console_setting.GetAnnouncements()
 	}
 	if cs.FAQEnabled {
-		data["faq"] = console_setting.GetFAQ()
+		faq = console_setting.GetFAQ()
 	}
 
-	// Add enabled custom OAuth providers
 	customProviders := oauth.GetEnabledCustomProviders()
+	var providersInfo []customOAuthInfo
 	if len(customProviders) > 0 {
-		type CustomOAuthInfo struct {
-			Id                    int    `json:"id"`
-			Name                  string `json:"name"`
-			Slug                  string `json:"slug"`
-			Icon                  string `json:"icon"`
-			ClientId              string `json:"client_id"`
-			AuthorizationEndpoint string `json:"authorization_endpoint"`
-			Scopes                string `json:"scopes"`
-		}
-		providersInfo := make([]CustomOAuthInfo, 0, len(customProviders))
+		providersInfo = make([]customOAuthInfo, 0, len(customProviders))
 		for _, p := range customProviders {
 			config := p.GetConfig()
-			providersInfo = append(providersInfo, CustomOAuthInfo{
+			providersInfo = append(providersInfo, customOAuthInfo{
 				Id:                    config.Id,
 				Name:                  config.Name,
 				Slug:                  config.Slug,
@@ -180,6 +166,117 @@ func GetStatus(c *gin.Context) {
 				Scopes:                config.Scopes,
 			})
 		}
+	}
+	common.OptionMapRWMutex.RUnlock()
+
+	data := gin.H{
+		"version":                     version,
+		"start_time":                  startTime,
+		"email_verification":          emailVerification,
+		"github_oauth":                githubOAuth,
+		"github_client_id":            githubClientID,
+		"discord_oauth":               discordSettings.Enabled,
+		"discord_client_id":           discordSettings.ClientId,
+		"linuxdo_oauth":               linuxdoOAuth,
+		"linuxdo_client_id":           linuxdoClientID,
+		"linuxdo_minimum_trust_level": linuxdoMinimumTrustLevel,
+		"telegram_oauth":              telegramOAuth,
+		"telegram_oauth_configured":   telegramConfigured,
+		"telegram_bot_name":           telegramBotName,
+		"theme":                       "default",
+		"system_name":                 systemName,
+		"logo":                        logo,
+		"footer_html":                 footer,
+		"wechat_qrcode":               wechatQRCode,
+		"wechat_login":                wechatLogin,
+		"server_address":              serverAddress,
+		"turnstile_check":             turnstileCheck,
+		"turnstile_site_key":          turnstileSiteKey,
+		"geetest_check":               geetestCheck,
+		"geetest_captcha_id":          geetestCaptchaID,
+		"corptcha_check":              corptchaCheck,
+		"corptcha_site_id":            corptchaSiteID,
+		"captcha_login_enabled":       captchaLoginEnabled,
+		"captcha_register_enabled":    captchaRegisterEnabled,
+		"captcha_reset_enabled":       captchaResetEnabled,
+		"docs_link":                   generalSetting.DocsLink,
+		"quota_per_unit":              quotaPerUnit,
+		// 兼容旧前端：保留 display_in_currency，同时提供新的 quota_display_type
+		"display_in_currency":           displayInCurrency,
+		"quota_display_type":            quotaDisplayType,
+		"custom_currency_symbol":        generalSetting.CustomCurrencySymbol,
+		"custom_currency_exchange_rate": generalSetting.CustomCurrencyExchangeRate,
+		"enable_batch_update":           batchUpdateEnabled,
+		"enable_drawing":                drawingEnabled,
+		"enable_task":                   taskEnabled,
+		"enable_data_export":            dataExportEnabled,
+		"data_export_default_time":      dataExportDefaultTime,
+		"default_collapse_sidebar":      defaultCollapseSidebar,
+		"mj_notify_enabled":             mjNotifyEnabled,
+		"chats":                         chats,
+		"demo_site_enabled":             demoSiteEnabled,
+		"self_use_mode_enabled":         selfUseModeEnabled,
+		"register_enabled":              registerEnabled,
+		"password_login_enabled":        passwordLoginEnabled,
+		"password_register_enabled":     passwordRegisterEnabled,
+		"default_use_auto_group":        defaultUseAutoGroup,
+		// Presentation metadata (colour, badge, icon) for billing groups. The
+		// status feed is shared by every page so group badges can use the same
+		// palette as the model square without fetching the full pricing list.
+		"group_meta": groupMeta,
+
+		"password_login_encryption_enabled": passwordLoginEncryptionEnabled,
+
+		"usd_exchange_rate": usdExchangeRate,
+		"price":             price,
+		"stripe_unit_price": stripeUnitPrice,
+
+		// 面板启用开关
+		"api_info_enabled":      cs.ApiInfoEnabled,
+		"uptime_kuma_enabled":   cs.UptimeKumaEnabled,
+		"announcements_enabled": cs.AnnouncementsEnabled,
+		"faq_enabled":           cs.FAQEnabled,
+		// 站点公告弹窗：站点与品牌 -> 系统公告
+		"notice_popup_enabled": noticePopupEnabled,
+
+		// 模块管理配置
+		"HeaderNavModules":    headerNavModules,
+		"SidebarModulesAdmin": sidebarModulesAdmin,
+
+		"oidc_enabled":                oidcEnabled,
+		"oidc_client_id":              oidcClientID,
+		"oidc_authorization_endpoint": oidcAuthorizationEndpoint,
+		"oidc_display_name":           oidcDisplayName,
+		"passkey_login":               passkeySetting.Enabled,
+		"passkey_display_name":        passkeySetting.RPDisplayName,
+		"passkey_rp_id":               passkeySetting.EffectiveRPID(),
+		"passkey_rp_ids":              passkeySetting.RelyingPartyIDs(),
+		"passkey_allow_insecure":      passkeySetting.AllowInsecureOrigin,
+		"passkey_user_verification":   passkeySetting.UserVerification,
+		"passkey_attachment":          passkeySetting.AttachmentPreference,
+		"setup":                       setup,
+		"user_agreement_enabled":      userAgreementEnabled,
+		"privacy_policy_enabled":      privacyPolicyEnabled,
+		"checkin_enabled":             checkinEnabled,
+		"log_export_enabled":          logExportEnabled,
+		"log_max_range_days":          logMaxRangeDays,
+		"quota_remind_enabled":        quotaRemindEnabled,
+		"quota_remind_threshold":      quotaRemindThreshold,
+	}
+
+	// 根据启用状态注入可选内容
+	if cs.ApiInfoEnabled {
+		data["api_info"] = apiInfo
+	}
+	if cs.AnnouncementsEnabled {
+		data["announcements"] = announcements
+	}
+	if cs.FAQEnabled {
+		data["faq"] = faq
+	}
+
+	// Add enabled custom OAuth providers
+	if len(providersInfo) > 0 {
 		data["custom_oauth_providers"] = providersInfo
 	}
 
@@ -215,11 +312,12 @@ func GetPrivacyPolicy(c *gin.Context) {
 
 func GetMidjourney(c *gin.Context) {
 	common.OptionMapRWMutex.RLock()
-	defer common.OptionMapRWMutex.RUnlock()
+	midjourney := common.OptionMap["Midjourney"]
+	common.OptionMapRWMutex.RUnlock()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    common.OptionMap["Midjourney"],
+		"data":    midjourney,
 	})
 	return
 }

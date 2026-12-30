@@ -34,6 +34,7 @@ func AllOption() ([]*Option, error) {
 func InitOptionMap() {
 	common.OptionMapRWMutex.Lock()
 	common.OptionMap = make(map[string]string)
+	storeAAEloSnapshot(nil)
 
 	// 添加原有的系统配置
 	common.OptionMap["FileUploadPermission"] = strconv.Itoa(common.FileUploadPermission)
@@ -449,20 +450,48 @@ func UpdateOptionsBulk(values map[string]string) error {
 	return nil
 }
 
-func updateOptionMap(key string, value string) (err error) {
+// optionUpdateEffects 收集必须在释放 OptionMap 写锁之后执行的副作用。
+// updatePricingLock -> OptionMap.RLock 是定价构建的既有顺序；若在持有
+// OptionMap 写锁时再去等待 updatePricingLock，就会与其形成 ABBA 死锁。
+type optionUpdateEffects struct {
+	invalidatePricingCache     bool
+	invalidateExposedDataCache bool
+}
+
+func (e optionUpdateEffects) apply() {
+	if e.invalidatePricingCache {
+		InvalidatePricingCache()
+	}
+	if e.invalidateExposedDataCache {
+		ratio_setting.InvalidateExposedDataCache()
+	}
+}
+
+func updateOptionMap(key string, value string) error {
+	effects, err := updateOptionMapLocked(key, value)
+	effects.apply()
+	return err
+}
+
+// updateOptionMapLocked 只在持有 OptionMap 写锁期间更新内存配置，并返回需要在
+// 锁外执行的副作用，调用方必须在解锁后调用 effects.apply()。
+func updateOptionMapLocked(key string, value string) (effects optionUpdateEffects, err error) {
 	if key == retiredThemeOptionKey || key == legacyAccessTokenRetireAtKey {
 		common.OptionMapRWMutex.Lock()
 		delete(common.OptionMap, key)
 		common.OptionMapRWMutex.Unlock()
-		return nil
+		return effects, nil
 	}
 	common.OptionMapRWMutex.Lock()
 	defer common.OptionMapRWMutex.Unlock()
 	common.OptionMap[key] = value
+	if key == common.OptionKeyAAEloScores {
+		storeAAEloSnapshotFromRaw(value)
+	}
 
 	// 检查是否是模型配置 - 使用更规范的方式处理
-	if handleConfigUpdate(key, value) {
-		return nil // 已由配置系统处理
+	if handled, pending := handleConfigUpdateWithEffects(key, value); handled {
+		return pending, nil // 已由配置系统处理
 	}
 
 	// 处理传统配置项...
@@ -805,19 +834,26 @@ func updateOptionMap(key string, value string) (err error) {
 		// The value is already stored in OptionMap at the top of this function (line: common.OptionMap[key] = value).
 		// No additional in-memory variable to update.
 	}
-	return err
+	return effects, err
 }
 
 // handleConfigUpdate 处理分层配置更新，返回是否已处理
 func handleConfigUpdate(key, value string) bool {
+	handled, effects := handleConfigUpdateWithEffects(key, value)
+	effects.apply()
+	return handled
+}
+
+func handleConfigUpdateWithEffects(key, value string) (bool, optionUpdateEffects) {
+	var effects optionUpdateEffects
 	if key == operation_setting.ToolPriceOptionKey {
 		operation_setting.LoadToolPricesFromJSONString(value)
-		return true
+		return true, effects
 	}
 
 	parts := strings.SplitN(key, ".", 2)
 	if len(parts) != 2 {
-		return false // 不是分层配置
+		return false, effects // 不是分层配置
 	}
 
 	configName := parts[0]
@@ -826,7 +862,7 @@ func handleConfigUpdate(key, value string) bool {
 	// 获取配置对象
 	cfg := config.GlobalConfig.Get(configName)
 	if cfg == nil {
-		return false // 未注册的配置
+		return false, effects // 未注册的配置
 	}
 
 	// 更新配置
@@ -839,9 +875,9 @@ func handleConfigUpdate(key, value string) bool {
 	if configName == "performance_setting" {
 		performance_setting.UpdateAndSync()
 	} else if configName == "billing_setting" {
-		InvalidatePricingCache()
-		ratio_setting.InvalidateExposedDataCache()
+		effects.invalidatePricingCache = true
+		effects.invalidateExposedDataCache = true
 	}
 
-	return true // 已处理
+	return true, effects // 已处理
 }

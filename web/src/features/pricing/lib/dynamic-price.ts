@@ -49,6 +49,12 @@ import {
   tryParseTaskVisualConfig,
 } from './task-expr'
 import { getTaskPricingDisplayTiers } from './task-matrix-display'
+import {
+  inferFallbackTaskConditions,
+  resolutionSortRank,
+  taskTierPrice,
+  taskTierResolution,
+} from './tier-display'
 
 export type DynamicPriceOptions = {
   modelName?: string
@@ -559,6 +565,7 @@ export function getDynamicPricingSummary(
   let entries = getDynamicPriceEntries(tier, priceOptions)
   let isMixedBilling = false
   let constantOnlyTask = false
+  let resolutionTaskEntries = false
   if (!isTaskUsage) {
     const tokenTier = summaryTiers.find(
       (item) => !isTaskPricingTier(item) && item.billingUnit !== 'request'
@@ -575,38 +582,6 @@ export function getDynamicPricingSummary(
     }
   }
   if (isTaskUsage) {
-    const priceRanges = new Map<string, { min: number; max: number }>()
-    for (const [field] of getTaskNumberFields(model.billing_usage_schema)) {
-      let min = Number.POSITIVE_INFINITY
-      let max = Number.NEGATIVE_INFINITY
-      for (const taskTier of tiers) {
-        if (!isTaskPricingTier(taskTier)) continue
-        const value = Number(taskTier.unitPrices[field])
-        if (!Number.isFinite(value) || value < 0) continue
-        min = Math.min(min, value)
-        max = Math.max(max, value)
-      }
-      if (Number.isFinite(min) && Number.isFinite(max)) {
-        priceRanges.set(field, { min, max })
-      }
-    }
-    entries = entries.map((entry) => {
-      const range = priceRanges.get(entry.field)
-      if (!range) return entry
-      return {
-        ...entry,
-        minValue: range.min,
-        maxValue: range.max,
-        formattedRange:
-          range.min === range.max
-            ? undefined
-            : `${formatTaskUsageUnitPrice(range.min, options)} – ${formatTaskUsageUnitPrice(range.max, options)}`,
-      }
-    })
-    // Task prices whose amount depends only on the requested facts (for
-    // example seconds and resolution) carry the whole price in `constant`.
-    // The fallback tier only describes one combination, so quote the full
-    // constant range on the card when every tier is a fixed request price.
     const taskTiers = tiers.filter(isTaskPricingTier)
     const hasUnitPrices = taskTiers.some(
       (taskTier) =>
@@ -616,32 +591,187 @@ export function getDynamicPricingSummary(
     const constantPrices = taskTiers
       .map((taskTier) => taskTier.constant)
       .filter((value) => Number.isFinite(value) && value > 0)
-    if (!hasUnitPrices && constantPrices.length > 0) {
-      const min = Math.min(...constantPrices)
-      const max = Math.max(...constantPrices)
-      constantOnlyTask = true
-      entries = [
+    const hasConstantOnlyTiers = taskTiers.some(
+      (taskTier) =>
+        taskTier.constant > 0 &&
+        !Object.values(taskTier.unitPrices).some((value) => value > 0)
+    )
+    const hasResolutions = taskTiers.some(
+      (taskTier) => taskTierResolution(taskTier) !== ''
+    )
+
+    if (hasUnitPrices && hasConstantOnlyTiers && hasResolutions) {
+      // Mixed task prices (some resolutions priced per second, others as a
+      // fixed request total) cannot be described by the per-unit fields of
+      // the default tier alone. Group every tier by its resolution instead.
+      const inferredTiers = inferFallbackTaskConditions(
+        taskTiers,
+        model.billing_usage_schema
+      )
+      const groups = new Map<
+        string,
         {
-          key: 'constant',
-          field: 'constant',
-          label: 'Price per request',
-          shortLabel: 'Per-call',
-          labelKind: 'i18n',
-          value: min,
-          minValue: min,
-          maxValue: max,
-          formatted: formatTaskUsageUnitPrice(min, options),
+          label: string
+          unit: 'second' | 'request' | 'image'
+          min: number
+          max: number
+          order: number
+        }
+      >()
+      for (const [index, taskTier] of inferredTiers.entries()) {
+        const price = taskTierPrice(taskTier)
+        if (!price) continue
+        const resolution = taskTierResolution(taskTier)
+        if (!resolution) continue
+        const key = `${resolution}:${price.unit}`
+        const existing = groups.get(key)
+        if (existing) {
+          existing.min = Math.min(existing.min, price.amount)
+          existing.max = Math.max(existing.max, price.amount)
+        } else {
+          groups.set(key, {
+            label: resolution,
+            unit: price.unit,
+            min: price.amount,
+            max: price.amount,
+            order: index,
+          })
+        }
+      }
+      if (groups.size > 0) {
+        resolutionTaskEntries = true
+        entries = [...groups.entries()]
+          .sort(([, left], [, right]) => {
+            const leftRank =
+              resolutionSortRank(left.label) ?? Number.POSITIVE_INFINITY
+            const rightRank =
+              resolutionSortRank(right.label) ?? Number.POSITIVE_INFINITY
+            return leftRank !== rightRank
+              ? leftRank - rightRank
+              : left.order - right.order
+          })
+          .map(([key, group]) => {
+            const formattedMin = formatTaskUsageUnitPrice(group.min, options)
+            const formattedMax = formatTaskUsageUnitPrice(group.max, options)
+            let field = 'constant'
+            if (group.unit === 'second') field = 'seconds'
+            else if (group.unit === 'image') field = 'image_count'
+            return {
+              key: `resolution:${key}`,
+              field,
+              label: group.label,
+              shortLabel: group.label,
+              labelKind: 'schema' as const,
+              value: group.min,
+              minValue: group.min,
+              maxValue: group.max,
+              formatted: formattedMin,
+              formattedRange:
+                group.min === group.max
+                  ? undefined
+                  : `${formattedMin} – ${formattedMax}`,
+              unit: group.unit,
+            } satisfies DynamicPriceEntry
+          })
+      }
+    }
+
+    if (!resolutionTaskEntries) {
+      const priceRanges = new Map<string, { min: number; max: number }>()
+      for (const [field] of getTaskNumberFields(model.billing_usage_schema)) {
+        let min = Number.POSITIVE_INFINITY
+        let max = Number.NEGATIVE_INFINITY
+        for (const taskTier of taskTiers) {
+          const value = Number(taskTier.unitPrices[field])
+          if (!Number.isFinite(value) || value < 0) continue
+          min = Math.min(min, value)
+          max = Math.max(max, value)
+        }
+        if (Number.isFinite(min) && Number.isFinite(max)) {
+          priceRanges.set(field, { min, max })
+        }
+      }
+      entries = entries.map((entry) => {
+        const range = priceRanges.get(entry.field)
+        if (!range) return entry
+        return {
+          ...entry,
+          minValue: range.min,
+          maxValue: range.max,
           formattedRange:
-            min === max
+            range.min === range.max
               ? undefined
-              : `${formatTaskUsageUnitPrice(min, options)} – ${formatTaskUsageUnitPrice(max, options)}`,
-          unit: 'request',
-        },
-        ...entries.filter((entry) => entry.field !== 'constant'),
-      ]
+              : `${formatTaskUsageUnitPrice(range.min, options)} – ${formatTaskUsageUnitPrice(range.max, options)}`,
+        }
+      })
+      // Task prices whose amount depends only on the requested facts (for
+      // example seconds and resolution) carry the whole price in `constant`.
+      // The fallback tier only describes one combination, so quote the full
+      // constant range on the card when every tier is a fixed request price.
+      if (!hasUnitPrices && constantPrices.length > 0) {
+        const min = Math.min(...constantPrices)
+        const max = Math.max(...constantPrices)
+        constantOnlyTask = true
+        entries = [
+          {
+            key: 'constant',
+            field: 'constant',
+            label: 'Price per request',
+            shortLabel: 'Per-call',
+            labelKind: 'i18n',
+            value: min,
+            minValue: min,
+            maxValue: max,
+            formatted: formatTaskUsageUnitPrice(min, options),
+            formattedRange:
+              min === max
+                ? undefined
+                : `${formatTaskUsageUnitPrice(min, options)} – ${formatTaskUsageUnitPrice(max, options)}`,
+            unit: 'request',
+          },
+          ...entries.filter((entry) => entry.field !== 'constant'),
+        ]
+      }
     }
   }
   const rawExpression = model.billing_expr || ''
+  let primaryEntries: DynamicPriceEntry[]
+  let secondaryEntries: DynamicPriceEntry[]
+  if (isTaskUsage) {
+    if (resolutionTaskEntries) {
+      primaryEntries = entries
+      secondaryEntries = []
+    } else {
+      const unitEntries = entries.filter(
+        (entry) => entry.unit !== 'request' && entry.unit !== 'image'
+      )
+      if (unitEntries.length > 0) {
+        primaryEntries = unitEntries
+      } else if (constantOnlyTask) {
+        primaryEntries = entries.filter(
+          (entry) => entry.field === 'constant' && entry.unit === 'request'
+        )
+      } else {
+        primaryEntries = []
+      }
+      secondaryEntries = entries.filter(
+        (entry) => entry.unit === 'request' || entry.unit === 'image'
+      )
+    }
+  } else {
+    primaryEntries = entries.filter(
+      (entry) =>
+        entry.unit === 'request' ||
+        entry.unit === 'image' ||
+        PRIMARY_DYNAMIC_FIELDS.has(entry.field)
+    )
+    secondaryEntries = entries.filter(
+      (entry) =>
+        entry.unit !== 'request' &&
+        entry.unit !== 'image' &&
+        !PRIMARY_DYNAMIC_FIELDS.has(entry.field)
+    )
+  }
 
   return {
     tiers,
@@ -651,35 +781,8 @@ export function getDynamicPricingSummary(
     isSpecialExpression: rawExpression.trim().length > 0 && tiers.length === 0,
     rawExpression,
     entries,
-    primaryEntries: isTaskUsage
-      ? (() => {
-          const unitEntries = entries.filter(
-            (entry) => entry.unit !== 'request' && entry.unit !== 'image'
-          )
-          if (unitEntries.length > 0) return unitEntries
-          return constantOnlyTask
-            ? entries.filter(
-                (entry) =>
-                  entry.field === 'constant' && entry.unit === 'request'
-              )
-            : []
-        })()
-      : entries.filter(
-          (entry) =>
-            entry.unit === 'request' ||
-            entry.unit === 'image' ||
-            PRIMARY_DYNAMIC_FIELDS.has(entry.field)
-        ),
-    secondaryEntries: isTaskUsage
-      ? entries.filter(
-          (entry) => entry.unit === 'request' || entry.unit === 'image'
-        )
-      : entries.filter(
-          (entry) =>
-            entry.unit !== 'request' &&
-            entry.unit !== 'image' &&
-            !PRIMARY_DYNAMIC_FIELDS.has(entry.field)
-        ),
+    primaryEntries,
+    secondaryEntries,
     isTaskUsage,
     isTimePricing: timeTiers !== null,
     ...(defaultBranchTier ? { isRequestDependent: true } : {}),

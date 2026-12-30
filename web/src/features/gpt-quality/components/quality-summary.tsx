@@ -23,14 +23,11 @@ import { useTranslation } from 'react-i18next'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
-import {
-  formatInterval,
-  formatRemaining,
-  remainingSeconds,
-} from '../lib/format'
+import { formatInterval } from '../lib/format'
 import { TONE_TEXT, type Intervals, type SummaryStats } from '../lib/quality'
 import type { CheckTone } from '../types'
 import { Sparkline, SummaryBars, SummaryRing } from './quality-charts'
+import { QualityPelicanCountdown } from './quality-next-run'
 
 type QualitySummaryProps = {
   stats: SummaryStats
@@ -39,7 +36,6 @@ type QualitySummaryProps = {
   nextRunAt: string | null
   running: boolean
   configEnabled: boolean
-  now: number
 }
 
 type TileProps = {
@@ -64,18 +60,6 @@ export function QualitySummary(props: QualitySummaryProps) {
   const stats = props.stats
   const rate = stats.count ? (stats.good / stats.count) * 100 : 0
 
-  let pelicanCountdown = t('Hourly on the hour')
-  const seconds = remainingSeconds(props.nextRunAt, props.now)
-  if (props.running) {
-    pelicanCountdown = t('Hourly test running…')
-  } else if (!props.configEnabled) {
-    pelicanCountdown = t('Automatic checks paused')
-  } else if (seconds != null) {
-    pelicanCountdown = t('Next check in {{time}}', {
-      time: formatRemaining(seconds),
-    })
-  }
-
   const tile = (tileProps: TileProps) => (
     <div
       className={cn(
@@ -83,9 +67,9 @@ export function QualitySummary(props: QualitySummaryProps) {
         tileProps.border
       )}
     >
-      <span className='text-muted-foreground flex items-center gap-1.5 text-[11px] font-medium'>
+      <span className='text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] font-medium'>
         {tileProps.icon}
-        {tileProps.label}
+        <span className='min-w-0 break-words'>{tileProps.label}</span>
       </span>
       <div className='mt-2 flex items-end justify-between gap-2'>
         <div className='text-2xl leading-none font-semibold tracking-tight tabular-nums sm:text-[1.7rem]'>
@@ -156,7 +140,13 @@ export function QualitySummary(props: QualitySummaryProps) {
         label: t('Average pelican SVG score'),
         value: stats.pelAvg != null ? stats.pelAvg.toFixed(1) : '—',
         unit: t('/ 20'),
-        note: pelicanCountdown,
+        note: (
+          <QualityPelicanCountdown
+            nextRunAt={props.nextRunAt}
+            running={props.running}
+            configEnabled={props.configEnabled}
+          />
+        ),
         visual: <Sparkline values={stats.pelSeries} />,
         border: cellBorder(3),
       })}

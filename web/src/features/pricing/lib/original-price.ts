@@ -53,7 +53,11 @@ import {
 } from './original-price-expr'
 import { withOrdinaryPricing, withPluginPricing } from './plugin-pricing'
 import { calculateTokenPrice } from './price'
-import { inferFallbackTaskConditions, isGenericTierLabel } from './tier-display'
+import {
+  detectMediaKind,
+  inferFallbackTaskConditions,
+  isGenericTierLabel,
+} from './tier-display'
 
 // ----------------------------------------------------------------------------
 // Original (official) price and discount
@@ -106,6 +110,14 @@ export type OriginalPriceContext = {
   display: OriginalPriceDisplay
   /** Real market CNY per USD; <= 0 while the hourly sync has no value. */
   usdCnyRate: number
+  /** Whether the visitor sees recharge prices instead of list prices. */
+  showRechargePrice?: boolean
+  /** Recharge cost per 1 USD credit in the site's recharge currency. */
+  priceRate?: number
+  /** Site display exchange rate used when converting a recharge price. */
+  usdExchangeRate?: number
+  /** Clock shared with the dynamic price summary (time-of-use brackets). */
+  now?: Date
   /** Group ratios of the pricing payload, keyed by group name. */
   groupRatio?: Record<string, number>
   /** Groups that charge one flat price per request instead of a model price. */
@@ -257,6 +269,72 @@ function toDisplayCurrency(
 }
 
 /**
+ * Convert an official amount into the canonical pricing currency (system USD).
+ *
+ * Discounts compare paid and official prices on this single base so changing
+ * the display currency never changes the advertised discount. Official CNY
+ * prices use the market rate, exactly like their USD-display quotes.
+ */
+function toCanonicalUSD(
+  amount: number,
+  currency: OriginalPrice['currency'],
+  usdCnyRate: number
+): number | null {
+  if (!Number.isFinite(amount) || !(usdCnyRate > 0)) return null
+  return currency === 'CNY' ? amount / usdCnyRate : amount
+}
+
+/**
+ * Effective paid price in the canonical currency, including the recharge
+ * conversion the price list applies when the visitor shows recharge prices.
+ */
+function toPaidUSD(paidUSD: number, context: OriginalPriceContext): number {
+  if (!context.showRechargePrice) return paidUSD
+  const priceRate = context.priceRate ?? 1
+  const usdExchangeRate =
+    context.usdExchangeRate ??
+    (context.display.mode === 'CNY' ? context.display.usdFactor : 1)
+  if (!(priceRate > 0) || !(usdExchangeRate > 0)) return paidUSD
+  return (paidUSD * priceRate) / usdExchangeRate
+}
+
+/**
+ * Legacy official fields in the canonical currency. The exported
+ * getOriginalPriceAmounts stays display-currency formatted; this internal
+ * variant feeds the currency-invariant discount comparison.
+ */
+function getOriginalPriceCanonicalAmounts(
+  original: OriginalPrice | undefined,
+  usdCnyRate: number,
+  level: OriginalPriceLevel = 'standard'
+): OriginalPriceAmounts | null {
+  if (!original) return null
+  const offPeak = level === 'off_peak' ? original.off_peak : undefined
+  const convert = (amount?: number): number | null | undefined => {
+    if (amount === undefined) return undefined
+    if (!Number.isFinite(amount)) return null
+    return toCanonicalUSD(amount, original.currency, usdCnyRate)
+  }
+
+  const input = convert(offPeak?.input ?? original.input)
+  const output = convert(offPeak?.output ?? original.output)
+  const cacheRead = convert(offPeak?.cache_read ?? original.cache_read)
+  const cacheWrite = convert(original.cache_write)
+  const request = convert(original.request)
+  const values = [input, output, cacheRead, cacheWrite, request]
+  if (values.every((value) => value === undefined)) return null
+  if (values.some((value) => value === null)) return null
+
+  return {
+    input: input ?? undefined,
+    output: output ?? undefined,
+    cacheRead: cacheRead ?? undefined,
+    cacheWrite: cacheWrite ?? undefined,
+    request: request ?? undefined,
+  }
+}
+
+/**
  * Official price converted into the display currency, or null when nothing is
  * configured or a configured amount cannot be converted.
  *
@@ -357,8 +435,10 @@ function getGroupCandidates(
   )
 
   if (model.quota_type === QUOTA_TYPE_VALUES.REQUEST) {
-    const paid =
-      (model.model_price ?? Number.NaN) * groupRatio * context.display.usdFactor
+    const paid = toPaidUSD(
+      (model.model_price ?? Number.NaN) * groupRatio,
+      context
+    )
     const ratio = candidateRatio(paid, official.request)
     if (ratio === null) return []
     return [{ ratio, group, priceType: 'request' }]
@@ -368,9 +448,10 @@ function getGroupCandidates(
   for (const entry of TOKEN_PRICE_TYPES) {
     // calculateTokenPrice already returns NaN for a price type this model does
     // not price, so no separate ratio check is needed.
-    const paid =
-      calculateTokenPrice(model, entry.priceType, groupRatio) *
-      context.display.usdFactor
+    const paid = toPaidUSD(
+      calculateTokenPrice(model, entry.priceType, groupRatio),
+      context
+    )
     const ratio = candidateRatio(paid, official[entry.originalKey])
     if (ratio === null) continue
     candidates.push({ ratio, group, priceType: entry.priceType })
@@ -387,7 +468,7 @@ function getForcedPriceCandidates(
   const forcedPrice = getGroupForcedPrice(context.groupForcedPrice, group)
   if (forcedPrice === undefined) return null
   const ratio = candidateRatio(
-    forcedPrice * context.display.usdFactor,
+    toPaidUSD(forcedPrice, context),
     official.request
   )
   return ratio === null ? [] : [{ ratio, group, priceType: 'request' }]
@@ -414,7 +495,7 @@ const EXPRESSION_TOKEN_FIELDS: Record<string, TokenDiscountPriceType> = {
  * client. A time-of-use model whose labels match nothing keeps quoting the
  * standard official price.
  */
-const OFF_PEAK_TIER_LABEL = /空闲|平峰|低峰|低谷|off[\s_-]?peak|idle/i
+const OFF_PEAK_TIER_LABEL = /空闲|平峰|低峰|低谷|谷期|off[\s_-]?peak|idle/i
 
 function isOffPeakTier(tier: DynamicPricingTier | null): boolean {
   if (!tier) return false
@@ -463,7 +544,7 @@ function getExpressionCandidates(
     } else {
       continue
     }
-    const paid = entry.value * groupRatio * context.display.usdFactor
+    const paid = toPaidUSD(entry.value * groupRatio, context)
     const ratio = candidateRatio(paid, officialAmount)
     if (ratio === null) continue
     candidates.push({ ratio, group, priceType })
@@ -626,16 +707,13 @@ function getOfficialExprGroupCandidates(
     officialTierKey: string
   ) => {
     if (officialAmount === undefined) return
-    const officialDisplay = convertOriginalPriceAmount(
+    const officialUSD = toCanonicalUSD(
       officialAmount,
-      original,
-      context
+      original.currency,
+      context.usdCnyRate
     )
-    if (officialDisplay === null) return
-    const ratio = candidateRatio(
-      paidUSD * context.display.usdFactor,
-      officialDisplay
-    )
+    if (officialUSD === null) return
+    const ratio = candidateRatio(toPaidUSD(paidUSD, context), officialUSD)
     if (ratio === null) return
     candidates.push({
       ratio,
@@ -777,7 +855,8 @@ function getOfficialExprGroupCandidates(
  */
 function getActiveOfficialExpressionTiers(
   model: PricingModel,
-  officialTiers: OfficialPriceTier[]
+  officialTiers: OfficialPriceTier[],
+  now?: Date
 ): OfficialPriceTier[] {
   if (officialTiers.length <= 1) return officialTiers
   // Task-usage models quote several resolutions/durations at once; their
@@ -790,7 +869,10 @@ function getActiveOfficialExpressionTiers(
     return officialTiers
   }
   if (isDynamicPricingModel(model)) {
-    const paidTier = getDynamicPricingSummary(model, { tokenUnit: 'M' })?.tier
+    const paidTier = getDynamicPricingSummary(model, {
+      tokenUnit: 'M',
+      now,
+    })?.tier
     if (paidTier) {
       const signature = tierConditionSignature(paidTier)
       const matched = officialTiers.filter(
@@ -813,9 +895,10 @@ function getActiveOfficialExpressionTiers(
 /** Official tier matching the paid summary (default branch / current period). */
 export function getActiveOfficialPriceTier(
   model: PricingModel,
-  officialTiers: OfficialPriceTier[]
+  officialTiers: OfficialPriceTier[],
+  now?: Date
 ): OfficialPriceTier | null {
-  return getActiveOfficialExpressionTiers(model, officialTiers)[0] ?? null
+  return getActiveOfficialExpressionTiers(model, officialTiers, now)[0] ?? null
 }
 
 function collectOfficialExpressionCandidates(
@@ -831,13 +914,22 @@ function collectOfficialExpressionCandidates(
     getModelBillingUsageSchema(model)
   )
   if (officialTiers.length === 0) return []
-  const activeTierKeys = allTiers
-    ? null
-    : new Set(
-        getActiveOfficialExpressionTiers(model, officialTiers).map(
-          (tier) => tier.key
+  // Media request-probe models quote every quality/resolution tier in their
+  // price table, so the aggregate badge compares all of them. The compact
+  // official-price summary still quotes the default paid branch.
+  const aggregateRequestTiers =
+    detectMediaKind(model) !== null &&
+    officialTiers.some((tier) => tier.kind === 'request')
+  const activeTierKeys =
+    allTiers || aggregateRequestTiers
+      ? null
+      : new Set(
+          getActiveOfficialExpressionTiers(
+            model,
+            officialTiers,
+            context.now
+          ).map((tier) => tier.key)
         )
-      )
   const { sources, includeLegacy } = collectPaidTierSources(model)
   const candidates: DiscountCandidate[] = []
   for (const group of getDiscountGroups(model, context)) {
@@ -929,20 +1021,27 @@ export function computeModelDiscount(
   // cannot describe their discount.
   if (hasTaskUsageSchema(model)) return null
 
-  const standard = getOriginalPriceAmounts(model.original_price, context)
+  const standard = getOriginalPriceCanonicalAmounts(
+    model.original_price,
+    context.usdCnyRate
+  )
   if (!standard) return null
 
   // Expression-priced models quote the evaluated tier instead of model_ratio.
   // A time-of-use expression can land on the off-peak bracket, and then the
   // official baseline has to be that bracket too, or the discount is understated.
   const summary = isDynamicPricingModel(model)
-    ? getDynamicPricingSummary(model, { tokenUnit: 'M' })
+    ? getDynamicPricingSummary(model, { tokenUnit: 'M', now: context.now })
     : null
   const offPeak =
     summary !== null &&
     model.original_price?.off_peak !== undefined &&
     isOffPeakTier(summary.tier)
-      ? getOriginalPriceAmounts(model.original_price, context, 'off_peak')
+      ? getOriginalPriceCanonicalAmounts(
+          model.original_price,
+          context.usdCnyRate,
+          'off_peak'
+        )
       : null
   const official = offPeak ?? standard
 

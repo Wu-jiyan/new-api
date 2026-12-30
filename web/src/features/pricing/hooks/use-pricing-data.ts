@@ -31,11 +31,15 @@ import {
 export function usePricingData(enabled = true) {
   const { status } = useStatus()
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, isError, isFetching, error, refetch } = useQuery({
     queryKey: ['pricing'],
     queryFn: async () => requireServerSuccess(await getPricing()),
     staleTime: 5 * 60 * 1000,
     enabled,
+    // A pricing outage is shown immediately with an inline retry instead of
+    // waiting through the global exponential retry budget.
+    retry: 0,
+    meta: { errorToast: false },
   })
 
   // Ensure rates never reach zero to prevent division errors
@@ -96,6 +100,9 @@ export function usePricingData(enabled = true) {
     originalPriceSettings: data?.original_price_settings,
     modelOrder: data?.model_order,
     isLoading,
+    isError,
+    isFetching,
+    hasData: data !== undefined,
     error,
     refetch,
     priceRate,

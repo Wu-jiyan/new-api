@@ -17,23 +17,40 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
 import { Skeleton } from '@/components/ui/skeleton'
 
-import {
-  MarketShareSection,
-  ModelsSection,
-  PulseSection,
-  RankingsHero,
-} from './components'
+import { PulseSection } from './components/pulse-section'
+import { RankingsHero } from './components/rankings-hero'
 import { useRankings } from './hooks/use-rankings'
 import type { RankingPeriod } from './types'
 
 const VALID_PERIODS = new Set<RankingPeriod>(['today', 'week', 'month', 'year'])
+
+// Both chart sections share VChart, so their modules are fetched only once the
+// section area approaches the viewport. The page shell and request can render
+// first without waiting for the chart runtime.
+const ModelsSection = lazy(() =>
+  import('./components/models-section').then((module) => ({
+    default: module.ModelsSection,
+  }))
+)
+const MarketShareSection = lazy(() =>
+  import('./components/market-share-section').then((module) => ({
+    default: module.MarketShareSection,
+  }))
+)
 
 export function Rankings() {
   const { t } = useTranslation()
@@ -48,6 +65,30 @@ export function Rankings() {
 
   const rankingsQuery = useRankings(period)
   const snapshot = rankingsQuery.data?.data
+  const hasSnapshot = Boolean(snapshot)
+  const sectionsRef = useRef<HTMLDivElement | null>(null)
+  const [sectionsReady, setSectionsReady] = useState(false)
+
+  useEffect(() => {
+    if (!hasSnapshot || sectionsReady) return
+    const node = sectionsRef.current
+    if (!node) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setSectionsReady(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setSectionsReady(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '320px 0px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasSnapshot, sectionsReady])
 
   const handlePeriodChange = (next: RankingPeriod) => {
     navigate({
@@ -71,24 +112,40 @@ export function Rankings() {
     )
   } else {
     content = (
-      <>
-        <ModelsSection
-          history={snapshot.models_history}
-          rows={snapshot.models}
-          period={period}
-        />
+      <div ref={sectionsRef} className='space-y-8'>
+        <Suspense
+          fallback={<Skeleton className='h-[420px] w-full rounded-xl' />}
+        >
+          {sectionsReady ? (
+            <ModelsSection
+              history={snapshot.models_history}
+              rows={snapshot.models}
+              period={period}
+            />
+          ) : (
+            <Skeleton className='h-[420px] w-full rounded-xl' />
+          )}
+        </Suspense>
 
-        <MarketShareSection
-          history={snapshot.vendor_share_history}
-          rows={snapshot.vendors}
-          period={period}
-        />
+        <Suspense
+          fallback={<Skeleton className='h-[360px] w-full rounded-xl' />}
+        >
+          {sectionsReady ? (
+            <MarketShareSection
+              history={snapshot.vendor_share_history}
+              rows={snapshot.vendors}
+              period={period}
+            />
+          ) : (
+            <Skeleton className='h-[360px] w-full rounded-xl' />
+          )}
+        </Suspense>
 
         <PulseSection
           movers={snapshot.top_movers}
           droppers={snapshot.top_droppers}
         />
-      </>
+      </div>
     )
   }
 

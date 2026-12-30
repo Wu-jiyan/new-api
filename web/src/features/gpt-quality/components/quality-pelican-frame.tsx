@@ -26,6 +26,8 @@ import type { PelicanResult } from '../types'
 type PelicanFrameProps = {
   result: PelicanResult
   showTime?: boolean
+  loading?: 'eager' | 'lazy'
+  fetchPriority?: 'high' | 'low' | 'auto'
   className?: string
   onClick: () => void
 }
@@ -51,7 +53,9 @@ export function PelicanFrame(props: PelicanFrameProps) {
         <img
           src={props.result.thumb_url}
           alt={t('Pelican riding a bicycle')}
-          loading='lazy'
+          loading={props.loading ?? 'lazy'}
+          decoding='async'
+          fetchPriority={props.fetchPriority}
           className='size-full object-cover'
         />
       ) : (

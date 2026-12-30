@@ -28,6 +28,10 @@ type EntityLinkBaseProps = {
 type ModelLinkProps = EntityLinkBaseProps & {
   /** model_name as it appears in the pricing API. Used as the route param. */
   modelName: string
+  /** Tooltip text; defaults to the full model name. */
+  title?: string
+  /** Accessible name used when the visible label is clamped or shortened. */
+  ariaLabel?: string
 }
 
 /**
@@ -44,6 +48,8 @@ export function ModelLink(props: ModelLinkProps) {
     <Link
       to='/pricing/$modelId'
       params={{ modelId: props.modelName }}
+      title={props.title ?? props.modelName}
+      aria-label={props.ariaLabel}
       className={cn(
         'decoration-foreground/30 hover:decoration-foreground underline decoration-1 underline-offset-4 transition-colors',
         props.className

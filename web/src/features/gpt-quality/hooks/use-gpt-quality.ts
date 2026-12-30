@@ -21,14 +21,22 @@ import { useQuery } from '@tanstack/react-query'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getGptQuality } from '../api'
-
-const POLL_INTERVAL_MS = 12_000
+import { qualityPollIntervalMs } from '../lib/polling'
 
 export function useGptQuality() {
   return useQuery({
     queryKey: ['gpt-quality'],
     queryFn: async () => requireServerSuccess(await getGptQuality()),
-    refetchInterval: POLL_INTERVAL_MS,
-    staleTime: 8_000,
+    // A failed poll keeps the previous snapshot on screen; one request per
+    // cycle is enough, and the persistent banner explains the outage.
+    retry: false,
+    meta: { errorToast: false },
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    refetchIntervalInBackground: false,
+    refetchInterval: (query) =>
+      qualityPollIntervalMs(query.state.data?.data ?? null, Date.now(), {
+        failed: query.state.status === 'error',
+      }),
   })
 }

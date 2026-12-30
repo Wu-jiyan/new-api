@@ -28,6 +28,7 @@ import { PelicanFrame } from './quality-pelican-frame'
 type QualityPelicanPanelProps = {
   group: DisplayGroup
   pelicanInterval: number
+  priority?: boolean
   onOpenGallery: () => void
   onOpenFrame: (index: number) => void
 }
@@ -73,6 +74,8 @@ export function QualityPelicanPanel(props: QualityPelicanPanelProps) {
       <PelicanFrame
         result={hero}
         showTime
+        loading={props.priority ? 'eager' : 'lazy'}
+        fetchPriority={props.priority ? 'high' : 'low'}
         className='aspect-[236/148] w-full'
         onClick={() => props.onOpenFrame(0)}
       />
@@ -101,6 +104,8 @@ export function QualityPelicanPanel(props: QualityPelicanPanelProps) {
             <PelicanFrame
               key={mini.id}
               result={mini}
+              loading='lazy'
+              fetchPriority='low'
               className='aspect-[236/148] w-full'
               onClick={() => props.onOpenFrame(index + 1)}
             />

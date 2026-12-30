@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, HeartPulse, Timer } from 'lucide-react'
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -26,6 +26,7 @@ import {
   staticDataTableClassNames as tableStyles,
 } from '@/components/data-table'
 import { GroupBadge, GroupMultiplierBadge } from '@/components/group-badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { getPerfMetrics } from '@/features/performance-metrics/api'
 import {
   formatLatency,
@@ -43,8 +44,26 @@ import { cn } from '@/lib/utils'
 
 import type { UptimeDayPoint } from '../lib/mock-stats'
 import type { PricingModel } from '../types'
-import { LatencyTrendChart, UptimeTrendChart } from './model-details-charts'
 import { UptimeSparkline } from './model-details-uptime-sparkline'
+
+const LazyLatencyTrendChart = lazy(() =>
+  import('./model-details-charts').then((module) => ({
+    default: module.LatencyTrendChart,
+  }))
+)
+const LazyUptimeTrendChart = lazy(() =>
+  import('./model-details-charts').then((module) => ({
+    default: module.UptimeTrendChart,
+  }))
+)
+
+function ChartFallback(props: { className?: string }) {
+  return (
+    <div className={cn('rounded-lg border', props.className)} aria-busy='true'>
+      <Skeleton className='h-full w-full' />
+    </div>
+  )
+}
 
 function StatCard(props: {
   icon: React.ComponentType<{ className?: string }>
@@ -327,7 +346,9 @@ export function ModelDetailsPerformance(props: {
           title={t('Latency trend (last 24h)')}
           description={t('Average TTFT')}
         />
-        <LatencyTrendChart series={latencySeries} />
+        <Suspense fallback={<ChartFallback className='h-64 sm:h-72' />}>
+          <LazyLatencyTrendChart series={latencySeries} />
+        </Suspense>
       </section>
 
       <section>
@@ -348,7 +369,9 @@ export function ModelDetailsPerformance(props: {
             ) : null
           }
         />
-        <UptimeTrendChart series={uptimeSeries} />
+        <Suspense fallback={<ChartFallback className='h-56 sm:h-64' />}>
+          <LazyUptimeTrendChart series={uptimeSeries} />
+        </Suspense>
       </section>
     </div>
   )

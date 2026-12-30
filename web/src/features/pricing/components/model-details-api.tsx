@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   ChevronRight,
-  Gauge,
   Info,
   KeyRound,
   ScrollText,
@@ -37,18 +36,13 @@ import {
   StaticDataTable,
   staticDataTableClassNames as tableStyles,
 } from '@/components/data-table'
-import { GroupBadge } from '@/components/group-badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useStatus } from '@/hooks/use-status'
 
 import { getEndpointTypeLabels } from '../constants'
-import {
-  buildRateLimits,
-  formatRateLimit,
-  type SupportedParameter,
-} from '../lib/mock-stats'
+import type { SupportedParameter } from '../lib/mock-stats'
 import {
   buildApiEndpoints,
   buildApiParameters,
@@ -56,6 +50,9 @@ import {
   buildVideoSample,
   defaultApiEndpointType,
   detectModelApiModality,
+  isDeepSeekDedicatedModel,
+  type ApiEndpoint,
+  type ApiModality,
 } from '../lib/model-api-samples'
 import type { PricingModel } from '../types'
 
@@ -361,17 +358,137 @@ function buildEmbeddingSample(lang: Lang, ctx: SampleContext): string {
   ].join('\n')
 }
 
+function buildToolSample(
+  lang: Lang,
+  ctx: SampleContext,
+  body: Record<string, unknown>,
+  pythonOutput: string[],
+  scriptOutput: string[]
+): string {
+  const url = `${ctx.baseUrl}${ctx.endpointPath}`
+  const bodyJson = JSON.stringify(body)
+
+  if (lang === 'curl') {
+    return [
+      `curl ${url} \\`,
+      `  -H "Authorization: Bearer $${ctx.apiKeyEnv}" \\`,
+      `  -H "Content-Type: application/json" \\`,
+      `  -d '${bodyJson}'`,
+    ].join('\n')
+  }
+  if (lang === 'python') {
+    return [
+      'import os',
+      'import requests',
+      '',
+      'resp = requests.post(',
+      `    "${url}",`,
+      '    headers={',
+      `        "Authorization": f"Bearer {os.environ['${ctx.apiKeyEnv}']}",`,
+      '        "Content-Type": "application/json",',
+      '    },',
+      `    json=${bodyJson},`,
+      '    timeout=60,',
+      ')',
+      'resp.raise_for_status()',
+      'data = resp.json()',
+      ...pythonOutput,
+    ].join('\n')
+  }
+
+  return [
+    `const response = await fetch('${url}', {`,
+    "  method: 'POST',",
+    '  headers: {',
+    `    Authorization: \`Bearer \${process.env.${ctx.apiKeyEnv}}\`,`,
+    "    'Content-Type': 'application/json',",
+    '  },',
+    `  body: JSON.stringify(${bodyJson}),`,
+    '})',
+    'if (!response.ok) throw new Error(await response.text())',
+    'const data = await response.json()',
+    ...scriptOutput,
+  ].join('\n')
+}
+
+function buildSearchToolSample(lang: Lang, ctx: SampleContext): string {
+  return buildToolSample(
+    lang,
+    ctx,
+    {
+      query: 'DeepSeek V4 release notes site:deepseek.com',
+      count: 5,
+    },
+    [
+      'for item in data.get("results", []):',
+      '    print(item.get("title"), item.get("url"))',
+    ],
+    [
+      'for (const item of data.results ?? []) {',
+      '  console.log(item.title, item.url)',
+      '}',
+    ]
+  )
+}
+
+function buildFetchToolSample(lang: Lang, ctx: SampleContext): string {
+  return buildToolSample(
+    lang,
+    ctx,
+    { url: 'https://example.com/' },
+    ['print(data.get("title", ""))', 'print(data.get("content", "")[:500])'],
+    [
+      'console.log(data.title ?? "")',
+      'console.log(String(data.content ?? "").slice(0, 500))',
+    ]
+  )
+}
+
+function buildRerankSample(lang: Lang, ctx: SampleContext): string {
+  return buildToolSample(
+    lang,
+    ctx,
+    {
+      model: ctx.modelName,
+      query: 'How does the gateway meet the protocol?',
+      documents: [
+        'The gateway supports OpenAI, Anthropic, Gemini, and embedding APIs.',
+        'The weather is sunny today with a high of 26 degrees.',
+        'Rerank scores candidate documents against the query.',
+      ],
+      top_n: 2,
+    },
+    [
+      'for item in data.get("results", []):',
+      '    print(item.get("index"), item.get("relevance_score"))',
+    ],
+    [
+      'for (const item of data.results ?? []) {',
+      '  console.log(item.index, item.relevance_score)',
+      '}',
+    ]
+  )
+}
+
 function buildSample(
   lang: Lang,
   endpointType: string,
   ctx: SampleContext
-): string {
+): string | null {
+  if (endpointType === 'deepseek-tools-search') {
+    return buildSearchToolSample(lang, ctx)
+  }
+  if (endpointType === 'deepseek-tools-fetch') {
+    return buildFetchToolSample(lang, ctx)
+  }
   if (endpointType === 'anthropic') return buildAnthropicSample(lang, ctx)
   if (endpointType === 'gemini') return buildGeminiSample(lang, ctx)
-  if (endpointType === 'embeddings' || endpointType === 'jina-rerank') {
-    return buildEmbeddingSample(lang, ctx)
+  if (endpointType === 'embeddings') return buildEmbeddingSample(lang, ctx)
+  if (endpointType === 'jina-rerank') return buildRerankSample(lang, ctx)
+  if (endpointType === 'openai' || endpointType === 'openai-response') {
+    return buildChatSample(lang, ctx)
   }
-  return buildChatSample(lang, ctx)
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -380,7 +497,10 @@ function buildSample(
 
 function CodeSamplesSection(props: {
   model: PricingModel
-  endpointMap: Record<string, { path?: string; method?: string }>
+  endpoints: ApiEndpoint[]
+  modality: ApiModality
+  activeEndpoint?: ApiEndpoint
+  onSelectedEndpointTypeChange: (value: string) => void
 }) {
   const { t } = useTranslation()
   const { status } = useStatus()
@@ -398,34 +518,34 @@ function CodeSamplesSection(props: {
     return 'https://api.example.com'
   }, [status])
 
-  const modality = useMemo(
-    () => detectModelApiModality(props.model),
-    [props.model]
-  )
-  const endpoints = useMemo(
-    () => buildApiEndpoints(props.model, props.endpointMap),
-    [props.model, props.endpointMap]
-  )
-  const defaultEndpointType = useMemo(
-    () => defaultApiEndpointType(endpoints, modality),
-    [endpoints, modality]
-  )
-  const endpointLabels = useMemo(
-    () => getEndpointTypeLabels(t) as Record<string, string>,
+  const endpointLabels = useMemo<Record<string, string>>(
+    () => ({
+      ...(getEndpointTypeLabels(t) as Record<string, string>),
+      'deepseek-tools-search': t('Search'),
+      'deepseek-tools-fetch': t('Fetch'),
+    }),
     [t]
   )
-  const [selectedEndpointType, setSelectedEndpointType] = useState<string>('')
   const [lang, setLang] = useState<Lang>('curl')
 
-  const activeEndpoint = useMemo(() => {
+  if (isDeepSeekDedicatedModel(props.model)) {
     return (
-      endpoints.find((e) => e.type === selectedEndpointType) ??
-      endpoints.find((e) => e.type === defaultEndpointType) ??
-      endpoints[0]
+      <section>
+        <SectionTitle icon={ScrollText}>{t('Code samples')}</SectionTitle>
+        <Alert className='bg-muted/20'>
+          <Info className='size-4' />
+          <AlertDescription className='text-xs leading-relaxed'>
+            {t(
+              'This model uses a dedicated DeepSeek API that is not exposed through the standard chat endpoint. Please refer to the official documentation for the request format.'
+            )}
+          </AlertDescription>
+        </Alert>
+      </section>
     )
-  }, [defaultEndpointType, endpoints, selectedEndpointType])
+  }
 
-  if (endpoints.length === 0 || !activeEndpoint) {
+  const activeEndpoint = props.activeEndpoint
+  if (props.endpoints.length === 0 || !activeEndpoint) {
     return null
   }
 
@@ -436,10 +556,10 @@ function CodeSamplesSection(props: {
     endpointType: activeEndpoint.type,
     endpointPath: activeEndpoint.path,
   }
-  let code: string
-  if (modality === 'video') {
+  let code: string | null
+  if (props.modality === 'video') {
     code = buildVideoSample(lang, sampleContext, props.model)
-  } else if (modality === 'image') {
+  } else if (props.modality === 'image') {
     code = buildImageSample(lang, sampleContext, props.model)
   } else {
     code = buildSample(lang, activeEndpoint.type, sampleContext)
@@ -450,13 +570,13 @@ function CodeSamplesSection(props: {
       <SectionTitle icon={ScrollText}>{t('Code samples')}</SectionTitle>
 
       <div className='flex flex-wrap items-center gap-2'>
-        {endpoints.length > 1 && (
+        {props.endpoints.length > 1 && (
           <Tabs
             value={activeEndpoint.type}
-            onValueChange={setSelectedEndpointType}
+            onValueChange={props.onSelectedEndpointTypeChange}
           >
             <TabsList className='bg-muted/40 h-8 p-0.5'>
-              {endpoints.map((ep) => (
+              {props.endpoints.map((ep) => (
                 <TabsTrigger
                   key={ep.type}
                   value={ep.type}
@@ -484,20 +604,32 @@ function CodeSamplesSection(props: {
         </Tabs>
       </div>
 
-      <div className='mt-3'>
-        <CodeBlock code={code} language={LANG_HIGHLIGHT[lang]}>
-          <CodeBlockCopyButton />
-        </CodeBlock>
-      </div>
-
-      <p className='text-muted-foreground mt-2 text-xs'>
-        {t('Replace')}{' '}
-        <code className='bg-muted rounded px-1 py-0.5 font-mono text-[11px]'>
-          {'<YOUR_API_KEY>'}
-        </code>{' '}
-        {t('with the API key from your token settings.')}
-      </p>
-      {modality === 'video' && (
+      {code ? (
+        <>
+          <div className='mt-3'>
+            <CodeBlock code={code} language={LANG_HIGHLIGHT[lang]}>
+              <CodeBlockCopyButton />
+            </CodeBlock>
+          </div>
+          <p className='text-muted-foreground mt-2 text-xs'>
+            {t('Replace')}{' '}
+            <code className='bg-muted rounded px-1 py-0.5 font-mono text-[11px]'>
+              {'<YOUR_API_KEY>'}
+            </code>{' '}
+            {t('with the API key from your token settings.')}
+          </p>
+        </>
+      ) : (
+        <Alert className='bg-muted/20 mt-3'>
+          <Info className='size-4' />
+          <AlertDescription className='text-xs leading-relaxed'>
+            {t(
+              'No code sample is available for this endpoint. Please refer to the official documentation.'
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {props.modality === 'video' && (
         <Alert className='bg-muted/20 mt-2'>
           <Info className='size-4' />
           <AlertDescription className='text-xs leading-relaxed'>
@@ -515,9 +647,15 @@ function CodeSamplesSection(props: {
 // Supported parameters table
 // ---------------------------------------------------------------------------
 
-function SupportedParametersSection(props: { model: PricingModel }) {
+function SupportedParametersSection(props: {
+  model: PricingModel
+  endpointType?: string
+}) {
   const { t } = useTranslation()
-  const params = useMemo(() => buildApiParameters(props.model), [props.model])
+  const params = useMemo(
+    () => buildApiParameters(props.model, props.endpointType),
+    [props.model, props.endpointType]
+  )
 
   if (params.length === 0) return null
 
@@ -622,72 +760,6 @@ function ParamRangeCell(props: { param: SupportedParameter }) {
 }
 
 // ---------------------------------------------------------------------------
-// Rate-limits table
-// ---------------------------------------------------------------------------
-
-function RateLimitsSection(props: { model: PricingModel }) {
-  const { t } = useTranslation()
-  const limits = useMemo(() => buildRateLimits(props.model), [props.model])
-
-  if (limits.length === 0) return null
-
-  return (
-    <section>
-      <SectionTitle icon={Gauge}>{t('Rate limits')}</SectionTitle>
-      <StaticDataTable
-        className={tableStyles.sectionContainer}
-        headerRowClassName={tableStyles.mutedHeaderRow}
-        data={limits}
-        getRowKey={(limit) => limit.group}
-        getRowClassName={() => 'hover:bg-muted/20'}
-        columns={[
-          {
-            id: 'group',
-            header: t('Group'),
-            className: 'h-9',
-            cellClassName: 'py-2',
-            cell: (limit) => (
-              <GroupBadge
-                group={limit.group}
-                type='text'
-                size='sm'
-                copyable={false}
-              />
-            ),
-          },
-          {
-            id: 'rpm',
-            header: 'RPM',
-            className: 'h-9 text-right',
-            cellClassName: tableStyles.topNumericCell,
-            cell: (limit) => formatRateLimit(limit.rpm),
-          },
-          {
-            id: 'tpm',
-            header: 'TPM',
-            className: 'h-9 text-right',
-            cellClassName: tableStyles.topNumericCell,
-            cell: (limit) => formatRateLimit(limit.tpm),
-          },
-          {
-            id: 'rpd',
-            header: 'RPD',
-            className: 'h-9 text-right',
-            cellClassName: tableStyles.topNumericCell,
-            cell: (limit) => formatRateLimit(limit.rpd),
-          },
-        ]}
-      />
-      <p className='text-muted-foreground mt-2 text-[11px] leading-relaxed'>
-        {t(
-          'RPM = requests per minute, TPM = tokens per minute, RPD = requests per day. Limits apply per token group.'
-        )}
-      </p>
-    </section>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Authentication preview
 // ---------------------------------------------------------------------------
 
@@ -729,12 +801,41 @@ export function ModelDetailsApi(props: {
   model: PricingModel
   endpointMap: Record<string, { path?: string; method?: string }>
 }) {
+  const [selectedEndpointType, setSelectedEndpointType] = useState('')
+  const modality = useMemo(
+    () => detectModelApiModality(props.model),
+    [props.model]
+  )
+  const endpoints = useMemo(
+    () => buildApiEndpoints(props.model, props.endpointMap),
+    [props.model, props.endpointMap]
+  )
+  const defaultEndpointType = useMemo(
+    () => defaultApiEndpointType(endpoints, modality),
+    [endpoints, modality]
+  )
+  const activeEndpoint = useMemo(
+    () =>
+      endpoints.find((endpoint) => endpoint.type === selectedEndpointType) ??
+      endpoints.find((endpoint) => endpoint.type === defaultEndpointType) ??
+      endpoints[0],
+    [defaultEndpointType, endpoints, selectedEndpointType]
+  )
+
   return (
     <div className='space-y-6'>
-      <CodeSamplesSection model={props.model} endpointMap={props.endpointMap} />
+      <CodeSamplesSection
+        model={props.model}
+        endpoints={endpoints}
+        modality={modality}
+        activeEndpoint={activeEndpoint}
+        onSelectedEndpointTypeChange={setSelectedEndpointType}
+      />
       <AuthSection />
-      <SupportedParametersSection model={props.model} />
-      <RateLimitsSection model={props.model} />
+      <SupportedParametersSection
+        model={props.model}
+        endpointType={activeEndpoint?.type}
+      />
     </div>
   )
 }

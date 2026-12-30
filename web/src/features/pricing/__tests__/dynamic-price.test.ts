@@ -1027,7 +1027,7 @@ describe('shared plugin price summaries', () => {
     expect(summary?.primaryEntries[0].formattedRange).toContain('$0.2')
   })
 
-  test('does not quote a fallback request constant for mixed per-second task pricing', () => {
+  test('aggregates mixed per-second and constant task tiers by resolution', () => {
     const model = pricingModel({
       billing_mode: 'tiered_expr',
       billing_expr:
@@ -1039,6 +1039,22 @@ describe('shared plugin price summaries', () => {
     })
     const summary = getDynamicPricingSummary(model, summaryOptions)
     expect(summary?.isSpecialExpression).toBe(false)
-    expect(summary?.primaryEntries).toEqual([])
+    expect(summary?.primaryEntries).toMatchObject([
+      {
+        label: '480p',
+        unit: 'request',
+        minValue: 2.5,
+        maxValue: 20,
+        formattedRange: '$2.5 – $20',
+      },
+      {
+        label: '1080p',
+        unit: 'second',
+        minValue: 2.2,
+        maxValue: 2.2,
+      },
+    ])
+    expect(summary?.primaryEntries[1].formattedRange).toBeUndefined()
+    expect(summary?.secondaryEntries).toEqual([])
   })
 })

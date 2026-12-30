@@ -27,7 +27,7 @@ import {
   Gauge,
   ShieldCheck,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { memo, useCallback, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
@@ -36,14 +36,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
-import {
-  formatInterval,
-  formatLatency,
-  formatPercent,
-  formatRemaining,
-  formatClock,
-  nextRoundSeconds,
-} from '../lib/format'
+import { formatInterval, formatLatency, formatPercent } from '../lib/format'
 import {
   jevLabelKey,
   jevTone,
@@ -54,6 +47,7 @@ import {
 } from '../lib/quality'
 import type { CheckTone, ReportTab } from '../types'
 import { QualityHistoryTrack } from './quality-history-track'
+import { QualityGroupScheduleNote } from './quality-next-run'
 import { QualityPelicanPanel } from './quality-pelican-panel'
 
 type QualityGroupCardProps = {
@@ -61,7 +55,10 @@ type QualityGroupCardProps = {
   intervals: Intervals
   threshold: number
   pelicanInterval: number
-  now: number
+  nextRunAt: string | null
+  running: boolean
+  configEnabled: boolean
+  priority?: boolean
   onOpenReport: (
     group: DisplayGroup,
     roundIndex: number | null,
@@ -100,16 +97,16 @@ function MetricButton(props: MetricProps) {
       onClick={props.onClick}
       className='group focus-visible:ring-ring/50 hover:bg-muted/50 min-w-0 rounded-lg border p-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none'
     >
-      <span className='text-muted-foreground flex items-center gap-1.5 text-[11px]'>
+      <span className='text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 text-[11px]'>
         {props.icon}
-        <span className='truncate'>{props.label}</span>
+        <span className='min-w-0 break-words'>{props.label}</span>
         <ArrowUpRight
           aria-hidden
           className='ml-auto size-3 opacity-0 transition-opacity group-hover:opacity-60'
         />
       </span>
       <span className='mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1'>
-        <b className='truncate text-lg leading-none font-semibold tabular-nums'>
+        <b className='min-w-0 text-lg leading-none font-semibold break-words tabular-nums'>
           {props.value}
         </b>
         <span
@@ -126,18 +123,18 @@ function MetricButton(props: MetricProps) {
           {props.resultLabel}
         </span>
       </span>
-      <span className='text-muted-foreground mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px]'>
-        <span className='truncate'>{props.infoLeft}</span>
+      <span className='text-muted-foreground mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px]'>
+        <span className='min-w-0 break-words'>{props.infoLeft}</span>
         <span aria-hidden className='opacity-40'>
           |
         </span>
-        <span className='truncate'>{props.infoRight}</span>
+        <span className='min-w-0 break-words'>{props.infoRight}</span>
       </span>
     </button>
   )
 }
 
-export function QualityGroupCard(props: QualityGroupCardProps) {
+function QualityGroupCardImpl(props: QualityGroupCardProps) {
   const { t } = useTranslation()
   const group = props.group
   const sync = group.sync
@@ -150,18 +147,12 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
   const hasPelicans = group.pelicans.length > 0
   const brandIcon = PLATFORM_ICONS[group.platform.toLowerCase()] ?? 'OpenAI'
 
-  const remaining = nextRoundSeconds(
-    sync?.last_checked_at,
-    props.intervals.unified,
-    props.now
+  const onOpenReport = props.onOpenReport
+  const currentGroup = props.group
+  const openRound = useCallback(
+    (index: number) => onOpenReport(currentGroup, index, 'jev'),
+    [onOpenReport, currentGroup]
   )
-  let nextText = ''
-  if (remaining != null) {
-    nextText =
-      remaining > 0
-        ? t('Next round {{time}}', { time: formatRemaining(remaining) })
-        : t('Update due')
-  }
 
   let candyResultKey = 'Pending'
   if (candy?.passed === true) candyResultKey = 'Correct answer'
@@ -179,7 +170,7 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
             <span className='text-foreground shrink-0'>
               {getLobeIcon(brandIcon, 18)}
             </span>
-            <h2 className='min-w-0 truncate text-sm font-semibold'>
+            <h2 className='min-w-0 text-sm font-semibold break-words'>
               {group.name}
             </h2>
             {group.subtitle !== '' && (
@@ -222,19 +213,14 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
           </div>
         </div>
 
-        <div className='flex shrink-0 flex-wrap items-center gap-2'>
-          {sync?.last_checked_at && (
-            <span className='text-muted-foreground text-[11px] tabular-nums'>
-              {nextText
-                ? t('Synced {{time}} · {{next}}', {
-                    time: formatClock(sync.last_checked_at),
-                    next: nextText,
-                  })
-                : t('Synced {{time}}', {
-                    time: formatClock(sync.last_checked_at),
-                  })}
-            </span>
-          )}
+        <div className='flex min-w-0 flex-wrap items-center gap-2'>
+          <QualityGroupScheduleNote
+            lastCheckedAt={sync?.last_checked_at}
+            nextRunAt={props.nextRunAt}
+            running={props.running}
+            configEnabled={props.configEnabled}
+            autoScheduleActive={sync?.auto_schedule_active}
+          />
           {sync?.latest_round_token && (
             <Button
               type='button'
@@ -253,7 +239,7 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
       <CardContent className='grid gap-4 py-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start'>
         {sync ? (
           <div className='min-w-0 space-y-4'>
-            <div className='grid grid-cols-3 gap-2'>
+            <div className='grid grid-cols-1 gap-2 sm:grid-cols-3'>
               <MetricButton
                 icon={<Gauge aria-hidden className='size-3.5' />}
                 label={t('jev check')}
@@ -309,7 +295,7 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
             <QualityHistoryTrack
               rounds={rounds}
               intervalMinutes={props.intervals.unified}
-              onOpenRound={(index) => props.onOpenReport(group, index, 'jev')}
+              onOpenRound={openRound}
             />
           </div>
         ) : (
@@ -330,6 +316,7 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
             <QualityPelicanPanel
               group={group}
               pelicanInterval={props.pelicanInterval}
+              priority={props.priority ?? false}
               onOpenGallery={() => props.onOpenGallery(group)}
               onOpenFrame={(index) => props.onOpenFrame(group, index)}
             />
@@ -339,3 +326,5 @@ export function QualityGroupCard(props: QualityGroupCardProps) {
     </Card>
   )
 }
+
+export const QualityGroupCard = memo(QualityGroupCardImpl)

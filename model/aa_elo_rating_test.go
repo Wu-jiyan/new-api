@@ -17,8 +17,60 @@ import (
 func resetAAEloOptionMap(t *testing.T) {
 	t.Helper()
 	previous := common.OptionMap
+	previousSnapshot := loadAAEloSnapshot()
 	common.OptionMap = map[string]string{}
-	t.Cleanup(func() { common.OptionMap = previous })
+	storeAAEloSnapshot(nil)
+	t.Cleanup(func() {
+		common.OptionMap = previous
+		storeAAEloSnapshot(previousSnapshot)
+	})
+}
+
+func TestOptionMapUpdatesPublishImmutableAAEloSnapshot(t *testing.T) {
+	previousOptionMap := common.OptionMap
+	previousSnapshot := loadAAEloSnapshot()
+	t.Cleanup(func() {
+		common.OptionMap = previousOptionMap
+		storeAAEloSnapshot(previousSnapshot)
+	})
+
+	storeAAEloSnapshot(AAEloSnapshot{AAEloDimensionImageTextToImage: {"stale": {Elo: 1}}})
+	resetAAEloOptionMap(t)
+	assert.Nil(t, GetAAEloSnapshot(), "重置 OptionMap 必须同时清空已发布快照")
+
+	raw := `{"aa_image_text_to_image":{"probe-a":{"elo":1200,"ci_95":10}}}`
+	require.NoError(t, updateOptionMap(common.OptionKeyAAEloScores, raw))
+	want := AAEloSnapshot{
+		AAEloDimensionImageTextToImage: {"probe-a": {Elo: 1200, CI95: 10}},
+	}
+	assert.Equal(t, want, loadAAEloSnapshot())
+
+	got := GetAAEloSnapshot()
+	require.Equal(t, want, got)
+	got[AAEloDimensionImageTextToImage]["probe-a"] = AAEloScore{Elo: 1}
+	got[AAEloDimensionImageTextToImage]["mutated-by-caller"] = AAEloScore{Elo: 2}
+	assert.Equal(t, want, loadAAEloSnapshot(), "调用方修改返回值不得污染共享快照")
+	assert.Equal(t, want, GetAAEloSnapshot())
+
+	require.NoError(t, updateOptionMap(common.OptionKeyAAEloScores, "not-json"))
+	assert.Nil(t, loadAAEloSnapshot())
+	assert.Nil(t, GetAAEloSnapshot())
+
+	require.NoError(t, updateOptionMap(common.OptionKeyAAEloScores, raw))
+	assert.Equal(t, want, GetAAEloSnapshot())
+}
+
+func TestLoadOptionsFromDatabasePublishesAAEloSnapshot(t *testing.T) {
+	setupCharacterChatModelDB(t)
+	require.NoError(t, DB.AutoMigrate(&Option{}))
+	raw := `{"aa_video_text_to_video":{"db-probe":{"elo":1300,"ci_95":8}}}`
+	require.NoError(t, DB.Create(&Option{Key: common.OptionKeyAAEloScores, Value: raw}).Error)
+	resetAAEloOptionMap(t)
+
+	require.NoError(t, LoadOptionsFromDatabase())
+	assert.Equal(t, AAEloSnapshot{
+		AAEloDimensionVideoTextToVideo: {"db-probe": {Elo: 1300, CI95: 8}},
+	}, GetAAEloSnapshot())
 }
 
 // 免费媒体端点响应只有 data 数组；elo 为 null 跳过，slug 归一化后作为精确键，

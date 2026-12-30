@@ -16,15 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { PricingModel } from '../../types'
+import { getDynamicPricingSummary } from '../dynamic-price'
 import {
   computeOfficialTierDiscounts,
   computeModelDiscount,
   createOriginalPriceDisplay,
   discountLabelValue,
   discountPercentOff,
+  getActiveOfficialPriceTier,
   getOriginalPriceAmounts,
   type OriginalPriceContext,
 } from '../original-price'
@@ -101,8 +103,8 @@ describe('computeModelDiscount', () => {
     expect(computeModelDiscount(model, context())?.exact).toBe(true)
   })
 
-  it('keeps an official CNY price as it is instead of applying the market rate', () => {
-    const display = createOriginalPriceDisplay({
+  it('compares an official CNY price in the canonical currency regardless of display currency', () => {
+    const cnyDisplay = createOriginalPriceDisplay({
       quotaDisplayType: 'CNY',
       usdExchangeRate: 7,
       customCurrencyExchangeRate: 0.9,
@@ -111,32 +113,96 @@ describe('computeModelDiscount', () => {
       original_price: { currency: 'CNY', input: 20 },
     })
 
-    // Paid 2 USD at the site rate 7 is 14 CNY against an official 20 CNY.
-    const discount = computeModelDiscount(
-      model,
-      context({ display, usdCnyRate: 9 })
-    )
-    expect(discount?.ratio).toBe(0.7)
+    // Paid 2 USD against official 20 CNY = 20 / 9 USD, in every display.
+    expect(
+      computeModelDiscount(
+        model,
+        context({ display: USD_DISPLAY, usdCnyRate: 9 })
+      )?.ratio
+    ).toBe(0.9)
+    expect(
+      computeModelDiscount(
+        model,
+        context({ display: cnyDisplay, usdCnyRate: 9 })
+      )?.ratio
+    ).toBe(0.9)
   })
 
-  it('converts an official USD price with the market rate, not the display rate', () => {
-    const display = createOriginalPriceDisplay({
+  it('compares an official USD price in USD while the displayed official price uses the market rate', () => {
+    const cnyDisplay = createOriginalPriceDisplay({
       quotaDisplayType: 'CNY',
-      usdExchangeRate: 1,
+      usdExchangeRate: 7.3,
       customCurrencyExchangeRate: 0.9,
     })
     const model = pricingModel({
       original_price: { currency: 'USD', input: 5 },
     })
 
-    // 5 USD at the market rate 2 is 10 CNY against a paid 2 CNY.
+    // Paid 2 USD / official 5 USD is 40% off in both display currencies.
     expect(
-      computeModelDiscount(model, context({ display, usdCnyRate: 2 }))?.ratio
-    ).toBe(0.2)
-    // Using the display rate 1 here would have produced 0.4 instead.
-    expect(
-      computeModelDiscount(model, context({ display, usdCnyRate: 1 }))?.ratio
+      computeModelDiscount(
+        model,
+        context({ display: cnyDisplay, usdCnyRate: 6.682196 })
+      )?.ratio
     ).toBe(0.4)
+    expect(
+      computeModelDiscount(
+        model,
+        context({ display: USD_DISPLAY, usdCnyRate: 6.682196 })
+      )?.ratio
+    ).toBe(0.4)
+    // The official CNY display still quotes the market rate, not 7.3.
+    expect(
+      getOriginalPriceAmounts(model.original_price, {
+        display: cnyDisplay,
+        usdCnyRate: 6.682196,
+      })?.input
+    ).toBeCloseTo(5 * 6.682196, 6)
+  })
+
+  it('keeps the discount invariant across CNY/USD and recharge on/off', () => {
+    const cnyDisplay = createOriginalPriceDisplay({
+      quotaDisplayType: 'CNY',
+      usdExchangeRate: 7.3,
+      customCurrencyExchangeRate: 0.9,
+    })
+    const marketRate = 6.682196
+    const usdOfficial = pricingModel({
+      original_price: { currency: 'USD', input: 2.5, output: 7.5 },
+    })
+    const cnyOfficial = pricingModel({
+      original_price: {
+        currency: 'CNY',
+        input: 2.5 * marketRate,
+        output: 7.5 * marketRate,
+      },
+    })
+    const base = {
+      usdCnyRate: marketRate,
+      usdExchangeRate: 7.3,
+      priceRate: 4,
+    }
+    const expected = (showRechargePrice: boolean) => {
+      if (!showRechargePrice) return 0.8
+      // Paid 2 USD with ¥4/USD recharge is 2 * 4 / 7.3 USD.
+      return Math.round(((2 * 4) / 7.3 / 2.5) * 100) / 100
+    }
+
+    for (const display of [USD_DISPLAY, cnyDisplay]) {
+      for (const showRechargePrice of [false, true]) {
+        const shared = context({
+          ...base,
+          display,
+          showRechargePrice,
+        })
+        expect(computeModelDiscount(usdOfficial, shared)?.ratio).toBe(
+          expected(showRechargePrice)
+        )
+        expect(computeModelDiscount(cnyOfficial, shared)?.ratio).toBe(
+          expected(showRechargePrice)
+        )
+      }
+    }
   })
 
   it('keeps a USD and a CNY official price equivalent at a 1:1 site rate', () => {
@@ -770,4 +836,149 @@ describe('resolution-priced task tiers', () => {
       ).toEqual(expectedOfficial)
     }
   )
+})
+
+// Production DeepSeek expressions label their cheap bracket "谷期" instead of
+// "off_peak". A fixed clock must pick the same bracket for the price summary
+// and for the discount, including at the exact minute boundary.
+describe('DeepSeek off-peak tier', () => {
+  const DEEPSEEK_EXPR =
+    '(weekday("Asia/Shanghai") >= 1 && weekday("Asia/Shanghai") <= 5 && ((hour("Asia/Shanghai") >= 0 && hour("Asia/Shanghai") < 9) || (hour("Asia/Shanghai") >= 12 && hour("Asia/Shanghai") < 14) || (hour("Asia/Shanghai") >= 18 && hour("Asia/Shanghai") < 24))) ? tier("谷期", p * 1 + c * 4 + cr * 0.02) : tier("峰期", p * 2 + c * 8 + cr * 0.04)'
+  const MARKET_RATE = 6.682196
+  const deepSeekModel = pricingModel({
+    model_ratio: 0,
+    completion_ratio: 0,
+    enable_groups: ['default'],
+    group_ratio: { default: 0.05 },
+    billing_mode: 'tiered_expr',
+    billing_expr: DEEPSEEK_EXPR,
+    original_price: {
+      currency: 'CNY',
+      input: 2,
+      output: 8,
+      cache_read: 0.04,
+      off_peak: { input: 1, output: 4, cache_read: 0.02 },
+    },
+  })
+  const deepSeekContext = (now: string) =>
+    context({ now: new Date(now), usdCnyRate: MARKET_RATE })
+
+  it.each([
+    ['2026-09-07T10:00:00+08:00', '峰期', false],
+    ['2026-09-07T11:59:59+08:00', '峰期', false],
+    ['2026-09-07T12:00:00+08:00', '谷期', true],
+    ['2026-09-07T13:59:59+08:00', '谷期', true],
+    ['2026-09-07T14:00:00+08:00', '峰期', false],
+    ['2026-09-07T19:00:00+08:00', '谷期', true],
+    ['2026-09-12T10:00:00+08:00', '峰期', false],
+  ])(
+    'quotes the same 谷期 bracket in summary and discount at %s',
+    (now, tierLabel, isOffPeak) => {
+      const shared = deepSeekContext(now)
+      const summary = getDynamicPricingSummary(deepSeekModel, {
+        tokenUnit: 'M',
+        now: shared.now,
+      })
+      const discount = computeModelDiscount(deepSeekModel, shared)
+
+      expect(summary?.tier?.label).toBe(tierLabel)
+      expect(discount?.ratio).toBe(0.33)
+      expect(discount?.exact).toBe(true)
+      if (isOffPeak) expect(discount?.offPeak).toBe(true)
+      else expect(discount?.offPeak).toBeUndefined()
+    }
+  )
+
+  it('uses the caller fixed clock rather than the browser clock at a minute boundary', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-07T12:00:00+08:00'))
+    try {
+      const peak = computeModelDiscount(
+        deepSeekModel,
+        deepSeekContext('2026-09-07T11:59:59+08:00')
+      )
+      const valley = computeModelDiscount(
+        deepSeekModel,
+        deepSeekContext('2026-09-07T12:00:00+08:00')
+      )
+      expect(peak?.ratio).toBe(0.33)
+      expect(peak?.offPeak).toBeUndefined()
+      expect(valley?.ratio).toBe(0.33)
+      expect(valley?.offPeak).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('media request-probe discount badge', () => {
+  const nanoBananaPro = pricingModel({
+    model_name: 'gemini-nano-banana-pro',
+    model_ratio: 0,
+    completion_ratio: 0,
+    tags: '图片',
+    billing_mode: 'tiered_expr',
+    billing_expr:
+      '(lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.200000)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.080000)) : tier("1K", fixed(0.080000))) * image_count',
+    original_price: {
+      currency: 'USD',
+      expr: '(lower(string(param("quality") ?? "1K")) == "4k" ? tier("4K", fixed(0.24)) : lower(string(param("quality") ?? "1K")) == "2k" ? tier("2K", fixed(0.1344)) : tier("1K", fixed(0.1344))) * image_count',
+    },
+  })
+
+  it('aggregates every quality tier so the badge says from the deepest discount', () => {
+    const usd = computeModelDiscount(nanoBananaPro, context())
+    const cny = computeModelDiscount(
+      nanoBananaPro,
+      context({
+        display: createOriginalPriceDisplay({
+          quotaDisplayType: 'CNY',
+          usdExchangeRate: 7.3,
+          customCurrencyExchangeRate: 0.9,
+        }),
+        usdCnyRate: 6.682196,
+      })
+    )
+
+    // 1K/2K are 0.08 / 0.1344 = 40% off, 4K is 0.2 / 0.24 = 17% off.
+    expect(usd).toMatchObject({
+      ratio: 0.6,
+      exact: false,
+      priceType: 'request',
+    })
+    expect(cny?.ratio).toBe(0.6)
+    expect(cny?.exact).toBe(false)
+    // The compact official-price summary still quotes the default paid tier.
+    const officialTiers = getOfficialPriceExpressionTiers(
+      nanoBananaPro.original_price?.expr
+    )
+    expect(
+      getActiveOfficialPriceTier(nanoBananaPro, officialTiers)?.label
+    ).toBe('1K')
+  })
+
+  it('aggregates a flat paid request price across official CNY quality tiers', () => {
+    const seedream = pricingModel({
+      model_name: 'doubao-seedream-5-5',
+      model_ratio: 0,
+      completion_ratio: 0,
+      tags: '图片',
+      group_ratio: { default: 0.02 },
+      billing_mode: 'tiered_expr',
+      billing_expr: 'tier("base", fixed(0.3))',
+      original_price: {
+        currency: 'CNY',
+        expr: 'lower(string(param("size") ?? "2k")) == "1k" ? tier("1K", fixed(0.13)) : lower(string(param("size") ?? "2k")) == "1.5k" ? tier("1.5K", fixed(0.13)) : tier("2K", fixed(0.23))',
+      },
+    })
+    const discount = computeModelDiscount(
+      seedream,
+      context({ usdCnyRate: 6.682196 })
+    )
+
+    // Paid 0.3 * 0.02 USD across official 1K/1.5K ¥0.13 and 2K ¥0.23 at
+    // 6.682196: 1K is 0.31, 2K is 0.17, so the badge reports the deeper 83% off.
+    expect(discount?.ratio).toBe(0.17)
+    expect(discount?.exact).toBe(false)
+  })
 })

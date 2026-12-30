@@ -55,15 +55,14 @@ export type ApiSampleContext = {
 
 type EndpointMap = Record<string, { path?: string; method?: string }>
 
-// Canonical routes for the media endpoints. The pricing endpoint map is
+// Canonical routes for dedicated endpoints. The pricing endpoint map is
 // authoritative when it has an entry; these defaults keep the API tab usable
-// for image/video models when an older payload omits one of the media routes.
-const CANONICAL_MEDIA_ENDPOINTS: Record<
-  string,
-  { path: string; method: string }
-> = {
+// when an older payload omits one of these routes.
+const CANONICAL_ENDPOINTS: Record<string, { path: string; method: string }> = {
   'image-generation': { path: '/v1/images/generations', method: 'POST' },
   'openai-video': { path: '/v1/videos', method: 'POST' },
+  'deepseek-tools-search': { path: '/v1/tools/search', method: 'POST' },
+  'deepseek-tools-fetch': { path: '/v1/tools/fetch', method: 'POST' },
 }
 
 // Models whose resolution (or `size` alias) must be sent explicitly.
@@ -96,6 +95,17 @@ const EXTEND_VIDEO_PROMPT =
 const VIDEO_PROMPT = 'A serene koi pond at sunset, camera slowly pushing in.'
 
 const GEMINI_IMAGE_TIERS = ['1K', '2K', '4K', '8K'] as const
+
+const DEEPSEEK_DEDICATED_MODEL = /^deepseek-(?:ocr|asr|tts)(?:$|[-_.])/i
+
+/**
+ * DeepSeek OCR / ASR / TTS are standalone DeepSeek application APIs. The
+ * gateway does not expose their dedicated routes, so the API tab must not
+ * present a chat sample or chat parameter table for them.
+ */
+export function isDeepSeekDedicatedModel(model: PricingModel): boolean {
+  return DEEPSEEK_DEDICATED_MODEL.test(model.model_name ?? '')
+}
 
 function isVideoEndpoint(endpoint: { type: string; path: string }): boolean {
   return (
@@ -181,9 +191,12 @@ export function buildApiEndpoints(
     const info = endpointMap[type]
     let path = info?.path ?? ''
     let method = info?.method || 'POST'
-    if (!path && modality !== 'text') {
-      const fallback = CANONICAL_MEDIA_ENDPOINTS[type]
-      if (fallback) {
+    if (!path) {
+      const fallback = CANONICAL_ENDPOINTS[type]
+      if (
+        fallback &&
+        (modality !== 'text' || type.startsWith('deepseek-tools-'))
+      ) {
         path = fallback.path
         method = fallback.method
       }
@@ -1123,12 +1136,16 @@ function buildVideoParameters(model: PricingModel): SupportedParameter[] {
 
 /**
  * Build the "Supported parameters" table for the API tab. Image and video
- * models get modality-specific fields; every other model keeps the legacy
- * chat / embedding / reasoning table.
+ * models get modality-specific fields; text models get the parameter set of
+ * the selected endpoint, and dedicated DeepSeek application models hide it.
  */
-export function buildApiParameters(model: PricingModel): SupportedParameter[] {
+export function buildApiParameters(
+  model: PricingModel,
+  endpointType?: string
+): SupportedParameter[] {
+  if (isDeepSeekDedicatedModel(model)) return []
   const modality = detectModelApiModality(model)
   if (modality === 'image') return buildImageParameters(model)
   if (modality === 'video') return buildVideoParameters(model)
-  return buildSupportedParameters(model)
+  return buildSupportedParameters(model, endpointType)
 }

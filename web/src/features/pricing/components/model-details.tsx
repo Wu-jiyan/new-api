@@ -30,7 +30,7 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
@@ -146,8 +146,6 @@ import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { GroupSortControl } from './group-sort-control'
 import { MediaPricingTable } from './media-pricing-table'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
-import { ModelDetailsApi } from './model-details-api'
-import { ModelDetailsPerformance } from './model-details-performance'
 import { ModelScores } from './model-scores'
 import {
   OriginalPriceAmount,
@@ -155,6 +153,17 @@ import {
 } from './original-price-display'
 import { RatingBadge } from './rating-badge'
 import { TokenCountValue } from './token-count-value'
+
+const LazyModelDetailsPerformance = lazy(() =>
+  import('./model-details-performance').then((module) => ({
+    default: module.ModelDetailsPerformance,
+  }))
+)
+const LazyModelDetailsApi = lazy(() =>
+  import('./model-details-api').then((module) => ({
+    default: module.ModelDetailsApi,
+  }))
+)
 
 // ----------------------------------------------------------------------------
 // Local UI helpers
@@ -165,6 +174,20 @@ function SectionTitle(props: { children: React.ReactNode }) {
     <h2 className='text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase'>
       {props.children}
     </h2>
+  )
+}
+
+function DetailsPanelFallback() {
+  return (
+    <div className='space-y-3' aria-busy='true'>
+      <Skeleton className='h-5 w-36' />
+      <div className='grid gap-2 sm:grid-cols-2 lg:grid-cols-4'>
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className='h-20 w-full rounded-lg' />
+        ))}
+      </div>
+      <Skeleton className='h-48 w-full rounded-lg' />
+    </div>
   )
 }
 
@@ -2075,6 +2098,27 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   // The group pricing tabs list a model-level base price beside the plugin
   // prices.
   const baseModel = useMemo(() => withBasePricing(props.model), [props.model])
+  const billingTime = useBillingTime(baseModel.billing_expr)
+  const originalPriceContext = useMemo(() => {
+    if (!props.originalPrice) return undefined
+    const now =
+      billingTime === undefined
+        ? props.originalPrice.now
+        : new Date(billingTime)
+    return {
+      ...props.originalPrice,
+      showRechargePrice,
+      priceRate: props.priceRate,
+      usdExchangeRate: props.usdExchangeRate,
+      ...(now ? { now } : {}),
+    }
+  }, [
+    props.originalPrice,
+    billingTime,
+    showRechargePrice,
+    props.priceRate,
+    props.usdExchangeRate,
+  ])
 
   // A single flat tier already reads as ordinary usage-based pricing in the
   // price card above, so the tier/condition breakdown would only contradict
@@ -2093,12 +2137,12 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
     simpleTaskPricing ||
     taskTiers.length === 0
 
-  const originalDiscount = props.originalPrice
-    ? computeModelDiscount(props.model, props.originalPrice)
+  const originalDiscount = originalPriceContext
+    ? computeModelDiscount(props.model, originalPriceContext)
     : null
   const mediaMatrix = useMemo(
-    () => buildMediaPriceMatrix(baseModel, props.originalPrice, language),
-    [baseModel, props.originalPrice, language]
+    () => buildMediaPriceMatrix(baseModel, originalPriceContext, language),
+    [baseModel, originalPriceContext, language]
   )
   const showMediaMatrix = Boolean(
     mediaMatrix &&
@@ -2135,7 +2179,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
               <MediaPricingTable
                 model={baseModel}
                 matrix={mediaMatrix}
-                context={props.originalPrice}
+                context={originalPriceContext}
                 options={{
                   tokenUnit: props.tokenUnit,
                   showRechargePrice,
@@ -2167,12 +2211,12 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
                 }}
               />
             )}
-            {!showMediaMatrix && props.originalPrice && (
+            {!showMediaMatrix && originalPriceContext && (
               <OriginalPriceSection
                 model={props.model}
                 discount={originalDiscount}
                 tokenUnit={props.tokenUnit}
-                context={props.originalPrice}
+                context={originalPriceContext}
               />
             )}
             <GroupPricingSection
@@ -2185,7 +2229,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
               usdExchangeRate={props.usdExchangeRate}
               tokenUnit={props.tokenUnit}
               showRechargePrice={showRechargePrice}
-              originalPrice={props.originalPrice}
+              originalPrice={originalPriceContext}
             />
           </section>
 
@@ -2193,19 +2237,23 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
         </TabsContent>
 
         <TabsContent value='performance' className='outline-none'>
-          <ModelDetailsPerformance
-            model={props.model}
-            group={perfGroup}
-            autoChainConfigured={props.hasAutoGroupChain}
-            groupRatio={props.groupRatio}
-          />
+          <Suspense fallback={<DetailsPanelFallback />}>
+            <LazyModelDetailsPerformance
+              model={props.model}
+              group={perfGroup}
+              autoChainConfigured={props.hasAutoGroupChain}
+              groupRatio={props.groupRatio}
+            />
+          </Suspense>
         </TabsContent>
 
         <TabsContent value='api' className='outline-none'>
-          <ModelDetailsApi
-            model={props.model}
-            endpointMap={props.endpointMap}
-          />
+          <Suspense fallback={<DetailsPanelFallback />}>
+            <LazyModelDetailsApi
+              model={props.model}
+              endpointMap={props.endpointMap}
+            />
+          </Suspense>
         </TabsContent>
       </Tabs>
     </div>
@@ -2274,6 +2322,8 @@ export function ModelDetails() {
     settings: originalPriceSettings,
     visible: showOriginalPrice,
     usdExchangeRate,
+    showRechargePrice: search.rechargePrice ?? false,
+    priceRate,
     groupRatio,
     groupForcedPrice,
     selectedGroup: search.group,

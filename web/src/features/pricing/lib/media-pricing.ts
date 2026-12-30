@@ -33,11 +33,15 @@ import {
 import { getTaskPricingDisplayTiers } from './task-matrix-display'
 import {
   canonicalResolutionLabel,
+  detectMediaKind,
   displayTierLabel,
   inferFallbackTaskConditions,
   isResolutionLikeLabel,
   resolutionSortRank,
   sortTiersForDisplay,
+  taskTierPrice,
+  taskTierResolution,
+  taskTierSeconds,
 } from './tier-display'
 
 export type MediaPriceKind = 'image' | 'video'
@@ -50,6 +54,8 @@ export type MediaPriceRow = {
   resolution: string
   /** Duration condition for the row; null when price does not depend on duration. */
   seconds: number | null
+  /** True when the row is the "any other duration" fallback of a duration chain. */
+  durationFallback?: boolean
   paidAmount: number | null
   paidUnit: MediaPriceUnit | null
   officialAmount: number | null
@@ -84,60 +90,10 @@ type TierMeta = {
   label: string
   resolution: string
   seconds: number | null
+  durationFallback?: boolean
   price: PriceAmount | null
   discount: ModelDiscount | null
   explicit: boolean
-}
-
-const RESOLUTION_FIELD =
-  /^(resolution|quality|size|output_resolution|video_resolution)$/i
-const SECONDS_FIELD = /^(seconds|duration|duration_seconds|video_seconds)$/i
-
-function detectMediaKind(model: PricingModel): MediaPriceKind | null {
-  const outputs = model.output_modalities ?? []
-  if (outputs.includes('video')) return 'video'
-  if (outputs.includes('image')) return 'image'
-  const endpoints = model.supported_endpoint_types ?? []
-  if (endpoints.includes('openai-video')) return 'video'
-  if (endpoints.includes('image-generation')) return 'image'
-  const tags = (model.tags ?? '').toLowerCase()
-  if (tags.includes('视频') || tags.includes('video')) return 'video'
-  if (tags.includes('图片') || tags.includes('image')) return 'image'
-  return null
-}
-
-function conditionsOf(tier: {
-  conditions?: readonly { field: string; value: unknown }[]
-}): { field: string; value: string }[] {
-  return (tier.conditions ?? []).map((condition) => ({
-    field: condition.field,
-    value: String(condition.value),
-  }))
-}
-
-function resolutionOf(tier: {
-  label?: string
-  conditions?: readonly { field: string; value: unknown }[]
-}): string {
-  const condition = conditionsOf(tier).find((item) =>
-    RESOLUTION_FIELD.test(item.field)
-  )
-  if (condition) return canonicalResolutionLabel(condition.value)
-  if (tier.label && isResolutionLikeLabel(tier.label)) {
-    return canonicalResolutionLabel(tier.label)
-  }
-  return ''
-}
-
-function secondsOf(tier: {
-  conditions?: readonly { field: string; value: unknown }[]
-}): number | null {
-  const condition = conditionsOf(tier).find((item) =>
-    SECONDS_FIELD.test(item.field)
-  )
-  if (!condition) return null
-  const value = Number(condition.value)
-  return Number.isFinite(value) ? value : null
 }
 
 function isExplicit(
@@ -154,20 +110,6 @@ function usagePriceUnit(field: string): MediaPriceUnit {
   if (/second|duration/i.test(field)) return 'second'
   if (/image/i.test(field)) return 'image'
   return 'request'
-}
-
-function taskPaidPrice(tier: ParsedTaskTier): PriceAmount | null {
-  const seconds = Number(tier.unitPrices.seconds)
-  if (Number.isFinite(seconds) && seconds > 0) {
-    return { amount: seconds, unit: 'second' }
-  }
-  if (tier.constant > 0) return { amount: tier.constant, unit: 'request' }
-  for (const [field, raw] of Object.entries(tier.unitPrices)) {
-    const amount = Number(raw)
-    if (!(amount > 0)) continue
-    return { amount, unit: usagePriceUnit(field) }
-  }
-  return null
 }
 
 function taskOfficialPrice(tier: OfficialPriceTier): PriceAmount | null {
@@ -214,13 +156,17 @@ function paidTaskMeta(
   language: string
 ): TierMeta {
   const label = displayTierLabel(tier, language)
+  const resolution = taskTierResolution(tier)
+  const paid = taskTierPrice(tier)
   return {
     key: `paid-${index}`,
     signature: tierConditionSignature(tier),
-    label: resolutionOf(tier) || label,
-    resolution: resolutionOf(tier),
-    seconds: secondsOf(tier),
-    price: taskPaidPrice(tier),
+    label: resolution || label,
+    resolution,
+    seconds: taskTierSeconds(tier),
+    price: paid
+      ? { amount: paid.amount, unit: paid.unit as MediaPriceUnit }
+      : null,
     discount: null,
     explicit: isExplicit(tier),
   }
@@ -233,12 +179,13 @@ function officialTaskMeta(
   discounts: Map<string, ModelDiscount>
 ): TierMeta {
   const label = displayTierLabel(tier, language)
+  const resolution = taskTierResolution(tier)
   return {
     key: tier.key || `official-${index}`,
     signature: tier.signature,
-    label: resolutionOf(tier) || label,
-    resolution: resolutionOf(tier),
-    seconds: secondsOf(tier),
+    label: resolution || label,
+    resolution,
+    seconds: taskTierSeconds(tier),
     price: taskOfficialPrice(tier),
     discount: discounts.get(tier.key) ?? null,
     explicit: isExplicit(tier),
@@ -355,7 +302,32 @@ function combineTiers(paid: TierMeta[], official: TierMeta[]): MediaPriceRow[] {
       discount: null,
     })
   }
-  return sortRows(rows)
+  return sortRows(markDurationFallbacks(rows))
+}
+
+/**
+ * A fixed request price with no duration condition, sitting beside explicit
+ * duration prices for the same resolution, is the chain's catch-all branch
+ * ("any other seconds"). Flag it so the table can say "Other" instead of
+ * showing a second, unexplained row with the same resolution label.
+ */
+function markDurationFallbacks(rows: MediaPriceRow[]): MediaPriceRow[] {
+  const explicitDurationLabels = new Set(
+    rows
+      .filter((row) => row.seconds !== null)
+      .map((row) => row.label || row.resolution)
+  )
+  return rows.map((row) => {
+    const label = row.label || row.resolution
+    if (
+      row.seconds === null &&
+      (row.paidUnit === 'request' || row.officialUnit === 'request') &&
+      explicitDurationLabels.has(label)
+    ) {
+      return { ...row, durationFallback: true }
+    }
+    return row
+  })
 }
 
 function sortRows(rows: MediaPriceRow[]): MediaPriceRow[] {

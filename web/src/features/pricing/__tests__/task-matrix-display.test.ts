@@ -533,4 +533,34 @@ describe('media price matrix', () => {
       )
     }
   )
+
+  test('marks fallback duration rows and keeps them last within their resolution', () => {
+    const matrix = buildMediaPriceMatrix(
+      mediaModel({
+        model_name: 'gemini-omni-flash-1.2',
+        tags: '视频',
+        billing_expr:
+          'u("resolution") == "up720p" ? u("seconds") == 4 ? tier("base", 0.2) : u("seconds") == 6 ? tier("base", 0.25) : u("seconds") == 8 ? tier("base", 0.3) : tier("base", 0.5) : u("seconds") == 4 ? tier("base", 0.45) : u("seconds") == 6 ? tier("base", 0.5) : u("seconds") == 8 ? tier("base", 0.6) : tier("base", 1)',
+        billing_usage_schema: {
+          resolution: { enum: ['720p', 'up720p'] },
+          seconds: { type: 'number', unit: 'second' },
+        } as BillingUsageSchema,
+      })
+    )
+    const rows = matrix?.rows ?? []
+
+    expect(
+      rows
+        .filter((row) => row.durationFallback)
+        .map((row) => [row.label, row.seconds, row.paidAmount])
+    ).toEqual([
+      ['720p', null, 1],
+      ['up720p', null, 0.5],
+    ])
+    for (const label of ['720p', 'up720p']) {
+      const group = rows.filter((row) => row.label === label)
+      expect(group.at(-1)?.durationFallback).toBe(true)
+      expect(group.slice(0, -1).every((row) => row.seconds !== null)).toBe(true)
+    }
+  })
 })

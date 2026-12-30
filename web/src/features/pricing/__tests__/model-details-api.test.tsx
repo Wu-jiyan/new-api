@@ -50,6 +50,8 @@ vi.mock('@/hooks/use-status', () => ({
 // openai-video entry, so video models must resolve their own canonical route.
 const ENDPOINT_MAP = {
   'image-generation': { path: '/v1/images/generations', method: 'POST' },
+  'deepseek-tools-search': { path: '/v1/tools/search', method: 'POST' },
+  'deepseek-tools-fetch': { path: '/v1/tools/fetch', method: 'POST' },
   openai: { path: '/v1/chat/completions', method: 'POST' },
   anthropic: { path: '/v1/messages', method: 'POST' },
 }
@@ -125,6 +127,27 @@ const vids = pricingModel({
   billing_usage_schema: {
     seconds: { type: 'number', unit: 'second' },
   },
+})
+
+const claudeChat = pricingModel({
+  model_name: 'claude-opus-5',
+  tags: '文本',
+  supported_endpoint_types: ['anthropic', 'openai'],
+  output_modalities: ['text'],
+})
+
+const deepseekSearch = pricingModel({
+  model_name: 'deepseek-search',
+  tags: '工具',
+  supported_endpoint_types: ['deepseek-tools-search'],
+  output_modalities: ['text'],
+})
+
+const deepseekFetch = pricingModel({
+  model_name: 'deepseek-fetch',
+  tags: '工具',
+  supported_endpoint_types: ['deepseek-tools-fetch'],
+  output_modalities: ['text'],
 })
 
 const LANGUAGES = ['curl', 'python', 'typescript', 'javascript'] as const
@@ -258,17 +281,29 @@ describe('model API modality and endpoints', () => {
   })
 
   test('text models keep every declared endpoint in order', () => {
-    const chat = pricingModel({
-      model_name: 'claude-opus-5',
-      output_modalities: ['text'],
-      supported_endpoint_types: ['anthropic', 'openai'],
-    })
-    const endpoints = buildApiEndpoints(chat, ENDPOINT_MAP)
+    const endpoints = buildApiEndpoints(claudeChat, ENDPOINT_MAP)
     expect(endpoints.map((endpoint) => endpoint.type)).toEqual([
       'anthropic',
       'openai',
     ])
     expect(defaultApiEndpointType(endpoints, 'text')).toBe('anthropic')
+  })
+
+  test('DeepSeek tool models resolve their canonical tool routes when the map omits them', () => {
+    expect(buildApiEndpoints(deepseekSearch, {})).toEqual([
+      {
+        type: 'deepseek-tools-search',
+        path: '/v1/tools/search',
+        method: 'POST',
+      },
+    ])
+    expect(buildApiEndpoints(deepseekFetch, {})).toEqual([
+      {
+        type: 'deepseek-tools-fetch',
+        path: '/v1/tools/fetch',
+        method: 'POST',
+      },
+    ])
   })
 })
 
@@ -622,16 +657,116 @@ describe('media supported parameters', () => {
   })
 
   test('text models keep the generic chat parameter table', () => {
-    const chat = pricingModel({
-      model_name: 'claude-opus-5',
-      tags: '文本',
-      supported_endpoint_types: ['anthropic', 'openai'],
-      output_modalities: ['text'],
-    })
-    const names = parameterNames(chat)
+    const names = parameterNames(claudeChat)
     expect(names).toContain('temperature')
     expect(names).toContain('max_tokens')
     expect(names).not.toContain('prompt')
+  })
+})
+
+describe('endpoint specific supported parameters', () => {
+  test('Anthropic Messages excludes OpenAI-only sampling and logprob fields', () => {
+    const names = buildApiParameters(claudeChat, 'anthropic').map(
+      (parameter) => parameter.name
+    )
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'model',
+        'max_tokens',
+        'messages',
+        'system',
+        'temperature',
+        'top_p',
+        'stop_sequences',
+        'tools',
+        'stream',
+      ])
+    )
+    for (const openAiOnly of [
+      'frequency_penalty',
+      'presence_penalty',
+      'logprobs',
+      'top_logprobs',
+      'logit_bias',
+      'n',
+      'seed',
+      'stop',
+      'response_format',
+      'reasoning_effort',
+      'max_completion_tokens',
+      'user',
+    ]) {
+      expect(names).not.toContain(openAiOnly)
+    }
+
+    const openAiNames = buildApiParameters(claudeChat, 'openai').map(
+      (parameter) => parameter.name
+    )
+    expect(openAiNames).toEqual(
+      expect.arrayContaining([
+        'frequency_penalty',
+        'presence_penalty',
+        'logprobs',
+        'top_logprobs',
+        'logit_bias',
+      ])
+    )
+  })
+
+  test('Gemini and Embeddings endpoints expose their own request fields', () => {
+    const gemini = pricingModel({
+      model_name: 'gemini-4-neon',
+      output_modalities: ['text'],
+      supported_endpoint_types: ['gemini', 'openai'],
+    })
+    const geminiNames = buildApiParameters(gemini, 'gemini').map(
+      (parameter) => parameter.name
+    )
+    expect(geminiNames).toEqual(
+      expect.arrayContaining([
+        'contents',
+        'systemInstruction',
+        'generationConfig',
+        'tools',
+        'safetySettings',
+      ])
+    )
+    expect(geminiNames).not.toContain('messages')
+    expect(geminiNames).not.toContain('frequency_penalty')
+
+    const embedding = pricingModel({
+      model_name: 'text-embedding-3-large',
+      supported_endpoint_types: ['embeddings'],
+      output_modalities: ['text'],
+    })
+    expect(
+      buildApiParameters(embedding, 'embeddings').map(
+        (parameter) => parameter.name
+      )
+    ).toEqual(['model', 'input', 'dimensions', 'encoding_format', 'user'])
+  })
+
+  test('DeepSeek search and fetch expose only their tool fields', () => {
+    expect(
+      buildApiParameters(deepseekSearch, 'deepseek-tools-search').map(
+        (parameter) => parameter.name
+      )
+    ).toEqual(['query', 'count', 'type'])
+    expect(
+      buildApiParameters(deepseekFetch, 'deepseek-tools-fetch').map(
+        (parameter) => parameter.name
+      )
+    ).toEqual(['url'])
+  })
+
+  test('dedicated DeepSeek OCR, ASR, and TTS models hide request parameters', () => {
+    for (const modelName of ['deepseek-ocr', 'deepseek-asr', 'deepseek-tts']) {
+      const model = pricingModel({
+        model_name: modelName,
+        supported_endpoint_types: ['openai'],
+      })
+      expect(buildApiParameters(model)).toEqual([])
+    }
   })
 })
 
@@ -693,19 +828,120 @@ describe('ModelDetailsApi', () => {
   })
 
   test('text model keeps the chat sample and chat parameters', () => {
-    const chat = pricingModel({
-      model_name: 'claude-opus-5',
-      tags: '文本',
-      supported_endpoint_types: ['anthropic', 'openai'],
-      output_modalities: ['text'],
-    })
-    render(<ModelDetailsApi model={chat} endpointMap={ENDPOINT_MAP} />)
+    render(<ModelDetailsApi model={claudeChat} endpointMap={ENDPOINT_MAP} />)
     expect(screen.getByTestId('code-sample').textContent).toContain(
       'https://api.example.com/v1/messages'
     )
     expect(screen.getByRole('tab', { name: 'Anthropic' })).toBeInTheDocument()
+    const table = within(parametersSection())
+    expect(table.getByText('temperature')).toBeInTheDocument()
+    expect(table.getByText('stop_sequences')).toBeInTheDocument()
+    expect(table.queryByText('frequency_penalty')).toBeNull()
+  })
+
+  test('API tab does not render fabricated rate limits or seeded RPM values', () => {
+    render(<ModelDetailsApi model={claudeChat} endpointMap={ENDPOINT_MAP} />)
     expect(
-      within(parametersSection()).getByText('temperature')
-    ).toBeInTheDocument()
+      screen.queryByRole('heading', { name: 'Rate limits' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('RPM')).not.toBeInTheDocument()
+    expect(screen.queryByText('TPM')).not.toBeInTheDocument()
+    expect(screen.queryByText('RPD')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/requests per minute, TPM = tokens per minute/i)
+    ).not.toBeInTheDocument()
+  })
+
+  test('switching the endpoint tab updates both the sample and parameter table', async () => {
+    const user = userEvent.setup()
+    render(<ModelDetailsApi model={claudeChat} endpointMap={ENDPOINT_MAP} />)
+    expect(
+      within(parametersSection()).queryByText('frequency_penalty')
+    ).toBeNull()
+
+    await user.click(screen.getByRole('tab', { name: 'Chat' }))
+
+    expect(screen.getByTestId('code-sample').textContent).toContain(
+      'https://api.example.com/v1/chat/completions'
+    )
+    const table = within(parametersSection())
+    expect(table.getByText('frequency_penalty')).toBeInTheDocument()
+    expect(table.getByText('logprobs')).toBeInTheDocument()
+    expect(table.queryByText('stop_sequences')).toBeNull()
+  })
+
+  test('DeepSeek search model renders its tool route, body, auth, and fields', async () => {
+    const user = userEvent.setup()
+    render(
+      <ModelDetailsApi model={deepseekSearch} endpointMap={ENDPOINT_MAP} />
+    )
+    let code = screen.getByTestId('code-sample').textContent ?? ''
+    expect(code).toContain('https://api.example.com/v1/tools/search')
+    expect(code).toContain('Authorization: Bearer $NEW_API_KEY')
+    expect(code).not.toContain('/v1/chat/completions')
+    expect(curlBody(code)).toEqual({
+      query: 'DeepSeek V4 release notes site:deepseek.com',
+      count: 5,
+    })
+    expect(curlBody(code)).not.toHaveProperty('model')
+    expect(curlBody(code)).not.toHaveProperty('messages')
+
+    const table = within(parametersSection())
+    for (const name of ['query', 'count', 'type']) {
+      expect(table.getByText(name)).toBeInTheDocument()
+    }
+    for (const field of ['model', 'messages', 'temperature']) {
+      expect(table.queryByText(field)).toBeNull()
+    }
+
+    await user.click(screen.getByRole('tab', { name: 'JavaScript' }))
+    code = screen.getByTestId('code-sample').textContent ?? ''
+    expect(code).toContain("fetch('https://api.example.com/v1/tools/search'")
+    expect(code).toContain("method: 'POST'")
+    expect(code).toContain('process.env.NEW_API_KEY')
+    expect(code).not.toContain('/v1/chat/completions')
+  })
+
+  test('DeepSeek fetch model renders its tool route, url body, auth, and field', () => {
+    render(<ModelDetailsApi model={deepseekFetch} endpointMap={ENDPOINT_MAP} />)
+    const code = screen.getByTestId('code-sample').textContent ?? ''
+    expect(code).toContain('https://api.example.com/v1/tools/fetch')
+    expect(code).toContain('Authorization: Bearer $NEW_API_KEY')
+    expect(code).not.toContain('/v1/chat/completions')
+    expect(curlBody(code)).toEqual({ url: 'https://example.com/' })
+
+    const table = within(parametersSection())
+    expect(table.getByText('url')).toBeInTheDocument()
+    for (const field of ['model', 'messages', 'temperature']) {
+      expect(table.queryByText(field)).toBeNull()
+    }
+  })
+
+  test('dedicated DeepSeek OCR, ASR, and TTS models render a docs notice instead of a chat sample', () => {
+    for (const [modelName, outputModalities] of [
+      ['deepseek-ocr', ['text']],
+      ['deepseek-asr', ['text']],
+      ['deepseek-tts', ['audio']],
+    ] as const) {
+      const model = pricingModel({
+        model_name: modelName,
+        supported_endpoint_types: ['openai'],
+        output_modalities: [...outputModalities],
+      })
+      const { unmount } = render(
+        <ModelDetailsApi model={model} endpointMap={ENDPOINT_MAP} />
+      )
+      expect(screen.queryByTestId('code-sample')).toBeNull()
+      expect(
+        screen.queryByRole('heading', { name: 'Supported parameters' })
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'dedicated DeepSeek API'
+      )
+      expect(document.body.textContent ?? '').not.toContain(
+        '/v1/chat/completions'
+      )
+      unmount()
+    }
   })
 })

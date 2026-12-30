@@ -759,6 +759,90 @@ describe('model cards', () => {
     expect(screen.getByRole('heading', { name: 'model-9' })).toBeVisible()
   })
 
+  it('returns to the first page when a filter or sort produces a new model list', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: { models: [] } },
+    })
+    const models = Array.from({ length: 21 }, (_, index) =>
+      pricingModel({ id: index + 1, model_name: `model-${index + 1}` })
+    )
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid models={models} onModelClick={vi.fn()} />
+      </QueryClientProvider>
+    )
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByRole('heading', { name: 'model-9' })).toBeVisible()
+
+    // A search/filter narrows the list to 10 cards (2 pages) while the grid
+    // was on page 2: the first card of the new list must be shown.
+    const filtered = models.slice(0, 10)
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid models={filtered} onModelClick={vi.fn()} />
+      </QueryClientProvider>
+    )
+    expect(screen.getByText('Page 1 of 2')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'model-1' })).toBeVisible()
+    expect(
+      screen.queryByRole('heading', { name: 'model-9' })
+    ).not.toBeInTheDocument()
+
+    // Re-sorting keeps the page size but reorders the cards: still page 1.
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByRole('heading', { name: 'model-9' })).toBeVisible()
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid
+          models={[...filtered].reverse()}
+          onModelClick={vi.fn()}
+        />
+      </QueryClientProvider>
+    )
+    expect(screen.getByText('Page 1 of 2')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'model-10' })).toBeVisible()
+  })
+
+  it('does not resurrect a stale page number after the list shrinks and grows again', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: { models: [] } },
+    })
+    const models = Array.from({ length: 21 }, (_, index) =>
+      pricingModel({ id: index + 1, model_name: `model-${index + 1}` })
+    )
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid models={models} onModelClick={vi.fn()} />
+      </QueryClientProvider>
+    )
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Page 3 of 3')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'model-17' })).toBeVisible()
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid models={models.slice(0, 5)} onModelClick={vi.fn()} />
+      </QueryClientProvider>
+    )
+    expect(screen.getByRole('heading', { name: 'model-1' })).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Next page' })
+    ).not.toBeInTheDocument()
+
+    // Clearing the filter must not jump back to the old page 3.
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid models={models} onModelClick={vi.fn()} />
+      </QueryClientProvider>
+    )
+    expect(screen.getByText('Page 1 of 3')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'model-1' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  })
+
   it('keeps a three-column page a whole number of rows instead of leaving a two-card tail', async () => {
     const original = window.matchMedia
     vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({

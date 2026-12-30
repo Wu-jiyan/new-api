@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJSONStorage } from 'zustand/middleware'
 
@@ -274,5 +274,44 @@ describe('model card original price', () => {
     expect(screen.queryByText(/Official price/)).not.toBeInTheDocument()
     expect(screen.queryByText(/% off/)).not.toBeInTheDocument()
     expect(container.textContent).not.toContain('NaN')
+  })
+
+  it('quotes the 谷期 off-peak official price at the card billing time', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-09-07T12:00:00+08:00'))
+      render(
+        <ModelCard
+          model={pricingModel({
+            model_ratio: 0,
+            completion_ratio: 0,
+            enable_groups: ['default'],
+            group_ratio: { default: 0.05 },
+            billing_mode: 'tiered_expr',
+            billing_expr:
+              '(weekday("Asia/Shanghai") >= 1 && weekday("Asia/Shanghai") <= 5 && ((hour("Asia/Shanghai") >= 0 && hour("Asia/Shanghai") < 9) || (hour("Asia/Shanghai") >= 12 && hour("Asia/Shanghai") < 14) || (hour("Asia/Shanghai") >= 18 && hour("Asia/Shanghai") < 24))) ? tier("谷期", p * 1 + c * 4 + cr * 0.02) : tier("峰期", p * 2 + c * 8 + cr * 0.04)',
+            original_price: {
+              currency: 'CNY',
+              input: 2,
+              output: 8,
+              cache_read: 0.04,
+              off_peak: { input: 1, output: 4, cache_read: 0.02 },
+            },
+          })}
+          onClick={vi.fn()}
+          originalPrice={{
+            ...originalPriceContext(),
+            usdCnyRate: 6.682196,
+            groupRatio: { default: 0.05 },
+          }}
+        />
+      )
+
+      expect(screen.getByText('67% off')).toBeVisible()
+      expect(screen.getByText(/Official price.*Off-peak/)).toBeVisible()
+    } finally {
+      cleanup()
+      vi.useRealTimers()
+    }
   })
 })

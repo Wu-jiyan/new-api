@@ -20,6 +20,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
@@ -369,16 +370,22 @@ const bank: CandyBank = {
   ],
 }
 
-function mockApi() {
-  return vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
+function mockQualitySnapshot(qualitySnapshot: QualitySnapshot) {
+  vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url === '/api/quality/gpt/round-detail') {
       return { data: { success: true, data: roundDetail } }
     }
     if (url === '/api/quality/gpt/bank') {
       return { data: { success: true, data: bank } }
     }
-    return { data: { success: true, data: snapshot } }
+    return { data: { success: true, data: qualitySnapshot } }
   })
+}
+
+function mockApi() {
+  const spy = vi.spyOn(api, 'get')
+  mockQualitySnapshot(snapshot)
+  return spy
 }
 
 function renderPage() {
@@ -599,5 +606,233 @@ describe('GPT quality page', () => {
       expect(screen.getByText('1 degraded')).toBeInTheDocument()
     )
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4)
+  })
+
+  it('keeps stale data visible with an interrupted status after a failed refresh', async () => {
+    const user = userEvent.setup()
+    const errorToast = vi.spyOn(toast, 'error')
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    vi.mocked(api.get).mockRejectedValue(new Error('Network down'))
+    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+
+    expect(
+      await screen.findByText('Connection interrupted')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Showing data last synced at 14:00:27 (Beijing time).')
+    ).toBeInTheDocument()
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent(
+      'Connection interrupted · last sync 14:00:27'
+    )
+    const dot = status.querySelector('i')
+    expect(dot).not.toHaveClass('bg-emerald-500')
+    expect(dot).toHaveClass('bg-destructive')
+    expect(screen.getByText('1 degraded')).toBeInTheDocument()
+    expect(errorToast).toHaveBeenCalledWith(
+      'Refresh failed, please try again later'
+    )
+  })
+
+  it('uses the server next_run_at for the shared countdown and pauses auto-scheduling groups', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(
+      new Date('2026-12-29T06:00:27Z').getTime()
+    )
+    const pausedGroupSnapshot = structuredClone(snapshot)
+    const pausedSync = pausedGroupSnapshot.targets?.[1]?.upstream_sync
+    if (pausedSync) pausedSync.auto_schedule_active = false
+    mockQualitySnapshot(pausedGroupSnapshot)
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    expect(screen.getByText('Next check in 59:33')).toBeInTheDocument()
+    const pro = screen
+      .getByRole('heading', { name: 'GPT Pro #1' })
+      .closest('[data-slot=card]') as HTMLElement
+    expect(
+      within(pro).getByText('Synced 13:50:39 · Next round 59:33')
+    ).toBeInTheDocument()
+    const enterprise = screen
+      .getByRole('heading', { name: 'GPT 企业' })
+      .closest('[data-slot=card]') as HTMLElement
+    expect(
+      within(enterprise).getByText('Synced 13:50:39 · Automatic checks paused')
+    ).toBeInTheDocument()
+    expect(within(enterprise).queryByText(/Next round/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText('All times are shown in Beijing time (UTC+8)')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Monitored GPT groups/)).toBeInTheDocument()
+  })
+
+  it('shows paused status in the header and group cards when checks are disabled', async () => {
+    const disabledSnapshot = structuredClone(snapshot)
+    if (disabledSnapshot.config) disabledSnapshot.config.enabled = false
+    mockQualitySnapshot(disabledSnapshot)
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent(
+      'Automatic checks paused · 3 core checks every 10 min'
+    )
+    expect(status.querySelector('i')).not.toHaveClass('bg-emerald-500')
+    const pro = screen
+      .getByRole('heading', { name: 'GPT Pro #1' })
+      .closest('[data-slot=card]') as HTMLElement
+    expect(
+      within(pro).getByText('Synced 13:50:39 · Automatic checks paused')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Automatic checks paused')).toBeInTheDocument()
+  })
+
+  it('renders compact metric cards in one column without truncating the key details', async () => {
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    const pro = screen
+      .getByRole('heading', { name: 'GPT Pro #1' })
+      .closest('[data-slot=card]') as HTMLElement
+    const jevButton = within(pro).getByTitle('View jev check details')
+    const fingerprintButton = within(pro).getByTitle('View Fingerprint details')
+    const metrics = jevButton.parentElement as HTMLElement
+    expect(metrics).toHaveClass('grid-cols-1', 'sm:grid-cols-3')
+    expect(metrics.classList.contains('grid-cols-3')).toBe(false)
+    expect(metrics.querySelectorAll('.truncate')).toHaveLength(0)
+    expect(within(jevButton).getByText('jev check')).not.toHaveClass('truncate')
+    expect(within(jevButton).getByText('Pass above 0.60')).toHaveClass(
+      'break-words'
+    )
+    expect(within(jevButton).getByText('Every 10 min · 18.8s')).toHaveClass(
+      'break-words'
+    )
+    expect(
+      within(fingerprintButton).getByText('3 samples · every 10 min')
+    ).toHaveClass('break-words')
+  })
+
+  it('keeps compact history bars at touch size while desktop retains 30 slots', async () => {
+    const user = userEvent.setup()
+    const historySnapshot = structuredClone(snapshot)
+    historySnapshot.targets = historySnapshot.targets?.map((target) => {
+      const sync = target.upstream_sync
+      if (!sync) return target
+      return {
+        ...target,
+        upstream_sync: {
+          ...sync,
+          rounds: makeRounds(
+            target.id,
+            Array.from({ length: 36 }, (_, index) =>
+              index % 5 === 0 ? 'yellow' : 'green'
+            )
+          ),
+        },
+      }
+    })
+    mockQualitySnapshot(historySnapshot)
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    const cards = screen.getAllByRole('heading', { level: 2 })
+    expect(cards).toHaveLength(4)
+    let visibleBars = 0
+    for (const heading of cards) {
+      const card = heading.closest('[data-slot=card]') as HTMLElement
+      const ticks = within(card).getAllByRole('button', {
+        name: /open the round report/,
+      })
+      expect(ticks).toHaveLength(30)
+      const hidden = ticks.filter((tick) => tick.classList.contains('hidden'))
+      const visible = ticks.filter((tick) => !tick.classList.contains('hidden'))
+      expect(hidden).toHaveLength(20)
+      expect(visible).toHaveLength(10)
+      for (const bar of visible) {
+        expect(bar).toHaveClass('min-w-6', 'h-8', 'lg:h-7', 'flex-1')
+        expect(bar).toHaveAccessibleName(/open the round report/)
+      }
+      visibleBars += visible.length
+    }
+    expect(visibleBars).toBe(40)
+
+    const pro = cards[0].closest('[data-slot=card]') as HTMLElement
+    const proVisible = within(pro)
+      .getAllByRole('button', { name: /open the round report/ })
+      .filter((tick) => !tick.classList.contains('hidden'))
+    const lastVisibleTick = proVisible.at(-1)
+    expect(lastVisibleTick).toBeDefined()
+    if (lastVisibleTick) await user.click(lastVisibleTick)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Round 36 / 36')).toBeInTheDocument()
+  })
+
+  it('eager-loads only the first group hero and lazy-loads every other thumbnail', async () => {
+    renderPage()
+    await screen.findByText('1 degraded')
+
+    const pro = screen
+      .getByRole('heading', { name: 'GPT Pro #1' })
+      .closest('[data-slot=card]') as HTMLElement
+    const proImages = within(pro).getAllByRole('img', {
+      name: 'Pelican riding a bicycle',
+    })
+    expect(proImages).toHaveLength(3)
+    expect(proImages[0]).toHaveAttribute('loading', 'eager')
+    expect(proImages[0]).toHaveAttribute('decoding', 'async')
+    expect(proImages[0]).toHaveAttribute('fetchpriority', 'high')
+    for (const mini of proImages.slice(1)) {
+      expect(mini).toHaveAttribute('loading', 'lazy')
+      expect(mini).toHaveAttribute('decoding', 'async')
+      expect(mini).toHaveAttribute('fetchpriority', 'low')
+    }
+    const enterprise = screen
+      .getByRole('heading', { name: 'GPT 企业' })
+      .closest('[data-slot=card]') as HTMLElement
+    const enterpriseHero = within(enterprise).getByRole('img', {
+      name: 'Pelican riding a bicycle',
+    })
+    expect(enterpriseHero).toHaveAttribute('loading', 'lazy')
+    expect(enterpriseHero).toHaveAttribute('decoding', 'async')
+    expect(enterpriseHero).toHaveAttribute('fetchpriority', 'low')
+  })
+
+  it('refreshes memoized group cards when the server snapshot changes', async () => {
+    const user = userEvent.setup()
+    let current = structuredClone(snapshot)
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/quality/gpt/round-detail') {
+        return { data: { success: true, data: roundDetail } }
+      }
+      if (url === '/api/quality/gpt/bank') {
+        return { data: { success: true, data: bank } }
+      }
+      return { data: { success: true, data: current } }
+    })
+    renderPage()
+    await screen.findByText('1 degraded')
+    const pro = screen
+      .getByRole('heading', { name: 'GPT Pro #1' })
+      .closest('[data-slot=card]') as HTMLElement
+    expect(within(pro).getByTitle('View jev check details')).toHaveTextContent(
+      '0.92'
+    )
+
+    const nextSnapshot = structuredClone(snapshot)
+    const proSync = nextSnapshot.targets?.[0]?.upstream_sync
+    if (proSync?.jev) proSync.jev.score = 0.55
+    if (nextSnapshot.upstream_meta) {
+      nextSnapshot.upstream_meta.synced_at = '2026-12-29T06:01:00Z'
+    }
+    current = nextSnapshot
+    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+
+    await waitFor(() =>
+      expect(
+        within(pro).getByTitle('View jev check details')
+      ).toHaveTextContent('0.55')
+    )
+    expect(screen.getByText('Last refresh 14:01:00')).toBeInTheDocument()
   })
 })

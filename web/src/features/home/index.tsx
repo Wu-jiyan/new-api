@@ -35,7 +35,7 @@ export function Home() {
   const { resolvedTheme } = useTheme()
   const { auth } = useAuthStore()
   const isAuthenticated = !!auth.user
-  const { content, isLoaded, isUrl } = useHomePageContent()
+  const { content, isUrl } = useHomePageContent()
 
   const syncIframePreferences = useCallback(() => {
     try {
@@ -58,16 +58,9 @@ export function Home() {
     }
   }, [isUrl, syncIframePreferences])
 
-  if (!isLoaded) {
-    return (
-      <PublicLayout showMainContainer={false}>
-        <main className='flex min-h-screen items-center justify-center'>
-          <div className='text-muted-foreground'>{t('Loading...')}</div>
-        </main>
-      </PublicLayout>
-    )
-  }
-
+  // No full-page loading gate: the default home template (or the cached custom
+  // page) renders on the first frame while the content refresh runs in the
+  // background. Empty/failed refreshes simply fall through to this template.
   if (content) {
     if (isUrl) {
       return (

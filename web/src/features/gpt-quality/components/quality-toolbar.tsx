@@ -70,7 +70,7 @@ export function QualityToolbar(props: QualityToolbarProps) {
         })}
       </div>
 
-      <div className='flex items-center gap-3'>
+      <div className='flex min-w-0 items-center gap-3'>
         <span className='text-muted-foreground hidden text-[11px] whitespace-nowrap sm:inline'>
           {t('Last refresh {{time}}', {
             time: formatClock(props.lastSyncAt),
