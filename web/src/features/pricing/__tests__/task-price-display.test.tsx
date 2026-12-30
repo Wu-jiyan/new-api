@@ -817,7 +817,7 @@ const ORIGINAL_CONTEXT: OriginalPriceContext = {
     usdExchangeRate: 7,
     customCurrencyExchangeRate: 0.9,
   }),
-  usdCnyRate: 7.2,
+  usdCnyRate: 1,
 }
 
 function mediaPricingModel(overrides: Partial<PricingModel>): PricingModel {

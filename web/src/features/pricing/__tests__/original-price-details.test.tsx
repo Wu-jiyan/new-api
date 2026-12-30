@@ -59,7 +59,7 @@ const USD_DISPLAY = createOriginalPriceDisplay({
 })
 
 function originalPriceContext(): OriginalPriceContext {
-  return { display: USD_DISPLAY, usdCnyRate: 7.2 }
+  return { display: USD_DISPLAY, usdCnyRate: 1 }
 }
 
 function renderDetails(

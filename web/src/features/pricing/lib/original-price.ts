@@ -269,33 +269,40 @@ function toDisplayCurrency(
 }
 
 /**
- * Convert an official amount into the canonical pricing currency (system USD).
- *
- * Discounts compare paid and official prices on this single base so changing
- * the display currency never changes the advertised discount. Official CNY
- * prices use the market rate, exactly like their USD-display quotes.
+ * Convert an official amount into the canonical comparison currency (site CNY
+ * equivalent). USD list prices use the market rate, like the site's existing
+ * CNY display; display mode never participates in the ratio.
  */
-function toCanonicalUSD(
+function toCanonicalCurrency(
   amount: number,
   currency: OriginalPrice['currency'],
   usdCnyRate: number
 ): number | null {
-  if (!Number.isFinite(amount) || !(usdCnyRate > 0)) return null
-  return currency === 'CNY' ? amount / usdCnyRate : amount
+  if (!Number.isFinite(amount)) return null
+  if (currency === 'CNY') return amount
+  if (!(usdCnyRate > 0)) return null
+  return amount * usdCnyRate
 }
 
 /**
- * Effective paid price in the canonical currency, including the recharge
- * conversion the price list applies when the visitor shows recharge prices.
+ * Effective paid price in the same CNY-equivalent units as the official side.
+ * The site's display rate scales paid prices; recharge display uses the
+ * recharge cost instead, matching the price formatter. When an older caller
+ * does not pass the site rate, use the market rate so the ratio still has a
+ * single canonical meaning in both display modes.
  */
-function toPaidUSD(paidUSD: number, context: OriginalPriceContext): number {
-  if (!context.showRechargePrice) return paidUSD
-  const priceRate = context.priceRate ?? 1
+function toPaidCanonical(
+  paidUSD: number,
+  context: OriginalPriceContext
+): number {
   const usdExchangeRate =
-    context.usdExchangeRate ??
-    (context.display.mode === 'CNY' ? context.display.usdFactor : 1)
-  if (!(priceRate > 0) || !(usdExchangeRate > 0)) return paidUSD
-  return (paidUSD * priceRate) / usdExchangeRate
+    context.usdExchangeRate ?? (context.usdCnyRate > 0 ? context.usdCnyRate : 1)
+  if (!(usdExchangeRate > 0)) return paidUSD
+  if (context.showRechargePrice) {
+    const priceRate = context.priceRate ?? 1
+    return priceRate > 0 ? paidUSD * priceRate : paidUSD
+  }
+  return paidUSD * usdExchangeRate
 }
 
 /**
@@ -313,7 +320,7 @@ function getOriginalPriceCanonicalAmounts(
   const convert = (amount?: number): number | null | undefined => {
     if (amount === undefined) return undefined
     if (!Number.isFinite(amount)) return null
-    return toCanonicalUSD(amount, original.currency, usdCnyRate)
+    return toCanonicalCurrency(amount, original.currency, usdCnyRate)
   }
 
   const input = convert(offPeak?.input ?? original.input)
@@ -435,7 +442,7 @@ function getGroupCandidates(
   )
 
   if (model.quota_type === QUOTA_TYPE_VALUES.REQUEST) {
-    const paid = toPaidUSD(
+    const paid = toPaidCanonical(
       (model.model_price ?? Number.NaN) * groupRatio,
       context
     )
@@ -448,7 +455,7 @@ function getGroupCandidates(
   for (const entry of TOKEN_PRICE_TYPES) {
     // calculateTokenPrice already returns NaN for a price type this model does
     // not price, so no separate ratio check is needed.
-    const paid = toPaidUSD(
+    const paid = toPaidCanonical(
       calculateTokenPrice(model, entry.priceType, groupRatio),
       context
     )
@@ -468,7 +475,7 @@ function getForcedPriceCandidates(
   const forcedPrice = getGroupForcedPrice(context.groupForcedPrice, group)
   if (forcedPrice === undefined) return null
   const ratio = candidateRatio(
-    toPaidUSD(forcedPrice, context),
+    toPaidCanonical(forcedPrice, context),
     official.request
   )
   return ratio === null ? [] : [{ ratio, group, priceType: 'request' }]
@@ -544,7 +551,7 @@ function getExpressionCandidates(
     } else {
       continue
     }
-    const paid = toPaidUSD(entry.value * groupRatio, context)
+    const paid = toPaidCanonical(entry.value * groupRatio, context)
     const ratio = candidateRatio(paid, officialAmount)
     if (ratio === null) continue
     candidates.push({ ratio, group, priceType })
@@ -707,13 +714,13 @@ function getOfficialExprGroupCandidates(
     officialTierKey: string
   ) => {
     if (officialAmount === undefined) return
-    const officialUSD = toCanonicalUSD(
+    const officialUSD = toCanonicalCurrency(
       officialAmount,
       original.currency,
       context.usdCnyRate
     )
     if (officialUSD === null) return
-    const ratio = candidateRatio(toPaidUSD(paidUSD, context), officialUSD)
+    const ratio = candidateRatio(toPaidCanonical(paidUSD, context), officialUSD)
     if (ratio === null) return
     candidates.push({
       ratio,

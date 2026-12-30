@@ -183,9 +183,12 @@ describe('computeModelDiscount', () => {
       priceRate: 4,
     }
     const expected = (showRechargePrice: boolean) => {
-      if (!showRechargePrice) return 0.8
-      // Paid 2 USD with ¥4/USD recharge is 2 * 4 / 7.3 USD.
-      return Math.round(((2 * 4) / 7.3 / 2.5) * 100) / 100
+      // Compare both sides in the same site-CNY units: a $2.50 official
+      // price becomes 2.50 * marketRate; the site's ¥7.3 display rate turns
+      // the paid side into 2 * 7.3, or 2 * 4 when recharge display is on.
+      const paid = showRechargePrice ? 2 * 4 : 2 * 7.3
+      const official = 2.5 * marketRate
+      return Math.round((paid / official) * 100) / 100
     }
 
     for (const display of [USD_DISPLAY, cnyDisplay]) {

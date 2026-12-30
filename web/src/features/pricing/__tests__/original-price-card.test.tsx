@@ -53,7 +53,9 @@ const USD_DISPLAY = createOriginalPriceDisplay({
 })
 
 function originalPriceContext(): OriginalPriceContext {
-  return { display: USD_DISPLAY, usdCnyRate: 7.2, groupRatio: { default: 1 } }
+  // The card receives the site exchange rate as a prop. Use a 1:1 market rate
+  // in these display-format fixtures so the ratio isolates display formatting.
+  return { display: USD_DISPLAY, usdCnyRate: 1, groupRatio: { default: 1 } }
 }
 
 const originalStorage = useSystemConfigStore.persist.getOptions().storage
@@ -307,7 +309,7 @@ describe('model card original price', () => {
         />
       )
 
-      expect(screen.getByText('67% off')).toBeVisible()
+      expect(screen.getByText('95% off')).toBeVisible()
       expect(screen.getByText(/Official price.*Off-peak/)).toBeVisible()
     } finally {
       cleanup()
