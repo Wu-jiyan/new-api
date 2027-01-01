@@ -82,6 +82,42 @@ func TestTopUpQuotaValidation(t *testing.T) {
 	}
 }
 
+func TestTopUpQuantityPaymentTermsAppliesRangeDiscount(t *testing.T) {
+	oldQuota := common.QuotaPerUnit
+	oldDisplay := operation_setting.GetGeneralSetting().QuotaDisplayType
+	oldDiscounts := operation_setting.GetPaymentSetting().AmountDiscount
+	oldRange := operation_setting.GetPaymentSetting().EnableRangeDiscount
+	oldRatio, oldBackend := common.TopupGroupRatio2JSONString(), common.IsMasterNode
+	t.Cleanup(func() {
+		common.QuotaPerUnit = oldQuota
+		operation_setting.GetGeneralSetting().QuotaDisplayType = oldDisplay
+		operation_setting.GetPaymentSetting().AmountDiscount = oldDiscounts
+		operation_setting.GetPaymentSetting().EnableRangeDiscount = oldRange
+		common.IsMasterNode = oldBackend
+		require.NoError(t, common.UpdateTopupGroupRatioByJSONString(oldRatio))
+	})
+	common.QuotaPerUnit = 500000
+	operation_setting.GetGeneralSetting().QuotaDisplayType = operation_setting.QuotaDisplayTypeUSD
+	operation_setting.GetPaymentSetting().AmountDiscount = map[int]float64{
+		100: 0.99,
+		200: 0.98,
+		500: 0.97,
+	}
+	operation_setting.GetPaymentSetting().EnableRangeDiscount = true
+	require.NoError(t, common.UpdateTopupGroupRatioByJSONString(`{"default":1}`))
+
+	plain, err := parseTopUpQuantity(1000)
+	require.NoError(t, err)
+	assert.InDelta(t, 970, plain.payMoney(1, "default"), 0.0001)
+
+	exact, err := parseTopUpQuantity(500)
+	require.NoError(t, err)
+	assert.InDelta(t, 485, exact.payMoney(1, "default"), 0.0001)
+
+	operation_setting.GetPaymentSetting().EnableRangeDiscount = false
+	assert.InDelta(t, 1000, plain.payMoney(1, "default"), 0.0001)
+}
+
 func TestValidateTopUpQuotaReturnsMaximumAmount(t *testing.T) {
 	oldQuotaPerUnit := common.QuotaPerUnit
 	oldDisplayType := operation_setting.GetGeneralSetting().QuotaDisplayType

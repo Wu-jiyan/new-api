@@ -389,10 +389,7 @@ func (q topUpQuantity) paymentTerms(unitPrice float64, group string) (groupRatio
 	if ratio == 0 {
 		ratio = 1
 	}
-	discount := operation_setting.GetPaymentSetting().AmountDiscount[int(q.requested)]
-	if discount <= 0 {
-		discount = 1
-	}
+	discount := operation_setting.GetPaymentSetting().GetAmountDiscount(int(q.requested))
 	for _, value := range []float64{unitPrice, ratio, discount} {
 		if !(value > 0) || math.IsInf(value, 0) {
 			return decimal.Zero, decimal.Zero
