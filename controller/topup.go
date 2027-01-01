@@ -280,15 +280,34 @@ func startEpayPurchase(ctx context.Context, client *epay.Client, args *epay.Purc
 		return "", nil, errors.New("epay create order partner id mismatch")
 	}
 	payType := strings.TrimSpace(fields["pay_type"])
-	if !strings.EqualFold(payType, "jump") {
+	switch {
+	case strings.EqualFold(payType, "jump"):
+		payInfo := strings.TrimSpace(fields["pay_info"])
+		parsedPayURL, err := url.Parse(payInfo)
+		if err != nil || (!strings.EqualFold(parsedPayURL.Scheme, "http") && !strings.EqualFold(parsedPayURL.Scheme, "https")) || parsedPayURL.Host == "" {
+			return "", nil, errors.New("epay create order returned invalid payment URL")
+		}
+		return payInfo, map[string]string{}, nil
+	case strings.EqualFold(payType, "qrcode"):
+		// Some Epay channels return a QR payload instead of a jump URL. Send
+		// the browser to the gateway's own cashier page, which renders the QR
+		// code and polls the order, matching the classic pay/submit flow.
+		tradeNo := strings.TrimSpace(fields["trade_no"])
+		if tradeNo == "" {
+			return "", nil, errors.New("epay create order returned qrcode without trade_no")
+		}
+		cashierURL := *client.BaseUrl
+		cashierURL.Path = path.Join(cashierURL.Path, "/cashier.php")
+		cashierURL.RawPath = ""
+		cashierURL.RawQuery = ""
+		cashierURL.Fragment = ""
+		query := cashierURL.Query()
+		query.Set("trade_no", tradeNo)
+		cashierURL.RawQuery = query.Encode()
+		return cashierURL.String(), map[string]string{}, nil
+	default:
 		return "", nil, fmt.Errorf("epay create order returned unsupported pay_type %q", payType)
 	}
-	payInfo := strings.TrimSpace(fields["pay_info"])
-	parsedPayURL, err := url.Parse(payInfo)
-	if err != nil || (!strings.EqualFold(parsedPayURL.Scheme, "http") && !strings.EqualFold(parsedPayURL.Scheme, "https")) || parsedPayURL.Host == "" {
-		return "", nil, errors.New("epay create order returned invalid payment URL")
-	}
-	return payInfo, map[string]string{}, nil
 }
 
 // Keep the original selection for preset discounts, its value in price

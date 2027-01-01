@@ -673,7 +673,11 @@ func TestEpayRSAModeCreatesOrdersServerSide(t *testing.T) {
 			respFields["code"] = "-1"
 			respFields["msg"] = "gateway rejected"
 		case "bad_pay_type":
+			respFields["pay_type"] = "html"
+		case "qrcode":
 			respFields["pay_type"] = "qrcode"
+			respFields["trade_no"] = "202612310002"
+			respFields["pay_info"] = "weixin://wxpay/bizpayurl?pr=test"
 		case "bad_url":
 			respFields["pay_info"] = "javascript:alert(1)"
 		}
@@ -761,6 +765,19 @@ func TestEpayRSAModeCreatesOrdersServerSide(t *testing.T) {
 	var latestSub model.SubscriptionOrder
 	require.NoError(t, db.Last(&latestSub).Error)
 	assert.Equal(t, common.TopUpStatusPending, latestSub.Status)
+
+	// A QR-code checkout is routed to the gateway cashier page, which renders
+	// the QR payload and polls the order for the browser.
+	mode = "qrcode"
+	rec = callTopUp()
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &payResp))
+	assert.Equal(t, "success", payResp.Message)
+	assert.Equal(t, gateway.URL+"/cashier.php?trade_no=202612310002", payResp.URL)
+	assert.Empty(t, payResp.Data)
+	require.NoError(t, db.Last(&latestTopUp).Error)
+	assert.Equal(t, common.TopUpStatusPending, latestTopUp.Status)
+	mode = "ok"
 
 	// Definite gateway failures mark top-up orders failed and subscription orders expired.
 	for _, failMode := range []string{"bad_sig", "bad_code", "bad_pay_type", "bad_url", "bad_pid", "redirect"} {
