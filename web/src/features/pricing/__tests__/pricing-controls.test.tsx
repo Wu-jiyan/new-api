@@ -39,7 +39,7 @@ import {
 } from '../components/pricing-toolbar'
 import { SORT_OPTIONS } from '../constants'
 import { useFilters } from '../hooks/use-filters'
-import { filterByQuotaType } from '../lib/filters'
+import { filterAndSortModels, filterByQuotaType } from '../lib/filters'
 import type { ScoreDimension } from '../lib/scores'
 import type { PricingModel } from '../types'
 
@@ -301,6 +301,68 @@ describe('pricing controls', () => {
       ).toBeVisible()
     }
   )
+
+  it('matches the type filter and counts to the selected group when a model has both token and task prices', () => {
+    const schema = { seconds: { type: 'number', unit: 'second' } } as const
+    const ordinary: PricingModel = {
+      id: 2,
+      model_name: 'text',
+      quota_type: 0,
+      model_ratio: 1,
+      completion_ratio: 1,
+      enable_groups: ['default'],
+    }
+    const shared: PricingModel = {
+      ...ordinary,
+      id: 1,
+      model_name: 'shared',
+      enable_groups: ['default', 'premium'],
+      ordinary_pricing: true,
+      ordinary_pricing_groups: ['default'],
+      billing_usage_schema: schema,
+      billing_plugin_variants: [
+        {
+          plugin_key: 'video',
+          plugin_name: 'Video',
+          enable_groups: ['premium'],
+          billing_expr: 'tier("video", u("seconds") * 0.4)',
+          billing_usage_schema: schema,
+        },
+      ],
+    }
+    const models = [shared, ordinary]
+    const props = { ...toolbarProps(), models }
+    const filters = {
+      group: 'premium',
+      search: '',
+      vendor: 'all',
+      endpointType: 'all',
+      modality: 'all',
+      tag: 'all',
+      rating: 'all',
+      sortBy: 'name',
+    }
+    const { rerender } = render(<PricingSidebar {...props} />)
+    expect(
+      screen.getByRole('button', { name: /^Token-based\s*2$/ })
+    ).toBeVisible()
+    rerender(<PricingSidebar {...props} groupFilter='premium' />)
+    expect(
+      filterAndSortModels(models, { ...filters, quotaType: 'task' })
+    ).toEqual([shared])
+    expect(
+      filterAndSortModels(models, { ...filters, quotaType: 'token' })
+    ).toEqual([])
+    expect(
+      screen.getByRole('button', { name: /^Task billing\s*1$/ })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /^Token-based\s*0$/ })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /^All Models\s*1$/ })
+    ).toBeVisible()
+  })
 
   it('counts each model once per filter and updates counts when the catalog changes', () => {
     const props = toolbarProps()

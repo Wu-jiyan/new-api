@@ -2,9 +2,13 @@ package newapi
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/channel"
 	"github.com/QuantumNous/new-api/relay/channel/claude"
 	"github.com/QuantumNous/new-api/relay/channel/gemini"
@@ -36,6 +40,44 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 		return relaycommon.GetFullRequestURL(info.ChannelBaseUrl, "/v1/alpha/search", info.ChannelType), nil
 	case relayconstant.RelayModeSystemOne:
 		return relaycommon.GetFullRequestURL(info.ChannelBaseUrl, "/v1/systemone", info.ChannelType), nil
+	}
+	if info.RelayMode == relayconstant.RelayModeGemini ||
+		(info.RelayFormat == types.RelayFormatGemini && info.RelayMode != relayconstant.RelayModeEmbeddings) {
+		modelName := info.UpstreamModelName
+		if modelName == "" {
+			modelName = info.OriginModelName
+		}
+		encodedModel, ok := common.EncodeModelPath(modelName)
+		if !ok {
+			return "", errors.New("invalid upstream model name")
+		}
+		version := "v1beta"
+		parsedAction := ""
+		if parsedURL, err := url.Parse(info.RequestURLPath); err == nil {
+			if parsedVersion, _, actionName, ok := common.ParseGeminiModelActionURL(parsedURL); ok {
+				version = parsedVersion
+				parsedAction = actionName
+			} else if strings.HasPrefix(parsedURL.Path, "/v1/models/") {
+				version = "v1"
+			}
+		}
+		action := "generateContent"
+		switch {
+		case info.IsNativeGeminiEmbedding():
+			if info.IsGeminiBatchEmbedding {
+				action = "batchEmbedContents"
+			} else {
+				action = "embedContent"
+			}
+		case info.IsStream:
+			action = "streamGenerateContent?alt=sse"
+		case parsedAction == "embedContent", parsedAction == "batchEmbedContents":
+			action = parsedAction
+		case parsedAction == "streamGenerateContent":
+			action = "streamGenerateContent?alt=sse"
+		}
+		requestPath := fmt.Sprintf("/%s/models/%s:%s", version, encodedModel, action)
+		return relaycommon.GetFullRequestURL(info.ChannelBaseUrl, requestPath, info.ChannelType), nil
 	}
 	return relaycommon.GetFullRequestURL(info.ChannelBaseUrl, info.RequestURLPath, info.ChannelType), nil
 }

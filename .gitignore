@@ -31,8 +31,6 @@ tiktoken_cache
 /_tmp_*.py
 docs/superpowers/plans/
 
-electron/node_modules
-electron/dist
 /data/
 .gomodcache/
 .gocache-temp

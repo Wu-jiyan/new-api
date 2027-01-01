@@ -100,8 +100,7 @@ export function parseEndpointKeys(items: PrefillGroup['items']): string[] {
       return parsed
         .map((item) => {
           if (typeof item === 'string') return item
-          if (typeof item?.name === 'string') return item.name
-          return ''
+          return typeof item?.name === 'string' ? item.name : ''
         })
         .filter(Boolean)
     }

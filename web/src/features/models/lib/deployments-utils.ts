@@ -21,12 +21,8 @@ export function normalizeDeploymentStatus(status: unknown) {
 }
 
 export function formatRemainingMinutes(mins: unknown) {
-  let n = Number.NaN
-  if (typeof mins === 'string') {
-    n = Number(mins)
-  } else if (typeof mins === 'number') {
-    n = mins
-  }
+  if (typeof mins !== 'string' && typeof mins !== 'number') return null
+  const n = Number(mins)
   if (!Number.isFinite(n)) return null
 
   const total = Math.max(0, Math.round(n))

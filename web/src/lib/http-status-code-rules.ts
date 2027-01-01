@@ -43,7 +43,7 @@ export function parseHttpStatusCodeRules(
     }
   }
 
-  const sanitized = raw.replaceAll(/[，]/g, ',')
+  const sanitized = raw.replaceAll('，', ',')
   const segments = sanitized
     .split(',')
     .map((s) => s.trim())

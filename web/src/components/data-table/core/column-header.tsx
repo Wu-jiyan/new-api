@@ -51,13 +51,10 @@ export function DataTableColumnHeader<TData, TValue>({
     return <div className={cn(className)}>{title}</div>
   }
 
-  const sortedDirection = column.getIsSorted()
-  let sortIcon = <CaretSortIcon className='ms-2 h-4 w-4' />
-  if (sortedDirection === 'desc') {
-    sortIcon = <ArrowDownIcon className='ms-2 h-4 w-4' />
-  } else if (sortedDirection === 'asc') {
-    sortIcon = <ArrowUpIcon className='ms-2 h-4 w-4' />
-  }
+  const direction = column.getIsSorted()
+  let SortIcon = CaretSortIcon
+  if (direction === 'desc') SortIcon = ArrowDownIcon
+  if (direction === 'asc') SortIcon = ArrowUpIcon
 
   return (
     <div className={cn('flex items-center space-x-2', className)}>
@@ -72,7 +69,7 @@ export function DataTableColumnHeader<TData, TValue>({
           }
         >
           <span>{title}</span>
-          {sortIcon}
+          <SortIcon className='ms-2 h-4 w-4' />
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start'>
           <DropdownMenuItem onClick={() => column.toggleSorting(false)}>

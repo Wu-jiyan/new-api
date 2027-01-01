@@ -313,6 +313,63 @@ it('refreshes memoized provider prices when the group or display currency change
   }
 })
 
+it('limits each provider to its own group prices on cards and in details', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(client)
+  const shared = {
+    ...model,
+    enable_groups: ['default', 'vip'],
+    group_ratio: { default: 1, vip: 3 },
+    billing_plugin_variants: ['default', 'vip'].map((group) => ({
+      plugin_key: group,
+      plugin_name: group === 'default' ? 'Alpha' : 'Beta',
+      enable_groups: [group],
+      billing_expr: model.billing_expr ?? '',
+      billing_usage_schema: model.billing_usage_schema ?? {},
+    })),
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <div data-testid='all-prices'>
+        <ModelCard model={shared} onClick={vi.fn()} />
+      </div>
+      <div data-testid='vip-price'>
+        <ModelPriceCell
+          model={{
+            ...shared,
+            ordinary_pricing: true,
+            ordinary_pricing_groups: ['default'],
+          }}
+          options={{ selectedGroup: 'vip' }}
+        />
+      </div>
+      <ModelDetailsContent
+        model={shared}
+        groupRatio={shared.group_ratio}
+        usableGroup={{ default: '', vip: '' }}
+        endpointMap={{}}
+        autoGroups={[]}
+        priceRate={1}
+        usdExchangeRate={1}
+        tokenUnit='M'
+      />
+    </QueryClientProvider>
+  )
+  expect(screen.getByTestId('all-prices')).toHaveTextContent(/0\.22.*0\.66/)
+  expect(screen.getByTestId('vip-price')).toHaveTextContent('0.66/unit')
+  expect(screen.getByTestId('vip-price')).not.toHaveTextContent('2 providers')
+  const alpha = screen.getByRole('tabpanel', { name: 'Alpha' })
+  expect(alpha).toHaveTextContent('default')
+  expect(alpha).not.toHaveTextContent('vip')
+  await userEvent.setup().click(screen.getByRole('tab', { name: 'Beta' }))
+  const beta = screen.getByRole('tabpanel', { name: 'Beta' })
+  expect(beta).toHaveTextContent('vip')
+  expect(beta).not.toHaveTextContent('default')
+})
+
 it('shows one standard task price and a localized group price without duplicate tiers', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
   const client = new QueryClient({
@@ -649,6 +706,24 @@ function renderModelDetails(target: PricingModel) {
     </QueryClientProvider>
   )
 }
+
+it('shows a single unavailable notice when the server filters out every provider', () => {
+  renderModelDetails({
+    ...model,
+    price_unavailable: true,
+    model_price: 0,
+    billing_mode: undefined,
+    billing_expr: undefined,
+    billing_usage_schema: undefined,
+    billing_plugin_usage_schemas: {
+      archived: { seconds: { type: 'number', unit: 'second' } },
+    },
+  })
+  expect(screen.getByText('No available price')).toBeVisible()
+  expect(screen.queryByText('Pricing by Group')).not.toBeInTheDocument()
+  expect(screen.queryByText('Token-based')).not.toBeInTheDocument()
+  expect(screen.queryByText(/\$[0-9]/)).not.toBeInTheDocument()
+})
 
 it('shows the chat token price beside a plugin that cannot use it when ordinary requests still pay it', async () => {
   renderModelDetails({
@@ -1097,4 +1172,52 @@ it('labels fallback duration rows as Other in the detail price table', () => {
   expect(specTexts.indexOf('720p · 12s')).toBeLessThan(
     specTexts.indexOf('720p · Other')
   )
+})
+
+it.each([
+  { charges: [0.6, 0], expected: '0 – 0.6/request' },
+  { charges: [0, 0.6], expected: '0 – 0.6/request' },
+  { charges: [0.6, undefined], expected: '0.6/request' },
+  { charges: [0, 0], expected: '' },
+])(
+  'shows the request charge across configured providers with fees $charges',
+  ({ charges, expected }) => {
+    const shared: PricingModel = {
+      ...model,
+      billing_plugin_variants: charges.map((charge, index) => ({
+        plugin_key: String(index),
+        plugin_name: String(index),
+        billing_usage_schema: model.billing_usage_schema ?? {},
+        billing_expr:
+          charge === undefined
+            ? ''
+            : `tier("base", ${charge} + u("clips") * 0)`,
+      })),
+    }
+    const { container } = render(<ModelPriceCell model={shared} />)
+    // The fork surfaces the zero-priced usage field explicitly beside the
+    // request charge. The request charge itself keeps the upstream label.
+    expect(container).toHaveTextContent('Song generation unit price0/unit')
+    if (expected) {
+      expect(container).toHaveTextContent(`Additional charge${expected}`)
+    } else {
+      expect(container).not.toHaveTextContent('/request')
+    }
+  }
+)
+
+it('renders a usage field named constant beside a separate request charge without duplicate keys', () => {
+  const errors = vi.spyOn(console, 'error')
+  const { container } = render(
+    <ModelPriceCell
+      model={{
+        ...model,
+        billing_expr: 'tier("base", 0.6 + u("constant") * 0.2)',
+        billing_usage_schema: { constant: { type: 'number', unit: 'second' } },
+      }}
+    />
+  )
+  expect(container).toHaveTextContent('0.2/s')
+  expect(container).toHaveTextContent('0.6/request')
+  expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/i)
 })

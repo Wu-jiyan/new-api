@@ -65,6 +65,9 @@ export type DynamicPriceOptions = {
   priceRate?: number
   usdExchangeRate?: number
   groupRatioMultiplier?: number
+  // Cards and table cells summarize the best available provider prices.
+  // The details page also requests unadjusted base prices.
+  useProviderGroups?: boolean
   usageSchema?: BillingUsageSchema
   now?: Date
 }
@@ -175,6 +178,7 @@ export function isTaskUsagePricingModel(model: PricingModel): boolean {
 }
 
 export function isUnconfiguredTaskUsageModel(model: PricingModel): boolean {
+  if (model.price_unavailable) return true
   if (model.billing_plugin_variants?.length) {
     return model.billing_plugin_variants.every((variant) =>
       variant.billing_mode === 'ratio'
@@ -351,7 +355,7 @@ export function getDynamicPriceEntries(
       if (!Number.isFinite(value) || value < 0 || !definition.unit) return []
       return [
         {
-          key: field,
+          key: `usage:${field}`,
           field,
           label: field,
           shortLabel: field,
@@ -419,35 +423,55 @@ export function getDynamicPriceEntries(
   })
 }
 
+export function hasProviderGroups(model: PricingModel): boolean {
+  return !!model.billing_plugin_variants?.some(
+    (variant) => variant.enable_groups?.length
+  )
+}
+
 export function getDynamicPricingSummary(
   model: PricingModel,
   options: DynamicPriceOptions
 ): DynamicPricingSummary | null {
   const variants = model.billing_plugin_variants
   if (variants?.length) {
-    const summaries = variants.flatMap((variant) => {
-      const summary = getDynamicPricingSummary(
-        withPluginPricing(model, variant),
-        options
-      )
-      return summary ? [summary] : []
-    })
+    const byGroup = options.useProviderGroups && hasProviderGroups(model)
+    // For the all-groups view, apply the cheapest eligible group to each
+    // provider before merging ranges. Other callers expect raw unit prices.
+    const display = byGroup ? { ...options, groupRatioMultiplier: 1 } : options
+    const summaries: DynamicPricingSummary[] = []
     const perCallEntries: DynamicPriceEntry[] = []
-    if (
-      model.quota_type === 1 &&
-      typeof model.model_price === 'number' &&
-      variants.some((variant) => variant.billing_mode === 'ratio')
-    ) {
-      perCallEntries.push({
-        key: 'modelPrice',
-        field: 'modelPrice',
-        label: 'Price per request',
-        shortLabel: 'Per-call',
-        labelKind: 'i18n',
-        value: model.model_price,
-        formatted: formatTaskUsageUnitPrice(model.model_price, options),
-        unit: 'request',
-      })
+    for (const variant of variants) {
+      const provider = withPluginPricing(model, variant)
+      const ratio = byGroup ? getDisplayGroupRatio(provider) : 1
+      const summary = getDynamicPricingSummary(provider, display)
+      if (summary) {
+        if (ratio !== 1) {
+          summary.entries = summary.entries.map((entry) => ({
+            ...entry,
+            minValue: (entry.minValue ?? entry.value) * ratio,
+            maxValue: (entry.maxValue ?? entry.value) * ratio,
+          }))
+        }
+        summaries.push(summary)
+      }
+      if (
+        variant.billing_mode === 'ratio' &&
+        model.quota_type === 1 &&
+        typeof model.model_price === 'number'
+      ) {
+        const value = model.model_price * ratio
+        perCallEntries.push({
+          key: 'modelPrice',
+          field: 'modelPrice',
+          label: 'Price per request',
+          shortLabel: 'Per-call',
+          labelKind: 'i18n',
+          value,
+          formatted: formatTaskUsageUnitPrice(value, display),
+          unit: 'request',
+        })
+      }
     }
     const ranges = new Map<
       string,
@@ -476,16 +500,30 @@ export function getDynamicPricingSummary(
         })
       }
     }
+    // Zero charges have no display entry. Include those providers in an
+    // existing range, but do not turn an unpriced provider into a free one.
+    const surcharge = ranges.get('constant:request')
+    if (
+      surcharge &&
+      (perCallEntries.length > 0 ||
+        summaries.some((summary) =>
+          summary.tiers.some(
+            (tier) => isTaskPricingTier(tier) && tier.constant === 0
+          )
+        ))
+    ) {
+      surcharge.min = 0
+    }
     const entries = [...ranges.values()].map(({ entry, min, max }) => ({
       ...entry,
       value: min,
       minValue: min,
       maxValue: max,
-      formatted: formatTaskUsageUnitPrice(min, options),
+      formatted: formatTaskUsageUnitPrice(min, display),
       formattedRange:
         min === max
           ? undefined
-          : `${formatTaskUsageUnitPrice(min, options)} – ${formatTaskUsageUnitPrice(max, options)}`,
+          : `${formatTaskUsageUnitPrice(min, display)} – ${formatTaskUsageUnitPrice(max, display)}`,
     }))
     const primaryKeys = new Set(
       summaries.flatMap((summary) =>
@@ -590,7 +628,7 @@ export function getDynamicPricingSummary(
     )
     const constantPrices = taskTiers
       .map((taskTier) => taskTier.constant)
-      .filter((value) => Number.isFinite(value) && value > 0)
+      .filter((value) => Number.isFinite(value))
     const hasConstantOnlyTiers = taskTiers.some(
       (taskTier) =>
         taskTier.constant > 0 &&
@@ -675,7 +713,6 @@ export function getDynamicPricingSummary(
           })
       }
     }
-
     if (!resolutionTaskEntries) {
       const priceRanges = new Map<string, { min: number; max: number }>()
       for (const [field] of getTaskNumberFields(model.billing_usage_schema)) {
@@ -691,8 +728,30 @@ export function getDynamicPricingSummary(
           priceRanges.set(field, { min, max })
         }
       }
+      // The last tier may have no request charge even when other tiers do.
+      let minCharge = Infinity
+      let maxCharge = 0
+      for (const taskTier of tiers) {
+        if (!isTaskPricingTier(taskTier)) continue
+        minCharge = Math.min(minCharge, taskTier.constant)
+        maxCharge = Math.max(maxCharge, taskTier.constant)
+      }
+      if (
+        maxCharge > 0 &&
+        tier &&
+        isTaskPricingTier(tier) &&
+        tier.constant === 0
+      ) {
+        entries = getDynamicPriceEntries(
+          { ...tier, constant: maxCharge },
+          priceOptions
+        )
+      }
       entries = entries.map((entry) => {
-        const range = priceRanges.get(entry.field)
+        const range =
+          entry.unit === 'request' && entry.field === 'constant'
+            ? { min: minCharge, max: maxCharge }
+            : priceRanges.get(entry.field)
         if (!range) return entry
         return {
           ...entry,
@@ -708,7 +767,7 @@ export function getDynamicPricingSummary(
       // example seconds and resolution) carry the whole price in `constant`.
       // The fallback tier only describes one combination, so quote the full
       // constant range on the card when every tier is a fixed request price.
-      if (!hasUnitPrices && constantPrices.length > 0) {
+      if (!hasUnitPrices && constantPrices.some((value) => value > 0)) {
         const min = Math.min(...constantPrices)
         const max = Math.max(...constantPrices)
         constantOnlyTask = true
@@ -716,8 +775,8 @@ export function getDynamicPricingSummary(
           {
             key: 'constant',
             field: 'constant',
-            label: 'Price per request',
-            shortLabel: 'Per-call',
+            label: 'Additional charge',
+            shortLabel: 'Additional charge',
             labelKind: 'i18n',
             value: min,
             minValue: min,
@@ -798,9 +857,18 @@ export function getCardExamplePrice(
     const variant = model.billing_plugin_variants.find(
       (provider) => provider.billing_expr
     )
-    return variant
-      ? getCardExamplePrice(withPluginPricing(model, variant), options)
-      : null
+    if (!variant) return null
+    const provider = withPluginPricing(model, variant)
+    if (!options.useProviderGroups) {
+      return getCardExamplePrice(provider, options)
+    }
+    const ratio = getDisplayGroupRatio(provider)
+    const example = getCardExamplePrice(provider, {
+      ...options,
+      groupRatioMultiplier: ratio,
+    })
+    // Match the numeric total used for sorting to the provider price on the card.
+    return example && { ...example, total: example.total * ratio }
   }
   if (!isTaskUsagePricingModel(model)) return null
   const schema = model.billing_usage_schema
