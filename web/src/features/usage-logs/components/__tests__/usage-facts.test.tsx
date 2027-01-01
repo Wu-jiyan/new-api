@@ -125,12 +125,16 @@ test('splits OpenAI cache writes into 30-minute and 12-hour rows with their pric
     },
     4000
   )
-  expect(screen.getByText('500').previousElementSibling).toHaveTextContent(
-    'Cache Write (30m)'
-  )
-  expect(screen.getByText('1,000').previousElementSibling).toHaveTextContent(
-    'Cache Write (12h)'
-  )
+  expect(
+    screen
+      .getAllByText('Cache Write (30m)')
+      .some((label) => label.nextElementSibling?.textContent === '500')
+  ).toBe(true)
+  expect(
+    screen
+      .getAllByText('Cache Write (12h)')
+      .some((label) => label.nextElementSibling?.textContent === '1,000')
+  ).toBe(true)
   expect(screen.queryByText('Cache Write')).toBeNull()
   expect(screen.getByText('$12.5/M').previousElementSibling).toHaveTextContent(
     'Cache Write (30m)'

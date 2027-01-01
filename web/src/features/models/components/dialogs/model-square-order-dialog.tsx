@@ -29,6 +29,7 @@ import { toast } from 'sonner'
 
 import { AutoGroupOrderItem } from '@/components/auto-group-order-item'
 import { Dialog } from '@/components/dialog'
+import { TokenCountValue } from '@/components/token-count-value'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import { FieldSet } from '@/components/ui/field'
@@ -432,7 +433,17 @@ export function ModelSquareOrderDialog(props: ModelSquareOrderDialogProps) {
                       )}
                     </div>
                     <span className='shrink-0 pe-1 text-sm tabular-nums'>
-                      {formatCompactNumber(row.usage, locale)}
+                      {metric === 'tokens' ? (
+                        <TokenCountValue
+                          tokens={row.usage}
+                          defaultMode='compact'
+                          compactFormatter={(value) =>
+                            formatCompactNumber(value, locale)
+                          }
+                        />
+                      ) : (
+                        formatCompactNumber(row.usage, locale)
+                      )}
                     </span>
                   </li>
                 ))}

@@ -20,9 +20,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { useTokenCountDisplayStore } from '@/stores/token-count-display-store'
 
 import { ModelSquareOrderDialog } from '../components/dialogs/model-square-order-dialog'
 
@@ -75,7 +76,12 @@ function renderDialog(onOpenChange = vi.fn(), initiallyOpen = true) {
   }
 }
 
+beforeEach(() => {
+  useTokenCountDisplayStore.setState({ expanded: false, collapsed: false })
+})
+
 afterEach(() => {
+  useTokenCountDisplayStore.setState({ expanded: false, collapsed: false })
   vi.restoreAllMocks()
 })
 
@@ -225,5 +231,52 @@ describe('model square order dialog', () => {
     expect(
       await screen.findByText('No usage data, so models are ordered by name.')
     ).toBeVisible()
+  })
+
+  it('toggles every token count in the preview while keeping request counts plain', async () => {
+    mockApi(
+      { 'model_square_setting.sort_mode': 'usage' },
+      {
+        alpha: { requests: 1_234_567, tokens: 42 },
+        beta: { requests: 12_345, tokens: 1_234_567 },
+        gamma: { requests: 3, tokens: 12_345 },
+      }
+    )
+    const user = userEvent.setup()
+    renderDialog()
+
+    const preview = await screen.findByRole('list', { name: 'Current order' })
+    const rows = () => within(preview).getAllByRole('listitem')
+    expect(rows()).toHaveLength(3)
+    // Tokens are the default metric and start compact, as before.
+    expect(rows()[0]).toHaveTextContent(/^1.*beta.*1\.2M$/)
+    expect(rows()[1]).toHaveTextContent(/^2.*gamma.*12\.3K$/)
+    expect(rows()[2]).toHaveTextContent(/^3.*alpha.*42$/)
+    const tokenButtons = within(preview).getAllByRole('button')
+    expect(tokenButtons).toHaveLength(3)
+    expect(tokenButtons[0]).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(tokenButtons[0])
+    expect(rows()[0]).toHaveTextContent(/^1.*beta.*1,234,567$/)
+    expect(rows()[1]).toHaveTextContent(/^2.*gamma.*12,345$/)
+    expect(rows()[2]).toHaveTextContent(/^3.*alpha.*42$/)
+    for (const button of within(preview).getAllByRole('button')) {
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Requests' }))
+
+    expect(rows()[0]).toHaveTextContent(/^1.*alpha.*1\.2M$/)
+    expect(rows()[1]).toHaveTextContent(/^2.*beta.*12\.3K$/)
+    expect(rows()[2]).toHaveTextContent(/^3.*gamma.*3$/)
+    expect(within(preview).queryByRole('button')).not.toBeInTheDocument()
+
+    // Switching back to tokens keeps the visitor's exact choice.
+    await user.click(screen.getByRole('button', { name: 'Tokens' }))
+    expect(rows()[0]).toHaveTextContent(/^1.*beta.*1,234,567$/)
+    expect(within(preview).getAllByRole('button')[0]).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
   })
 })

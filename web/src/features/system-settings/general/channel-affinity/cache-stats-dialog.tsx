@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
+import { TokenCountValue } from '@/components/token-count-value'
 import { formatTimestampToDate } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 
@@ -81,7 +82,11 @@ export function CacheStatsDialog(props: Props) {
   const rows = useMemo(() => {
     if (!stats) return []
     const s = stats
-    const data: { key: string; value: string | number }[] = []
+    const data: {
+      key: string
+      value: string | number
+      tokenCount?: boolean
+    }[] = []
     const hit = Number(s.hit || 0)
     const total = Number(s.total || 0)
 
@@ -128,15 +133,33 @@ export function CacheStatsDialog(props: Props) {
     const totalTokens = Number(s.total_tokens || 0)
 
     if (promptTokens > 0) {
-      data.push({ key: 'Prompt tokens', value: promptTokens })
+      data.push({
+        key: 'Prompt tokens',
+        value: promptTokens,
+        tokenCount: true,
+      })
     }
     if (cachedTokens > 0) {
-      data.push({ key: 'Cached tokens', value: cachedTokens })
+      data.push({
+        key: 'Cached tokens',
+        value: cachedTokens,
+        tokenCount: true,
+      })
     }
     if (completionTokens > 0) {
-      data.push({ key: 'Completion tokens', value: completionTokens })
+      data.push({
+        key: 'Completion tokens',
+        value: completionTokens,
+        tokenCount: true,
+      })
     }
-    if (totalTokens > 0) data.push({ key: 'Total tokens', value: totalTokens })
+    if (totalTokens > 0) {
+      data.push({
+        key: 'Total tokens',
+        value: totalTokens,
+        tokenCount: true,
+      })
+    }
 
     return data
   }, [stats, props.target, t])
@@ -169,7 +192,15 @@ export function CacheStatsDialog(props: Props) {
             >
               <span className='text-muted-foreground'>{row.key}</span>
               <span className='text-right font-medium break-all'>
-                {row.value}
+                {row.tokenCount ? (
+                  <TokenCountValue
+                    tokens={Number(row.value)}
+                    defaultMode='exact'
+                    exactFormatter={(v) => String(v)}
+                  />
+                ) : (
+                  row.value
+                )}
               </span>
             </div>
           ))}

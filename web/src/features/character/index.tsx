@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
+import { TokenCountValue } from '@/components/token-count-value'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -304,7 +305,12 @@ export default function CharacterDetailPage() {
           <div className='mb-2 flex items-center justify-between text-sm'>
             <span className='font-medium'>{t('character.stageProgress')}</span>
             <span className='text-muted-foreground'>
-              {t('character.usedTokens')} {formatTokens(character.total_tokens)}
+              {t('character.usedTokens')}{' '}
+              <TokenCountValue
+                tokens={character.total_tokens}
+                defaultMode='compact'
+                compactFormatter={(v) => formatTokens(v)}
+              />
             </span>
           </div>
           <div className='space-y-2'>
@@ -344,9 +350,18 @@ export default function CharacterDetailPage() {
                   )}
                   {!stage.claimed && !stage.eligible && (
                     <span className='text-muted-foreground text-xs'>
-                      {stage.affinity_required && !affinityReady
-                        ? `♥ ${character.affinity}/${stage.affinity_required}`
-                        : `${formatTokens(stage.unlock_tokens)} tokens`}
+                      {stage.affinity_required && !affinityReady ? (
+                        `♥ ${character.affinity}/${stage.affinity_required}`
+                      ) : (
+                        <>
+                          <TokenCountValue
+                            tokens={stage.unlock_tokens}
+                            defaultMode='compact'
+                            compactFormatter={(v) => formatTokens(v)}
+                          />{' '}
+                          tokens
+                        </>
+                      )}
                     </span>
                   )}
                 </>
@@ -365,15 +380,24 @@ export default function CharacterDetailPage() {
                 </>
               )
               return (
-                <button
-                  type='button'
+                <div
+                  role='button'
+                  tabIndex={0}
                   key={stage.index}
                   className={cn(
-                    'relative flex w-full items-center justify-between gap-2 overflow-hidden rounded-lg border px-4 py-2.5 text-left transition-colors',
+                    'relative flex w-full cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-lg border px-4 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
                     stage.claimed ? 'hover:bg-accent' : 'opacity-80',
                     activeStage === stage.index && 'border-primary bg-accent'
                   )}
                   onClick={() => setActiveStage(stage.index)}
+                  onKeyDown={(e) => {
+                    // Nested token-count and unlock buttons handle their own keys.
+                    if (e.target !== e.currentTarget) return
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setActiveStage(stage.index)
+                    }
+                  }}
                 >
                   {!stage.claimed && !stage.eligible && tokenPct < 100 && (
                     <span className='bg-muted absolute inset-x-0 bottom-0 h-1'>
@@ -388,7 +412,7 @@ export default function CharacterDetailPage() {
                     <span className='font-medium'>{stage.name}</span>
                   </div>
                   {right}
-                </button>
+                </div>
               )
             })}
           </div>

@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
+import { TokenCountValue } from '@/components/token-count-value'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Popover,
@@ -820,14 +821,21 @@ export function useCommonLogsColumns(
           return (
             <div className='flex flex-col gap-0.5'>
               <span className='font-mono text-xs font-medium tabular-nums'>
-                {promptTokens.toLocaleString()} /{' '}
-                {completionTokens.toLocaleString()}
+                <TokenCountValue tokens={promptTokens} defaultMode='exact' /> /{' '}
+                <TokenCountValue
+                  tokens={completionTokens}
+                  defaultMode='exact'
+                />
               </span>
               {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
                 <div className='flex items-center gap-1 text-[11px]'>
                   {cacheReadTokens > 0 && (
                     <span className='text-muted-foreground/60'>
-                      {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
+                      {t('Cache')}↓{' '}
+                      <TokenCountValue
+                        tokens={cacheReadTokens}
+                        defaultMode='exact'
+                      />
                       {cacheRate !== undefined && (
                         <span
                           className={cn('ml-1 font-mono', cacheColor.className)}
@@ -840,7 +848,11 @@ export function useCommonLogsColumns(
                   )}
                   {cacheWriteTokens > 0 && (
                     <span className='text-muted-foreground/60'>
-                      ↑ {cacheWriteTokens.toLocaleString()}
+                      ↑{' '}
+                      <TokenCountValue
+                        tokens={cacheWriteTokens}
+                        defaultMode='exact'
+                      />
                     </span>
                   )}
                 </div>

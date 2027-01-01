@@ -16,9 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { useTokenCountDisplayStore } from '@/stores/token-count-display-store'
 
 import type { ModelRanking } from '../../types'
 import { ModelLeaderboard } from '../model-leaderboard'
@@ -83,5 +85,75 @@ describe('ModelLeaderboard model name layout', () => {
     expect(link).toHaveAttribute('title', LONG_MODEL_NAME)
     expect(link).toHaveClass('line-clamp-2', 'break-all')
     expect(link).not.toHaveClass('truncate')
+  })
+})
+
+describe('ModelLeaderboard token count display', () => {
+  beforeEach(() => {
+    useTokenCountDisplayStore.setState({ expanded: false, collapsed: false })
+  })
+
+  afterEach(() => {
+    useTokenCountDisplayStore.setState({ expanded: false, collapsed: false })
+  })
+
+  test('token counts start with the historical compact value and clicking one switches every other count to exact', () => {
+    render(
+      <ModelLeaderboard
+        rows={[
+          modelRow(),
+          modelRow({
+            rank: 2,
+            model_name: 'openai/gpt-5',
+            total_tokens: 2_500_000,
+          }),
+        ]}
+      />
+    )
+
+    const first = screen.getByRole('button', { name: '1.23M' })
+    const second = screen.getByRole('button', { name: '2.50M' })
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(first)
+
+    expect(screen.getByRole('button', { name: '1,234,567' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(screen.getByRole('button', { name: '2,500,000' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(
+      screen.queryByRole('button', { name: '1.23M' })
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '2,500,000' }))
+
+    expect(screen.getByRole('button', { name: '1.23M' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    expect(screen.getByRole('button', { name: '2.50M' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+  })
+
+  test('clicking a token count does not open the model pricing link', () => {
+    render(<ModelLeaderboard rows={[modelRow()]} />)
+
+    const link = screen.getByRole('link', { name: LONG_MODEL_NAME })
+    const linkClick = vi.fn()
+    link.addEventListener('click', linkClick)
+    const tokenCount = screen.getByRole('button', { name: '1.23M' })
+
+    expect(tokenCount.closest('a')).toBeNull()
+    fireEvent.click(tokenCount)
+
+    expect(linkClick).not.toHaveBeenCalled()
+    expect(tokenCount).toHaveTextContent('1,234,567')
   })
 })

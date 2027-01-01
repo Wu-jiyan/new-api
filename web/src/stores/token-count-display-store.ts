@@ -19,20 +19,43 @@ For commercial licensing, please contact support@quantumnous.com
 import { create } from 'zustand'
 
 /**
- * Token 数量的显示口径：紧凑写（1M / 128K）还是精确值（1,000,000 / 128,000）。
+ * 全站 token 数量的显示口径。各页面历史默认不同（定价/排行榜默认紧凑，
+ * 使用日志默认精确），所以默认状态（expanded 与 collapsed 都为 false）
+ * 时每个展示点保留自己的 defaultMode；任意一处点击后，全站统一跟随用户
+ * 在这次会话里的选择：expanded 表示强制精确，collapsed 表示强制紧凑。
  *
- * 放在全局状态而不是每个数值各自 useState：同一屏上同时出现上下文窗口和最大输出，
- * 各点各的会变成「1M 与 128,000 并存」，读者无法判断两个数字是不是同一口径。
- * 这是纯展示偏好，不落 localStorage —— 刷新后回到营销口径（紧凑写法）。
+ * 纯展示偏好，不落 localStorage —— 刷新后回到各页面原来的默认口径。
  */
+export type TokenCountDisplayMode = 'compact' | 'exact'
+
 type TokenCountDisplayState = {
+  /** 用户明确要求精确值（兼容旧 API：expanded === false 时旧页面为紧凑）。 */
   expanded: boolean
+  /** 用户明确要求紧凑值（历史默认精确的页面点击后进入此状态）。 */
+  collapsed: boolean
+  /** 旧接口：在「紧凑 ↔ 精确」之间切换，默认视作紧凑。 */
   toggleExpanded: () => void
+  /** 从当前展示的形态切换到另一种，用于保留各站点不同的默认口径。 */
+  toggleFrom: (current: TokenCountDisplayMode) => void
+  /** 回到各展示点自己的默认口径。 */
+  reset: () => void
 }
 
 export const useTokenCountDisplayStore = create<TokenCountDisplayState>(
   (set) => ({
     expanded: false,
-    toggleExpanded: () => set((state) => ({ expanded: !state.expanded })),
+    collapsed: false,
+    toggleExpanded: () =>
+      set((state) => {
+        if (state.expanded) return { expanded: false, collapsed: false }
+        return { expanded: true, collapsed: false }
+      }),
+    toggleFrom: (current) =>
+      set(
+        current === 'compact'
+          ? { expanded: true, collapsed: false }
+          : { expanded: false, collapsed: true }
+      ),
+    reset: () => set({ expanded: false, collapsed: false }),
   })
 )

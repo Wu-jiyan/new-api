@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
 
+import { TokenCountValue } from '@/components/token-count-value'
+
 import { formatTokens } from '../lib/format'
 import type { ModelRanking } from '../types'
 import { ModelLink, VendorLink } from './entity-links'
@@ -123,7 +125,10 @@ function ModelList(props: {
                   : 'text-foreground font-mono text-sm font-semibold tabular-nums'
               }
             >
-              {formatTokens(row.total_tokens)}
+              <TokenCountValue
+                tokens={row.total_tokens}
+                compactFormatter={(value) => formatTokens(value)}
+              />
               {!compact && (
                 <>
                   {' '}

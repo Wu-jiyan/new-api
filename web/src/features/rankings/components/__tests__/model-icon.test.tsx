@@ -40,7 +40,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { resolvedLanguage: 'en', language: 'en' },
+  }),
 }))
 
 function modelRow(overrides?: Partial<ModelRanking>): ModelRanking {

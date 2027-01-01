@@ -222,8 +222,11 @@ it('keeps input, output and cache quantities readable without empty metric cells
   renderLogs()
   expect(screen.getByText('Input')).toBeVisible()
   expect(screen.getByText('Output')).toBeVisible()
-  expect(screen.getByText(/300/)).toBeVisible()
-  expect(screen.getByText('Cache ↑ 200')).toBeVisible()
+  expect(screen.getByRole('button', { name: '1,200' })).toBeVisible()
+  expect(screen.getByRole('button', { name: '800' })).toBeVisible()
+  expect(screen.getByRole('button', { name: '300' })).toBeVisible()
+  expect(screen.getByText(/Cache ↑/)).toBeVisible()
+  expect(screen.getByRole('button', { name: '200' })).toBeVisible()
 })
 
 it('shows the established empty state when no logs exist', () => {

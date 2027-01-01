@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
+import { TokenCountValue } from '@/components/token-count-value'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -128,6 +129,9 @@ function CharacterCard(props: CharacterCardProps) {
         tabIndex={0}
         onClick={props.onClick}
         onKeyDown={(e) => {
+          // Nested controls (such as the token-count buttons) handle their
+          // own keyboard activation; only the card itself opens the detail.
+          if (e.target !== e.currentTarget) return
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
             props.onClick()
@@ -224,11 +228,23 @@ function CharacterCard(props: CharacterCardProps) {
 
           <div className='space-y-1'>
             <div className='text-muted-foreground flex items-center justify-between text-xs'>
-              <span>{formatTokens(character.total_tokens)}</span>
               <span>
-                {nextStage
-                  ? formatTokens(nextStage.unlock_tokens)
-                  : t('character.unlocked')}
+                <TokenCountValue
+                  tokens={character.total_tokens}
+                  defaultMode='compact'
+                  compactFormatter={(v) => formatTokens(v)}
+                />
+              </span>
+              <span>
+                {nextStage ? (
+                  <TokenCountValue
+                    tokens={nextStage.unlock_tokens}
+                    defaultMode='compact'
+                    compactFormatter={(v) => formatTokens(v)}
+                  />
+                ) : (
+                  t('character.unlocked')
+                )}
               </span>
             </div>
             <div className='bg-muted h-1.5 w-full overflow-hidden rounded-full'>

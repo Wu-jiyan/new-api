@@ -17,12 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
+import { TokenCountValue } from '@/components/token-count-value'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -49,7 +50,7 @@ type MetricRow = {
   label: string
   details?: string
   value: number | undefined
-  unit?: 'percent' | 'seconds' | 'rate'
+  unit?: 'percent' | 'seconds' | 'rate' | 'tokens'
 }
 
 type InferenceStatusDialogProps = {
@@ -193,6 +194,7 @@ export function InferenceStatusDialog(props: InferenceStatusDialogProps) {
         {
           label: t('Input tokens'),
           value: metricValue(metrics, `${props.provider}:prompt_tokens_total`),
+          unit: 'tokens',
         },
         {
           label: t('Output tokens'),
@@ -200,12 +202,14 @@ export function InferenceStatusDialog(props: InferenceStatusDialogProps) {
             metrics,
             `${props.provider}:generation_tokens_total`
           ),
+          unit: 'tokens',
         },
         ...(isSGLang
           ? [
               {
                 label: t('Cached tokens'),
                 value: metricValue(metrics, 'sglang:cached_tokens_total'),
+                unit: 'tokens' as const,
               },
             ]
           : [
@@ -486,9 +490,15 @@ export function InferenceStatusDialog(props: InferenceStatusDialogProps) {
                 </p>
                 <p>
                   {t('Max context tokens')}:{' '}
-                  {model.max_model_len == null
-                    ? t('Unavailable')
-                    : number.format(model.max_model_len)}
+                  {model.max_model_len == null ? (
+                    t('Unavailable')
+                  ) : (
+                    <TokenCountValue
+                      tokens={model.max_model_len}
+                      defaultMode='exact'
+                      exactFormatter={(v) => number.format(v)}
+                    />
+                  )}
                 </p>
               </div>
             ))}
@@ -505,19 +515,29 @@ export function InferenceStatusDialog(props: InferenceStatusDialogProps) {
               )}
               <dl className='grid gap-2 sm:grid-cols-2'>
                 {group.rows.map((row) => {
-                  let value = t('Unavailable')
+                  let value: ReactNode = t('Unavailable')
                   if (row.value !== undefined) {
-                    value = number.format(row.value)
-                    if (row.unit === 'percent') {
-                      value = percent.format(row.value)
-                    }
-                    if (row.unit === 'seconds') {
-                      value = seconds.format(row.value)
-                    }
-                    if (row.unit === 'rate') {
-                      value = t('{{value}} tokens/s', {
-                        value: number.format(row.value),
-                      })
+                    if (row.unit === 'tokens') {
+                      value = (
+                        <TokenCountValue
+                          tokens={row.value}
+                          defaultMode='exact'
+                          exactFormatter={(v) => number.format(v)}
+                        />
+                      )
+                    } else {
+                      value = number.format(row.value)
+                      if (row.unit === 'percent') {
+                        value = percent.format(row.value)
+                      }
+                      if (row.unit === 'seconds') {
+                        value = seconds.format(row.value)
+                      }
+                      if (row.unit === 'rate') {
+                        value = t('{{value}} tokens/s', {
+                          value: number.format(row.value),
+                        })
+                      }
                     }
                   }
                   return (

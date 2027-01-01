@@ -106,7 +106,7 @@ beforeEach(() => {
   useSystemConfigStore.getState().setConfig({
     currency: { ...DEFAULT_CURRENCY_CONFIG, quotaDisplayType: 'USD' },
   })
-  useTokenCountDisplayStore.setState({ expanded: false })
+  useTokenCountDisplayStore.setState({ expanded: false, collapsed: false })
   vi.spyOn(api, 'get').mockResolvedValue({
     data: {
       success: true,

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { TokenCountValue } from '@/components/token-count-value'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getUserQuotaDates } from '@/features/dashboard/api'
@@ -44,6 +45,12 @@ interface LogStatCardsProps {
 }
 
 const MAX_INLINE_STAT_CHARS = 7
+// Only these cards count tokens; requests, rates and quota are not token counts.
+const TOKEN_STAT_KEYS: ReadonlySet<string> = new Set([
+  'tokens',
+  'cacheRead',
+  'cacheCreation',
+])
 
 function formatStatNumber(value: number, locale: Intl.LocalesArgument) {
   const fullValue = formatNumber(value, locale)
@@ -120,10 +127,10 @@ export function LogStatCards(props: LogStatCardsProps) {
     cacheRead: stats?.totalCacheReadTokens ?? 0,
     cacheCreation: stats?.totalCacheCreationTokens ?? 0,
   }
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
   const items = statCardsConfig.map((config) => {
     const rawValue = config.getValue(adaptedStats, timeRangeMinutes)
-    const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
     const formatted =
       config.key === 'quota'
         ? {
@@ -131,12 +138,19 @@ export function LogStatCards(props: LogStatCardsProps) {
             fullValue: formatQuota(rawValue),
           }
         : formatStatNumber(rawValue, locale)
+    const isTokenCount = TOKEN_STAT_KEYS.has(config.key)
 
     return {
       key: config.key,
       title: config.title,
       value: formatted.displayValue,
       fullValue: formatted.fullValue,
+      rawValue,
+      isTokenCount,
+      defaultMode:
+        isTokenCount && formatted.fullValue.length > MAX_INLINE_STAT_CHARS
+          ? ('compact' as const)
+          : ('exact' as const),
       desc: config.description,
       icon: config.icon,
       iconTone: config.iconTone,
@@ -174,7 +188,17 @@ export function LogStatCards(props: LogStatCardsProps) {
                   className='text-foreground mt-1 max-w-full truncate font-mono text-base leading-tight font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl sm:leading-normal'
                   title={it.fullValue}
                 >
-                  {it.value}
+                  {it.isTokenCount ? (
+                    <TokenCountValue
+                      tokens={it.rawValue}
+                      defaultMode={it.defaultMode}
+                      compactFormatter={(value) =>
+                        formatCompactNumber(value, locale)
+                      }
+                    />
+                  ) : (
+                    it.value
+                  )}
                 </div>
                 <div className='text-muted-foreground/60 mt-1 hidden text-xs md:block'>
                   {it.desc}

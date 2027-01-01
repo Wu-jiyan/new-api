@@ -52,11 +52,13 @@ import {
   Coins,
   Workflow,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
+import { TokenCountValue } from '@/components/token-count-value'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-pricing-breakdown'
@@ -453,18 +455,21 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
     log.model_name
   )
 
-  const rows: Array<{ label: string; value: string }> = []
+  const rows: Array<{ label: string; value: ReactNode }> = []
 
-  rows.push({ label: t('Input Tokens'), value: promptTokens.toLocaleString() })
+  rows.push({
+    label: t('Input Tokens'),
+    value: <TokenCountValue tokens={promptTokens} defaultMode='exact' />,
+  })
   rows.push({
     label: t('Output Tokens'),
-    value: completionTokens.toLocaleString(),
+    value: <TokenCountValue tokens={completionTokens} defaultMode='exact' />,
   })
 
   if (cacheRead > 0) {
     rows.push({
       label: t('Cache Read'),
-      value: cacheRead.toLocaleString(),
+      value: <TokenCountValue tokens={cacheRead} defaultMode='exact' />,
     })
     // 缓存率单独一行：分母用后端归一化后的总输入；旧数据回退 prompt_tokens
     // 并钳到 100%，避免 Claude 口径（prompt 不含缓存读）算出超过 100%。
@@ -480,7 +485,12 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   if (other.image_cache_tokens !== undefined) {
     rows.push({
       label: t('Image Cache'),
-      value: other.image_cache_tokens.toLocaleString(),
+      value: (
+        <TokenCountValue
+          tokens={other.image_cache_tokens}
+          defaultMode='exact'
+        />
+      ),
     })
   }
 
@@ -492,42 +502,44 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   ) {
     rows.push({
       label: t('Cache Write'),
-      value: cacheWrite.toLocaleString(),
+      value: <TokenCountValue tokens={cacheWrite} defaultMode='exact' />,
     })
   }
 
   if (cacheWrite5m > 0) {
     rows.push({
       label: t('Cache Write (5m)'),
-      value: cacheWrite5m.toLocaleString(),
+      value: <TokenCountValue tokens={cacheWrite5m} defaultMode='exact' />,
     })
   }
 
   if (cacheWrite1h > 0) {
     rows.push({
       label: t('Cache Write (1h)'),
-      value: cacheWrite1h.toLocaleString(),
+      value: <TokenCountValue tokens={cacheWrite1h} defaultMode='exact' />,
     })
   }
 
   if (cacheWrite30m > 0) {
     rows.push({
       label: t('Cache Write (30m)'),
-      value: cacheWrite30m.toLocaleString(),
+      value: <TokenCountValue tokens={cacheWrite30m} defaultMode='exact' />,
     })
   }
 
   if (cacheWrite12h > 0) {
     rows.push({
       label: t('Cache Write (12h)'),
-      value: cacheWrite12h.toLocaleString(),
+      value: <TokenCountValue tokens={cacheWrite12h} defaultMode='exact' />,
     })
   }
 
   if (other.image && other.image_output) {
     rows.push({
       label: t('Image Tokens'),
-      value: other.image_output.toLocaleString(),
+      value: (
+        <TokenCountValue tokens={other.image_output} defaultMode='exact' />
+      ),
     })
   }
 
@@ -552,7 +564,7 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
               <DetailRow
                 key={variable.key}
                 label={t(getCachePriceLabels(variable, cacheMode).shortLabel)}
-                value={count.toLocaleString()}
+                value={<TokenCountValue tokens={count} defaultMode='exact' />}
                 mono
               />
             )
@@ -1202,28 +1214,52 @@ export function DetailsDialog(props: DetailsDialogProps) {
             {other.audio_input != null && other.audio_input > 0 && (
               <DetailRow
                 label={t('Audio Input')}
-                value={formatTokens(other.audio_input)}
+                value={
+                  <TokenCountValue
+                    tokens={other.audio_input}
+                    defaultMode='compact'
+                    compactFormatter={(value) => formatTokens(value)}
+                  />
+                }
                 mono
               />
             )}
             {other.audio_output != null && other.audio_output > 0 && (
               <DetailRow
                 label={t('Audio Output')}
-                value={formatTokens(other.audio_output)}
+                value={
+                  <TokenCountValue
+                    tokens={other.audio_output}
+                    defaultMode='compact'
+                    compactFormatter={(value) => formatTokens(value)}
+                  />
+                }
                 mono
               />
             )}
             {other.text_input != null && other.text_input > 0 && (
               <DetailRow
                 label={t('Text Input')}
-                value={formatTokens(other.text_input)}
+                value={
+                  <TokenCountValue
+                    tokens={other.text_input}
+                    defaultMode='compact'
+                    compactFormatter={(value) => formatTokens(value)}
+                  />
+                }
                 mono
               />
             )}
             {other.text_output != null && other.text_output > 0 && (
               <DetailRow
                 label={t('Text Output')}
-                value={formatTokens(other.text_output)}
+                value={
+                  <TokenCountValue
+                    tokens={other.text_output}
+                    defaultMode='compact'
+                    compactFormatter={(value) => formatTokens(value)}
+                  />
+                }
                 mono
               />
             )}

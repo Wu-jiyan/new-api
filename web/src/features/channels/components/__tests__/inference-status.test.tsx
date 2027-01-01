@@ -39,6 +39,7 @@ import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
+import { useTokenCountDisplayStore } from '@/stores/token-count-display-store'
 
 import { CHANNEL_TYPE_VLLM, CHANNEL_TYPE_SGLANG } from '../../constants'
 import type { InferenceStatus } from '../../lib/inference-status'
@@ -97,6 +98,7 @@ function panel(
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  useTokenCountDisplayStore.setState({ expanded: false, collapsed: false })
   useAuthStore.setState({
     auth: {
       ...originalAuth,
@@ -110,6 +112,7 @@ afterEach(() => {
   client.clear()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  useTokenCountDisplayStore.setState({ expanded: false, collapsed: false })
   useAuthStore.setState({ auth: originalAuth })
 })
 
@@ -211,9 +214,9 @@ it.each([
 
     render(<I18nextProvider i18n={i18n}>{panel()}</I18nextProvider>)
 
-    expect(
-      await screen.findByText('Max context tokens: 1,048,576')
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/Max context tokens/)).toHaveTextContent(
+      'Max context tokens: 1,048,576'
+    )
     expect(
       screen.getByText(
         `Last updated: ${new Date(data.sampled_at).toLocaleString(locale)}`,
@@ -236,7 +239,9 @@ it('shows zero load, unavailable optional metrics, model details and existing ch
   render(panel(42, callbacks))
   expect(screen.getByRole('button', { name: 'Export snapshot' })).toBeDisabled()
   expect(await screen.findByText('served-model')).toBeInTheDocument()
-  expect(screen.getByText('Max context tokens: 1,048,576')).toBeInTheDocument()
+  expect(screen.getByText(/Max context tokens/)).toHaveTextContent(
+    'Max context tokens: 1,048,576'
+  )
   const load = within(screen.getByRole('region', { name: 'Current load' }))
   expect(load.getByText('0')).toBeInTheDocument()
   expect(load.getByText('2')).toBeInTheDocument()
@@ -514,3 +519,130 @@ it.each([
     ).toBe(editable)
   }
 )
+
+it('keeps vLLM token counts exact by default, then compacts every token count on click without touching other metrics', async () => {
+  const data = fixture()
+  data.metrics = [
+    ...data.metrics,
+    { name: 'vllm:prompt_tokens_total', labels: {}, value: 1_234_567 },
+    { name: 'vllm:generation_tokens_total', labels: {}, value: 2_345_678 },
+    { name: 'vllm:prefix_cache_hits_total', labels: {}, value: 3 },
+    { name: 'vllm:prefix_cache_queries_total', labels: {}, value: 4 },
+  ]
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data },
+  })
+  const user = userEvent.setup()
+  render(panel())
+
+  const cumulative = within(
+    await screen.findByRole('region', { name: 'Cumulative usage' })
+  )
+  const input = cumulative.getByRole('button', {
+    name: '1,234,567',
+    pressed: true,
+  })
+  const output = cumulative.getByRole('button', {
+    name: '2,345,678',
+    pressed: true,
+  })
+  const context = screen.getByRole('button', {
+    name: '1,048,576',
+    pressed: true,
+  })
+  expect(screen.getByText(/Max context tokens/)).toHaveTextContent(
+    'Max context tokens: 1,048,576'
+  )
+  // Only token counts are interactive; percentages, durations and rates stay
+  // plain text.
+  expect(cumulative.getAllByRole('button')).toHaveLength(2)
+  expect(
+    within(screen.getByRole('region', { name: 'Current load' })).queryAllByRole(
+      'button'
+    )
+  ).toHaveLength(0)
+
+  await user.click(input)
+
+  expect(useTokenCountDisplayStore.getState()).toMatchObject({
+    expanded: false,
+    collapsed: true,
+  })
+  expect(
+    cumulative.getByRole('button', { name: '1.23M', pressed: false })
+  ).toBeVisible()
+  expect(
+    cumulative.getByRole('button', { name: '2.35M', pressed: false })
+  ).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: '1.05M', pressed: false })
+  ).toBeVisible()
+  expect(output).toBeVisible()
+  expect(context).toBeVisible()
+  expect(screen.getByText(/Max context tokens/)).toHaveTextContent(
+    'Max context tokens: 1.05M'
+  )
+  expect(cumulative.getByText('75%')).toBeVisible()
+  expect(screen.queryByRole('button', { name: '75%' })).toBeNull()
+})
+
+it('keeps SGLang cached tokens exact by default and compacts them with the other token counts', async () => {
+  const data = fixture()
+  data.metrics = [
+    ...data.metrics,
+    { name: 'sglang:cached_tokens_total', labels: {}, value: 3_456_789 },
+  ]
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data },
+  })
+  const user = userEvent.setup()
+  render(
+    <QueryClientProvider client={client}>
+      <InferenceStatusDialog
+        provider='sglang'
+        channelId={63}
+        channelName='SGLang'
+        onClose={vi.fn()}
+        onSyncModels={vi.fn()}
+        onTestChannel={vi.fn()}
+      />
+    </QueryClientProvider>
+  )
+
+  const cumulative = within(
+    await screen.findByRole('region', { name: 'Cumulative usage' })
+  )
+  const cached = cumulative.getByRole('button', {
+    name: '3,456,789',
+    pressed: true,
+  })
+  expect(cumulative.queryByRole('button', { name: '3.46M' })).toBeNull()
+  expect(cumulative.queryByRole('button', { name: 'Unavailable' })).toBeNull()
+
+  await user.click(cached)
+
+  expect(useTokenCountDisplayStore.getState()).toMatchObject({
+    expanded: false,
+    collapsed: true,
+  })
+  expect(
+    cumulative.getByRole('button', { name: '3.46M', pressed: false })
+  ).toBeVisible()
+  expect(screen.getByRole('button', { name: '1.05M' })).toBeVisible()
+})
+
+it('leaves the max context tokens unavailable label as plain text when the model reports no limit', async () => {
+  const data = fixture()
+  data.models = [
+    { id: 'no-context-model', root: 'source/model', max_model_len: null },
+  ]
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data },
+  })
+  render(panel())
+
+  expect(await screen.findByText('no-context-model')).toBeInTheDocument()
+  expect(screen.getByText('Max context tokens: Unavailable')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Unavailable' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '1,048,576' })).toBeNull()
+})
