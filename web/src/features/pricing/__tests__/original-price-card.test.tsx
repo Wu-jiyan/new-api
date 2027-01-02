@@ -106,6 +106,25 @@ describe('model card original price', () => {
     expect(screen.getByText(/\$2\.5 \/ \$7\.5/)).toBeVisible()
   })
 
+  it('labels a free group as free instead of rounding its discount to 0.1折', () => {
+    render(
+      <ModelCard
+        model={pricingModel({
+          original_price: { currency: 'USD', input: 2.5, output: 7.5 },
+        })}
+        onClick={vi.fn()}
+        originalPrice={{
+          ...originalPriceContext(),
+          groupRatio: { default: 0 },
+        }}
+      />
+    )
+
+    expect(screen.getByText('Free of charge')).toBeVisible()
+    expect(screen.queryByText(/0\.1|off/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Official price/)).toBeVisible()
+  })
+
   it('says the discount starts at a value when the price types differ', () => {
     render(
       <ModelCard

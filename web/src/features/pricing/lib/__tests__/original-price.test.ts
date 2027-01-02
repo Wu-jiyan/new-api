@@ -398,7 +398,7 @@ describe('discountLabelValue', () => {
     { language: 'zh', ratio: 0.8, expected: 8 },
     { language: 'zh', ratio: 0.004, expected: 0.1 },
     { language: 'zh-CN', ratio: 0.8, expected: 8 },
-    { language: 'zh-CN', ratio: 0, expected: 0.1 },
+    { language: 'zh-CN', ratio: 0, expected: 0 },
     { language: 'zh-TW', ratio: 0.73, expected: 7.3 },
     { language: 'zh-TW', ratio: 0.004, expected: 0.1 },
     { language: 'zh-Hant-TW', ratio: 0.73, expected: 7.3 },
@@ -444,6 +444,16 @@ describe('computeModelDiscount for expression-priced models', () => {
     )
 
     expect(discount?.ratio).toBe(0.4)
+  })
+
+  it('reports a free group as a zero ratio for expression-priced models', () => {
+    const discount = computeModelDiscount(
+      expressionModel(),
+      context({ groupRatio: { default: 0 } })
+    )
+
+    expect(discount?.ratio).toBe(0)
+    expect(discount?.exact).toBe(true)
   })
 
   it('compares a fixed per-request expression with the official request price', () => {

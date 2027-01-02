@@ -70,14 +70,16 @@ export function OriginalPriceBadge(props: {
 }) {
   const { t, i18n } = useTranslation()
   const percentOff = discountPercentOff(props.discount.ratio)
+  const isFree = props.discount.ratio <= 0
   // Chinese prints 折, other locales print percent off; see discountLabelValue.
   const labelValue = discountLabelValue(
     props.discount.ratio,
     i18n.resolvedLanguage || i18n.language
   )
-  const label = props.discount.exact
+  let label = props.discount.exact
     ? t('{{value}}% off', { value: labelValue })
     : t('From {{value}}% off', { value: labelValue })
+  if (isFree) label = t('Free of charge')
 
   return (
     <Badge

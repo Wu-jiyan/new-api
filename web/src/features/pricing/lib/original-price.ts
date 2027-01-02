@@ -1107,6 +1107,8 @@ export function discountPercentOff(ratio: number): number {
  */
 export function discountLabelValue(ratio: number, language: string): number {
   if (language.toLowerCase().startsWith('zh')) {
+    // A zero paid price is genuinely free (shown as "免费"), not a tiny discount.
+    if (ratio <= 0) return 0
     // 折 is printed to one decimal, so a tiny real discount must not round to
     // a misleading "0折"; keep it at the smallest value the label can quote.
     return Math.max(0.1, Math.round(ratio * 100) / 10)
