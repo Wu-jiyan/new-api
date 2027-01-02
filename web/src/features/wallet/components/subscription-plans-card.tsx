@@ -551,6 +551,7 @@ export function SubscriptionPlansCard({
               )
               const isPopular = index === 0 && plans.length > 1
               const limit = Number(plan.max_purchase_per_user || 0)
+              const concurrencyLimit = Number(plan.concurrency_limit || 0)
               const count = planPurchaseCountMap.get(plan.id) || 0
               const reached = limit > 0 && count >= limit
               const planModels = plan.available_models ?? []
@@ -564,6 +565,9 @@ export function SubscriptionPlansCard({
                   ? `${t('Total Quota')}: ${formatQuota(totalAmount)}`
                   : `${t('Total Quota')}: ${t('Unlimited')}`,
                 limit > 0 ? `${t('Purchase Limit')}: ${limit}` : null,
+                concurrencyLimit > 0
+                  ? `${t('Concurrency Limit')}: ${concurrencyLimit}`
+                  : null,
                 plan.upgrade_group
                   ? `${t('Upgrade Group')}: ${plan.upgrade_group}`
                   : null,

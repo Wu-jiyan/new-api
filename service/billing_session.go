@@ -90,6 +90,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	}
 	if delta == 0 {
 		s.settled = true
+		s.releaseSubscriptionConcurrency()
 		return nil
 	}
 	s.settlementDelta = delta
@@ -103,7 +104,16 @@ func (s *BillingSession) Settle(actualQuota int) error {
 		s.relayInfo.SubscriptionPostDelta += sub.settledDelta
 	}
 	s.settled = true
+	s.releaseSubscriptionConcurrency()
 	return nil
+}
+
+// releaseSubscriptionConcurrency returns the in-flight slot held by a
+// subscription-funded request. It is a no-op for wallet-funded requests.
+func (s *BillingSession) releaseSubscriptionConcurrency() {
+	if sub, ok := s.funding.(*SubscriptionFunding); ok {
+		sub.releaseConcurrency()
+	}
 }
 
 // Refund 退还所有预扣费，幂等安全，异步执行。
@@ -115,6 +125,7 @@ func (s *BillingSession) Refund(c *gin.Context) {
 	}
 	s.refunded = true
 	s.mu.Unlock()
+	s.releaseSubscriptionConcurrency()
 
 	logger.LogInfo(c, common.LogText("user %d request failed, refunding the pre-consumed quota (token_quota=%s, funding=%s)",
 		s.relayInfo.UserId,
@@ -281,6 +292,17 @@ func (s *BillingSession) preConsume(c *gin.Context, quota int) *types.NewAPIErro
 				errors.New(i18n.T(c, i18n.MsgQuotaUserInsufficient, map[string]any{"Remaining": logger.FormatQuota(userQuota)})),
 				types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
 				types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
+		}
+		var concurrencyErr *model.SubscriptionConcurrencyLimitError
+		if errors.As(err, &concurrencyErr) {
+			c.Header("Retry-After", "1")
+			return types.NewErrorWithStatusCode(
+				errors.New(i18n.T(c, i18n.MsgSubscriptionConcurrencyLimitReached, map[string]any{"Max": concurrencyErr.Limit})),
+				types.ErrorCodeSubscriptionConcurrencyLimit,
+				http.StatusTooManyRequests,
+				types.ErrOptionWithSkipRetry(),
+				types.ErrOptionWithNoRecordErrorLog(),
+			)
 		}
 		errMsg := err.Error()
 		// 订阅额度被限制在指定分组时，错误要能说清原因，否则用户只看到"订阅额度不足"。

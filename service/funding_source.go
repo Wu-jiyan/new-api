@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/model"
@@ -88,6 +89,8 @@ type SubscriptionFunding struct {
 	PlanTitle       string
 	// SubscriptionSource is the paying subscription's source (order / admin / gacha).
 	SubscriptionSource string
+	concurrencyRelease func()
+	concurrencyOnce    sync.Once
 }
 
 func (s *SubscriptionFunding) Source() string { return BillingSourceSubscription }
@@ -103,6 +106,9 @@ func (s *SubscriptionFunding) PreConsume(_ int) error {
 	s.AmountTotal = res.AmountTotal
 	s.AmountUsedAfter = res.AmountUsedAfter
 	s.SubscriptionSource = res.Source
+	if res.ReleaseConcurrency != nil {
+		s.concurrencyRelease = res.ReleaseConcurrency
+	}
 	// 获取订阅计划信息
 	if planInfo, err := model.GetSubscriptionPlanInfoByUserSubscriptionId(res.UserSubscriptionId); err == nil && planInfo != nil {
 		s.PlanId = planInfo.PlanId
@@ -126,6 +132,16 @@ func (s *SubscriptionFunding) Refund() error {
 	}
 	return refundWithRetry(func() error {
 		return model.RefundSubscriptionPreConsume(s.requestId)
+	})
+}
+
+// releaseConcurrency returns the in-flight slot held for this request's plan.
+// It is safe to call from both Settle and Refund: the underlying release runs once.
+func (s *SubscriptionFunding) releaseConcurrency() {
+	s.concurrencyOnce.Do(func() {
+		if s.concurrencyRelease != nil {
+			s.concurrencyRelease()
+		}
 	})
 }
 

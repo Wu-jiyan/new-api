@@ -43,7 +43,7 @@ const i18n = createInstance()
 
 const PLAN_MODELS = ['model-alpha', 'model-beta', 'model-gamma']
 
-async function renderPlanCard() {
+async function renderPlanCard(planOverrides: Record<string, unknown> = {}) {
   const subscriptionsApi = await import('@/features/subscriptions/api')
   vi.mocked(subscriptionsApi.getPublicPlans).mockResolvedValue({
     success: true,
@@ -57,6 +57,7 @@ async function renderPlanCard() {
           duration_unit: 'month',
           duration_value: 1,
           available_models: PLAN_MODELS,
+          ...planOverrides,
         },
       },
     ],
@@ -105,4 +106,18 @@ it('opens the full model list when the row is clicked', async () => {
   for (const modelName of PLAN_MODELS) {
     expect(within(dialog).getByText(modelName)).toBeVisible()
   }
+})
+
+it('shows the concurrency limit benefit when the plan sets one', async () => {
+  await i18n.changeLanguage('en')
+  await renderPlanCard({ concurrency_limit: 3 })
+
+  expect(screen.getByText('Concurrency Limit: 3')).toBeVisible()
+})
+
+it('omits the concurrency limit benefit when the plan is unlimited', async () => {
+  await i18n.changeLanguage('en')
+  await renderPlanCard({ concurrency_limit: 0 })
+
+  expect(screen.queryByText(/Concurrency Limit/)).toBeNull()
 })

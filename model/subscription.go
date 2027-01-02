@@ -47,7 +47,26 @@ var (
 	// ErrSubscriptionModelNotUsable is the model-scoped counterpart: every active
 	// subscription covers other models only, so this request falls back to the wallet.
 	ErrSubscriptionModelNotUsable = errors.New("subscription quota is restricted to other models")
+
+	// ErrSubscriptionConcurrencyLimitReached reports that every matching active
+	// subscription is already serving its plan's maximum number of in-flight
+	// requests. Callers map it to HTTP 429 instead of treating it as a quota error.
+	ErrSubscriptionConcurrencyLimitReached = errors.New("subscription concurrency limit reached")
 )
+
+// SubscriptionConcurrencyLimitError carries the plan limit that rejected the
+// request so the API can explain the cap to the client.
+type SubscriptionConcurrencyLimitError struct {
+	Limit int
+}
+
+func (e *SubscriptionConcurrencyLimitError) Error() string {
+	return fmt.Sprintf("subscription concurrency limit reached (limit=%d)", e.Limit)
+}
+
+func (e *SubscriptionConcurrencyLimitError) Unwrap() error {
+	return ErrSubscriptionConcurrencyLimitReached
+}
 
 const (
 	subscriptionPlanCacheNamespace     = "new-api:subscription_plan:v1"
@@ -194,6 +213,10 @@ type SubscriptionPlan struct {
 
 	// Max purchases per user (0 = unlimited)
 	MaxPurchasePerUser int `json:"max_purchase_per_user" gorm:"type:int;default:0"`
+
+	// Max concurrent relay requests for each user consuming this plan
+	// (0 = unlimited). Active subscriptions share this cap per user and plan.
+	ConcurrencyLimit int `json:"concurrency_limit" gorm:"type:int;not null;default:0"`
 
 	// Upgrade user group after purchase (empty = no change)
 	UpgradeGroup string `json:"upgrade_group" gorm:"type:varchar(64);default:''"`
@@ -1335,6 +1358,10 @@ type SubscriptionPreConsumeResult struct {
 	// Source is the paying subscription's source (order / admin / gacha), so
 	// the caller can mark gacha grants for profit aggregation.
 	Source string
+	// ReleaseConcurrency returns the in-flight slot acquired for the paying
+	// plan. It is nil for unlimited plans and must be called exactly once when
+	// the request settles or fails.
+	ReleaseConcurrency func()
 }
 
 // ExpireDueSubscriptions marks expired subscriptions and handles group downgrade.
@@ -1513,6 +1540,7 @@ func PreConsumeUserSubscription(requestId string, userId int, group string, mode
 	now := GetDBTimestamp()
 
 	returnValue := &SubscriptionPreConsumeResult{}
+	var acquiredRelease func()
 
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		var existing SubscriptionPreConsumeRecord
@@ -1549,6 +1577,8 @@ func PreConsumeUserSubscription(requestId string, userId int, group string, mode
 		}
 		skippedByGroup := 0
 		skippedByModel := 0
+		skippedByConcurrency := 0
+		concurrencyLimit := 0
 		for _, candidate := range subs {
 			sub := candidate
 			if !SubscriptionUsableGroupsAllow(sub.UsableGroups, group) {
@@ -1577,6 +1607,19 @@ func PreConsumeUserSubscription(requestId string, userId int, group string, mode
 					continue
 				}
 			}
+			if plan != nil && plan.ConcurrencyLimit > 0 {
+				release, ok, err := acquireSubscriptionConcurrencySlot(userId, plan.Id, plan.ConcurrencyLimit)
+				if err != nil {
+					// A limiter backend outage must not take subscriptions down.
+					common.SysError(common.LogText("subscription concurrency limit check failed (user=%d plan=%d): %v", userId, plan.Id, err))
+				} else if !ok {
+					skippedByConcurrency++
+					concurrencyLimit = max(concurrencyLimit, plan.ConcurrencyLimit)
+					continue
+				} else {
+					acquiredRelease = release
+				}
+			}
 			record := &SubscriptionPreConsumeRecord{
 				RequestId:          requestId,
 				UserId:             userId,
@@ -1589,6 +1632,12 @@ func PreConsumeUserSubscription(requestId string, userId int, group string, mode
 				if err2 := tx.Where("request_id = ?", requestId).First(&dup).Error; err2 == nil {
 					if dup.Status == "refunded" {
 						return errors.New("subscription pre-consume already refunded")
+					}
+					// The original pre-consume already owns the request's slot;
+					// this duplicate attempt must not hold a second one.
+					if acquiredRelease != nil {
+						acquiredRelease()
+						acquiredRelease = nil
 					}
 					returnValue.UserSubscriptionId = sub.Id
 					returnValue.PreConsumed = dup.PreConsumed
@@ -1610,6 +1659,7 @@ func PreConsumeUserSubscription(requestId string, userId int, group string, mode
 			returnValue.AmountUsedBefore = usedBefore
 			returnValue.AmountUsedAfter = sub.AmountUsed
 			returnValue.Source = sub.Source
+			returnValue.ReleaseConcurrency = acquiredRelease
 			return nil
 		}
 		// Every subscription existed but none could pay for this group: report the
@@ -1620,9 +1670,18 @@ func PreConsumeUserSubscription(requestId string, userId int, group string, mode
 		if skippedByModel == len(subs) {
 			return fmt.Errorf("%w (model=%q)", ErrSubscriptionModelNotUsable, strings.TrimSpace(model))
 		}
+		// At least one subscription matched the request but was serving its
+		// plan's concurrency cap: tell the caller to retry instead of reporting
+		// a quota shortage that a finished request would resolve.
+		if skippedByConcurrency > 0 {
+			return &SubscriptionConcurrencyLimitError{Limit: concurrencyLimit}
+		}
 		return fmt.Errorf("subscription quota insufficient, need=%d", amount)
 	})
 	if err != nil {
+		if acquiredRelease != nil {
+			acquiredRelease()
+		}
 		return nil, err
 	}
 	return returnValue, nil

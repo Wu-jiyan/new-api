@@ -30,7 +30,7 @@ func setupSubscriptionSettleTables(t *testing.T) {
 	})
 }
 
-func seedSubscriptionPlanAndInstance(t *testing.T, userID int, total int64, used int64, allowWalletOverflow bool, endOffset time.Duration) *model.UserSubscription {
+func seedSubscriptionPlanAndInstance(t *testing.T, userID int, total int64, used int64, allowWalletOverflow bool, endOffset time.Duration, concurrencyLimit ...int) *model.UserSubscription {
 	t.Helper()
 	plan := &model.SubscriptionPlan{
 		Title:               fmt.Sprintf("Plan-%d", total),
@@ -40,6 +40,9 @@ func seedSubscriptionPlanAndInstance(t *testing.T, userID int, total int64, used
 		QuotaResetPeriod:    model.SubscriptionResetNever,
 		AllowWalletOverflow: common.GetPointer(allowWalletOverflow),
 		Enabled:             true,
+	}
+	if len(concurrencyLimit) > 0 {
+		plan.ConcurrencyLimit = concurrencyLimit[0]
 	}
 	require.NoError(t, model.DB.Create(plan).Error)
 
@@ -56,6 +59,107 @@ func seedSubscriptionPlanAndInstance(t *testing.T, userID int, total int64, used
 	}
 	require.NoError(t, model.DB.Create(sub).Error)
 	return sub
+}
+
+func TestSubscriptionConcurrencyLimitRejectsOverCapAndReleasesOnSettleOrRefund(t *testing.T) {
+	setupSubscriptionSettleTables(t)
+
+	const (
+		userID            = 903
+		tokenID           = 903
+		tokenInitialQuota = 40_000_000
+		preConsume        = 1000
+	)
+	seedUser(t, userID, 0)
+	seedToken(t, tokenID, userID, "sk-sub-concurrency", tokenInitialQuota)
+	sub := seedSubscriptionPlanAndInstance(t, userID, 100_000, 0, true, time.Hour, 1)
+
+	newRequest := func(seq int) (*gin.Context, *relaycommon.RelayInfo) {
+		c := newBillingTestContext(t)
+		info := &relaycommon.RelayInfo{
+			RequestId:       fmt.Sprintf("req-sub-concurrency-%d", seq),
+			UserId:          userID,
+			TokenId:         tokenID,
+			TokenKey:        "sk-sub-concurrency",
+			OriginModelName: "test-model",
+			UserSetting: dto.UserSetting{
+				BillingPreference:   "subscription_first",
+				QuotaWarningEnabled: common.GetPointer(false),
+			},
+		}
+		return c, info
+	}
+
+	c1, info1 := newRequest(1)
+	require.Nil(t, PreConsumeBilling(c1, preConsume, info1))
+	require.NotNil(t, info1.Billing)
+	assert.Equal(t, sub.Id, info1.SubscriptionId)
+
+	c2, info2 := newRequest(2)
+	apiErr := PreConsumeBilling(c2, preConsume, info2)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)
+	assert.Equal(t, types.ErrorCodeSubscriptionConcurrencyLimit, apiErr.GetErrorCode())
+	assert.Equal(t, "1", c2.Writer.Header().Get("Retry-After"))
+	assert.Nil(t, info2.Billing)
+	assert.Equal(t, int64(preConsume), getSubscriptionUsed(t, sub.Id), "a rejected request must not consume subscription quota")
+
+	// Settling with no difference takes the delta == 0 path and must still
+	// release the in-flight slot.
+	require.NoError(t, SettleBilling(c1, info1, preConsume))
+	c3, info3 := newRequest(3)
+	require.Nil(t, PreConsumeBilling(c3, preConsume, info3))
+	assert.Equal(t, int64(2*preConsume), getSubscriptionUsed(t, sub.Id))
+
+	// Refunding a failed request releases its slot as soon as the session is
+	// refunded, without waiting for the asynchronous quota refund.
+	info3.Billing.Refund(c3)
+	require.NoError(t, WaitBillingRefunds(t.Context()))
+	c4, info4 := newRequest(4)
+	require.Nil(t, PreConsumeBilling(c4, preConsume, info4))
+	require.NoError(t, SettleBilling(c4, info4, preConsume))
+}
+
+func TestSubscriptionConcurrencyLimitZeroAllowsParallelRequests(t *testing.T) {
+	setupSubscriptionSettleTables(t)
+
+	const (
+		userID            = 904
+		tokenID           = 904
+		tokenInitialQuota = 40_000_000
+		preConsume        = 1000
+	)
+	seedUser(t, userID, 0)
+	seedToken(t, tokenID, userID, "sk-sub-concurrency-unlimited", tokenInitialQuota)
+	sub := seedSubscriptionPlanAndInstance(t, userID, 100_000, 0, true, time.Hour, 0)
+
+	type runningSession struct {
+		c    *gin.Context
+		info *relaycommon.RelayInfo
+	}
+	sessions := make([]runningSession, 0, 2)
+	for seq := range 2 {
+		c := newBillingTestContext(t)
+		info := &relaycommon.RelayInfo{
+			RequestId:       fmt.Sprintf("req-sub-concurrency-unlimited-%d", seq),
+			UserId:          userID,
+			TokenId:         tokenID,
+			TokenKey:        "sk-sub-concurrency-unlimited",
+			OriginModelName: "test-model",
+			UserSetting: dto.UserSetting{
+				BillingPreference:   "subscription_first",
+				QuotaWarningEnabled: common.GetPointer(false),
+			},
+		}
+		require.Nil(t, PreConsumeBilling(c, preConsume, info))
+		require.NotNil(t, info.Billing)
+		assert.Equal(t, sub.Id, info.SubscriptionId)
+		sessions = append(sessions, runningSession{c: c, info: info})
+	}
+	assert.Equal(t, int64(2*preConsume), getSubscriptionUsed(t, sub.Id))
+	for _, session := range sessions {
+		require.NoError(t, SettleBilling(session.c, session.info, preConsume))
+	}
 }
 
 func newBillingTestContext(t *testing.T) *gin.Context {

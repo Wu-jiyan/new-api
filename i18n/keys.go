@@ -30,7 +30,8 @@ const (
 	MsgUpstreamErrorUnavailable  = "relay.upstream_error_unavailable"
 	MsgUpstreamErrorGeneric      = "relay.upstream_error_generic"
 
-	MsgConcurrencyLimitReached = "rate_limit.concurrency_reached"
+	MsgConcurrencyLimitReached             = "rate_limit.concurrency_reached"
+	MsgSubscriptionConcurrencyLimitReached = "rate_limit.subscription_concurrency_reached"
 
 	MsgDistributorInvalidRequest               = "distributor.invalid_request"
 	MsgDistributorInvalidChannelId             = "distributor.invalid_channel_id"

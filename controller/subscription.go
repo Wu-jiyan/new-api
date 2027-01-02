@@ -31,6 +31,10 @@ type SubscriptionBalancePayRequest struct {
 // mistake cannot turn a plan into an unreadable token list.
 const maxSubscriptionUsableGroups = 20
 
+// maxSubscriptionConcurrencyLimit matches the per-user concurrency cap so a
+// mistyped value cannot turn a plan into a permanent ban.
+const maxSubscriptionConcurrencyLimit = 100000
+
 // normalizeSubscriptionUsableGroups trims, de-duplicates and validates the groups whose
 // requests may consume this plan's quota. An empty result means "any group".
 func normalizeSubscriptionUsableGroups(groups []string) ([]string, error) {
@@ -252,6 +256,10 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorT(c, "Purchase limit cannot be negative")
 		return
 	}
+	if req.Plan.ConcurrencyLimit < 0 || req.Plan.ConcurrencyLimit > maxSubscriptionConcurrencyLimit {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
 	if req.Plan.TotalAmount < 0 {
 		common.ApiErrorT(c, "Total quota cannot be negative")
 		return
@@ -337,6 +345,10 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorT(c, "Purchase limit cannot be negative")
 		return
 	}
+	if req.Plan.ConcurrencyLimit < 0 || req.Plan.ConcurrencyLimit > maxSubscriptionConcurrencyLimit {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
 	if req.Plan.TotalAmount < 0 {
 		common.ApiErrorT(c, "Total quota cannot be negative")
 		return
@@ -389,6 +401,7 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 			"creem_product_id":           req.Plan.CreemProductId,
 			"waffo_pancake_product_id":   req.Plan.WaffoPancakeProductId,
 			"max_purchase_per_user":      req.Plan.MaxPurchasePerUser,
+			"concurrency_limit":          req.Plan.ConcurrencyLimit,
 			"total_amount":               req.Plan.TotalAmount,
 			"upgrade_group":              req.Plan.UpgradeGroup,
 			"downgrade_group":            req.Plan.DowngradeGroup,

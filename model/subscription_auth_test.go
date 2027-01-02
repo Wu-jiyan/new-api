@@ -196,6 +196,37 @@ func TestSubscriptionUsableGroupsRestrictConsumption(t *testing.T) {
 	})
 }
 
+func TestSubscriptionConcurrencyLimiterSharesSlotsThroughRedisAndExpires(t *testing.T) {
+	server := useUserCacheMiniRedis(t)
+
+	const (
+		userID = 9201
+		planID = 71
+	)
+	key := subscriptionConcurrencyKey(userID, planID)
+
+	release, ok, err := acquireSubscriptionConcurrencySlot(userID, planID, 1)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, subscriptionConcurrencySlotTTL, server.TTL(key))
+
+	_, ok, err = acquireSubscriptionConcurrencySlot(userID, planID, 1)
+	require.NoError(t, err)
+	assert.False(t, ok, "a second request must exceed the cap of one")
+
+	release()
+	release() // releasing twice must be harmless
+	second, ok, err := acquireSubscriptionConcurrencySlot(userID, planID, 1)
+	require.NoError(t, err)
+	require.True(t, ok, "a released slot must be reusable")
+
+	server.FastForward(subscriptionConcurrencySlotTTL + time.Second)
+	_, ok, err = acquireSubscriptionConcurrencySlot(userID, planID, 1)
+	require.NoError(t, err)
+	assert.True(t, ok, "a slot leaked by a crashed process must not block the subscriber forever")
+	second()
+}
+
 // legacySubscriptionPlan / legacyUserSubscription mirror the table shape before the
 // usable-groups column existed, so the upgrade path can be exercised on a real file DB.
 type legacySubscriptionPlan struct {
